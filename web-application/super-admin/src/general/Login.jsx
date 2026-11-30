@@ -22,6 +22,7 @@ import { apiClient } from '../services/apiClient';
 import { loginSuccess } from '../redux/slices/authSlice';
 import { setCookie } from '../utils/cookieUtils';
 import { signInWithGoogle } from '../config/firebase';
+import ForgotPasswordModal from '../components/ForgotPasswordModal';
 import gymezyLogo from '../assets/logo/gymezy.png';
 import fitnessBg from '../assets/images/onboarding_1.jpg';
 
@@ -33,6 +34,7 @@ export const Login = () => {
   const { apiBaseUrl, currentEnv, isDebug } = useEnvironment();
   const [form] = Form.useForm();
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [showForgotModal, setShowForgotModal] = useState(false);
 
   const handleGoogleLogin = async () => {
     setGoogleLoading(true);
@@ -328,7 +330,7 @@ export const Login = () => {
                 </Checkbox>
               </Form.Item>
               <a
-                onClick={() => message.info('Security PIN sent to Chief Administrator hardware key.')}
+                onClick={() => setShowForgotModal(true)}
                 style={{ color: '#1677ff', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}
               >
                 Forgot password?
@@ -408,6 +410,7 @@ export const Login = () => {
           </Form>
         </div>
       </div>
+      <ForgotPasswordModal open={showForgotModal} onClose={() => setShowForgotModal(false)} />
     </div>
   );
 };

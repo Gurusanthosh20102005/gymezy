@@ -95,6 +95,21 @@ const bannerSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    offer: {
+      enabled: { type: Boolean, default: false },
+      targetTier: {
+        type: String,
+        enum: ['ALL', 'Monthly', 'Quarterly', 'Half Yearly', 'Annual', 'Custom', 'SINGLE_SESSION', 'GROUP_CLASS'],
+        default: 'ALL',
+      },
+      targetPlanId: { type: String, trim: true, default: '' },
+      discountType: {
+        type: String,
+        enum: ['PERCENT', 'FLAT'],
+        default: 'PERCENT',
+      },
+      discountValue: { type: Number, default: 0, min: 0 },
+    },
     clickCount: {
       type: Number,
       default: 0,

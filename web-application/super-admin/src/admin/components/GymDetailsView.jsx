@@ -275,70 +275,6 @@ const getDayByDaySchedule = (gym) => {
   });
 };
 
-// Default fallback bookings matching gym
-const SAMPLE_BOOKINGS = [
-  {
-    key: '1',
-    bookingId: 'BK100121',
-    customerName: 'Arun Kumar',
-    customerPhone: '+91 98765 43210',
-    type: 'Single Session Pass',
-    slotTime: '06:00 AM - 07:30 AM',
-    bookingDate: '18 May 2026',
-    amount: 199,
-    status: 'Completed',
-    paymentMode: 'UPI',
-  },
-  {
-    key: '2',
-    bookingId: 'BK100122',
-    customerName: 'Priya Sharma',
-    customerPhone: '+91 91234 56789',
-    type: 'Monthly Membership',
-    slotTime: '06:00 PM - 07:30 PM',
-    bookingDate: '18 May 2026',
-    amount: 1499,
-    status: 'Active',
-    paymentMode: 'Card',
-  },
-  {
-    key: '3',
-    bookingId: 'BK100123',
-    customerName: 'Rahul Krishnan',
-    customerPhone: '+91 99887 66554',
-    type: 'Single Session Pass',
-    slotTime: '07:30 AM - 09:00 AM',
-    bookingDate: '17 May 2026',
-    amount: 199,
-    status: 'Completed',
-    paymentMode: 'UPI',
-  },
-  {
-    key: '4',
-    bookingId: 'BK100124',
-    customerName: 'Sneha Patel',
-    customerPhone: '+91 97654 32109',
-    type: 'Quarterly Pass (3M)',
-    slotTime: 'All Day Access',
-    bookingDate: '16 May 2026',
-    amount: 3999,
-    status: 'Active',
-    paymentMode: 'Net Banking',
-  },
-  {
-    key: '5',
-    bookingId: 'BK100125',
-    customerName: 'Vignesh M',
-    customerPhone: '+91 98401 23456',
-    type: 'Single Session Pass',
-    slotTime: '05:00 PM - 06:30 PM',
-    bookingDate: '15 May 2026',
-    amount: 199,
-    status: 'Cancelled',
-    paymentMode: 'UPI (Refunded)',
-  },
-];
-
 export const GymDetailsView = ({
   gym,
   allGyms = [],
@@ -467,15 +403,6 @@ export const GymDetailsView = ({
         raw: m,
       });
     });
-
-    // Fallback to SAMPLE_BOOKINGS if DB has 0 records
-    if (list.length === 0 && SAMPLE_BOOKINGS.length > 0) {
-      return SAMPLE_BOOKINGS.map((sb) => ({
-        ...sb,
-        customerAvatar: '',
-        category: sb.type.includes('Membership') ? 'MEMBERSHIP' : (sb.type.includes('Class') ? 'GROUP_CLASS' : 'GYM_SESSION'),
-      }));
-    }
 
     return list;
   }, [realBookings, realMemberships]);
@@ -963,7 +890,7 @@ export const GymDetailsView = ({
               </span>
             </div>
 
-            {gym.remark && (
+            {gym.remark && !(gym.approvalStatus === 'Approved' && gym.remark === 'Verification On Hold') && (
               <div
                 style={{
                   marginTop: 12,
@@ -1473,8 +1400,8 @@ export const GymDetailsView = ({
                             <InstagramOutlined style={{ color: '#e1306c', fontSize: 16 }} />
                             <strong style={{ color: 'var(--text-color)' }}>Instagram</strong>
                           </span>
-                          <span style={{ color: '#2563eb', fontWeight: 600 }}>
-                            {social.instagramHandle || (social.instagram ? `@${social.instagram.split('/').filter(Boolean).pop()}` : `@${(gym.slug || gym.name || 'gym').toLowerCase().replace(/\s+/g, '_')}`)}
+                          <span style={{ color: social.instagramHandle || social.instagram ? '#2563eb' : '#64748b', fontWeight: 600 }}>
+                            {social.instagramHandle || (social.instagram ? `@${social.instagram.split('/').filter(Boolean).pop()}` : 'Not Connected')}
                           </span>
                         </div>
 
@@ -1484,8 +1411,8 @@ export const GymDetailsView = ({
                             <WhatsAppOutlined style={{ color: '#25d366', fontSize: 16 }} />
                             <strong style={{ color: 'var(--text-color)' }}>WhatsApp Channel</strong>
                           </span>
-                          <span style={{ color: isDarkMode ? '#cbd5e1' : '#334155', fontWeight: 600 }}>
-                            {social.whatsapp || gym.phone || '+91 98400 00000'}
+                          <span style={{ color: social.whatsapp ? (isDarkMode ? '#cbd5e1' : '#334155') : '#64748b', fontWeight: 600 }}>
+                            {social.whatsapp || 'Not Connected'}
                           </span>
                         </div>
 
@@ -1495,8 +1422,8 @@ export const GymDetailsView = ({
                             <GlobalOutlined style={{ color: '#0284c7', fontSize: 16 }} />
                             <strong style={{ color: 'var(--text-color)' }}>Official Website</strong>
                           </span>
-                          <span style={{ color: '#2563eb', fontWeight: 600, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {social.website || `https://${(gym.slug || 'gymezy').toLowerCase()}.gymezy.com`}
+                          <span style={{ color: social.website ? '#2563eb' : '#64748b', fontWeight: 600, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {social.website || 'Not Configured'}
                           </span>
                         </div>
 
@@ -1507,7 +1434,7 @@ export const GymDetailsView = ({
                             <strong style={{ color: 'var(--text-color)' }}>Facebook / YouTube</strong>
                           </span>
                           <span style={{ color: '#64748b' }}>
-                            {social.facebook || social.youtube ? 'Connected' : 'Listed via GYMEZY'}
+                            {social.facebook || social.youtube ? 'Connected' : 'Not Connected'}
                           </span>
                         </div>
 
@@ -1526,14 +1453,18 @@ export const GymDetailsView = ({
                         >
                           <div>
                             <div style={{ fontSize: 11, fontWeight: 700, color: '#16a34a', textTransform: 'uppercase' }}>
-                              Google Business Verified
+                              Google Business Profile
                             </div>
                             <div style={{ fontSize: 12, color: isDarkMode ? '#e2e8f0' : '#334155', marginTop: 2 }}>
-                              Maps profile linked for local discovery
+                              {social.googleBusinessUrl || gym.googleMapsUrl ? 'Maps profile linked for local discovery' : 'Maps profile not linked'}
                             </div>
                           </div>
-                          <Tag color="orange" style={{ fontWeight: 800, borderRadius: 6, fontSize: 12, padding: '2px 8px' }}>
-                            ★ {social.googleRating || (gym.rating ? gym.rating.toFixed(1) : '4.9')} / 5.0
+                          <Tag color={(Number(social.googleReviewCount) > 0 && social.googleRating) || (Number(gym.reviewsCount) > 0 && gym.rating) ? 'orange' : 'default'} style={{ fontWeight: 800, borderRadius: 6, fontSize: 12, padding: '2px 8px' }}>
+                            {Number(social.googleReviewCount) > 0 && social.googleRating
+                              ? `★ ${social.googleRating} / 5.0`
+                              : Number(gym.reviewsCount) > 0 && gym.rating
+                              ? `★ ${gym.rating.toFixed(1)} / 5.0`
+                              : 'No Ratings'}
                           </Tag>
                         </div>
                       </div>
@@ -2079,6 +2010,11 @@ export const GymDetailsView = ({
                           <Tag color="success" style={{ fontWeight: 700, marginBottom: 8, borderRadius: 4 }}>
                             {p.savingsText}
                           </Tag>
+                        )}
+                        {p.freeMonths > 0 && (
+                          <div style={{ fontSize: 11, fontWeight: 600, color: '#059669', marginBottom: 4 }}>
+                            {p.paidMonths} Paid + {p.freeMonths} Free Months ({p.durationDays || (p.paidMonths + p.freeMonths) * 30} Days)
+                          </div>
                         )}
                         <p style={{ color: '#64748b', fontSize: 12, minHeight: 36, marginTop: 4 }}>
                           {p.description || 'Full gym floor access & workout facilities.'}
@@ -2642,12 +2578,7 @@ export const GymDetailsView = ({
                       </Col>
                     </Row>
                     <Row gutter={16}>
-                      <Col xs={24} sm={8}>
-                        <Form.Item name="yearEstablished" label="Established Year">
-                          <Input placeholder="e.g. 2022" />
-                        </Form.Item>
-                      </Col>
-                      <Col xs={24} sm={8}>
+                      <Col xs={24} sm={12}>
                         <Form.Item name="subscriptionType" label="Subscription Tier">
                           <Select>
                             <Option value="Listing Only">Listing Only</Option>

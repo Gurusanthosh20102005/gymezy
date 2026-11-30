@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -337,6 +338,7 @@ export const CreateSectionModal = ({
 
   return (
   <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
     <View style={styles.modalOverlay}>
       <View
         style={[
@@ -809,6 +811,7 @@ export const CreateSectionModal = ({
         </View>
       </View>
     </Modal>
+    </KeyboardAvoidingView>
   </Modal>
 );
 };

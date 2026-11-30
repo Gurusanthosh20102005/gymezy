@@ -21,6 +21,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { loginUser, loginSuccess } from '../redux/slices/authSlice';
 import { apiClient } from '../services/apiClient';
 import { signInWithGoogle } from '../config/firebase';
+import ForgotPasswordModal from '../components/ForgotPasswordModal';
 import gymezyLogo from '../assets/logo/gymezy.png';
 import fitnessBg from '../assets/images/onboarding_1.jpg';
 
@@ -32,6 +33,7 @@ export const Login = () => {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [loginError, setLoginError] = useState(null);
+  const [showForgotModal, setShowForgotModal] = useState(false);
 
   const handleGoogleLogin = async () => {
     setGoogleLoading(true);
@@ -392,7 +394,7 @@ export const Login = () => {
                 </Checkbox>
               </Form.Item>
               <a
-                onClick={() => message.info('Reset instructions sent to registered phone.')}
+                onClick={() => setShowForgotModal(true)}
                 style={{ color: '#1677ff', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}
               >
                 Forgot password?
@@ -495,6 +497,7 @@ export const Login = () => {
           </Form>
         </div>
       </div>
+      <ForgotPasswordModal open={showForgotModal} onClose={() => setShowForgotModal(false)} />
     </div>
   );
 };

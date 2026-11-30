@@ -747,20 +747,21 @@ export const GymOnboarding = () => {
   const handleFieldChange = (name, value) => {
     const sanitizedValue =
       typeof value === 'string' && !MEDIA_FIELDS.has(name) ? stripEmojis(value) : value;
-    const updatedData = { ...formData, [name]: sanitizedValue };
-    setFormData(updatedData);
-    setTouched((prev) => ({ ...prev, [name]: true }));
-
-    const fieldErr = validateField(name, sanitizedValue, updatedData);
-    setErrors((prev) => {
-      const next = { ...prev };
-      if (fieldErr) {
-        next[name] = fieldErr;
-      } else {
-        delete next[name];
-      }
-      return next;
+    setFormData((prev) => {
+      const updatedData = { ...prev, [name]: sanitizedValue };
+      const fieldErr = validateField(name, sanitizedValue, updatedData);
+      setErrors((prevErrs) => {
+        const next = { ...prevErrs };
+        if (fieldErr) {
+          next[name] = fieldErr;
+        } else {
+          delete next[name];
+        }
+        return next;
+      });
+      return updatedData;
     });
+    setTouched((prev) => ({ ...prev, [name]: true }));
   };
 
   const handleFieldsChange = (changes) => {

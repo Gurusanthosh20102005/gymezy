@@ -599,6 +599,17 @@ export const BookingSessionScreen = ({ route, navigation }) => {
       subtotal = selectedClassPrice;
     }
 
+    const bannerOffer = route.params?.bannerOffer || gym?.activeBannerOffer || null;
+    const targetType = currentView === 'class_booking' ? 'GROUP_CLASS' : 'SINGLE_SESSION';
+    let bookingDiscount = 0;
+    if (bannerOffer?.enabled && subtotal > 0 && (bannerOffer.targetTier === 'ALL' || bannerOffer.targetTier === targetType)) {
+      const val = Math.max(0, Number(bannerOffer.discountValue || 0));
+      bookingDiscount = bannerOffer.discountType === 'PERCENT'
+        ? Math.round((subtotal * Math.min(95, val)) / 100)
+        : Math.min(subtotal - 1, Math.round(val));
+      bookingDiscount = Math.max(0, Math.min(subtotal - 1, bookingDiscount));
+    }
+
     navigation.navigate('PaymentSummary', {
       type: 'booking',
       gym,
@@ -607,7 +618,8 @@ export const BookingSessionScreen = ({ route, navigation }) => {
       timeSlot,
       sessionsCount: sessions,
       subtotal,
-      discount: 0.0,
+      discount: bookingDiscount,
+      bannerId: bookingDiscount > 0 ? bannerOffer?.bannerId : undefined,
       amount: subtotal,
       sectionId: activeSection?._id || null,
       bookingType: (currentView === 'group_classes' || currentView === 'group_class_detail') ? 'GROUP_CLASS' : 'GYM_SESSION',
@@ -629,6 +641,16 @@ export const BookingSessionScreen = ({ route, navigation }) => {
   };
 
   const handleUnifiedSessionCheckout = (bookingDetails) => {
+    const bannerOffer = route.params?.bannerOffer || gym?.activeBannerOffer || null;
+    const sub = Number(bookingDetails.subtotal || 0);
+    let sessionDiscount = 0;
+    if (bannerOffer?.enabled && sub > 0 && (bannerOffer.targetTier === 'ALL' || bannerOffer.targetTier === 'SINGLE_SESSION')) {
+      const val = Math.max(0, Number(bannerOffer.discountValue || 0));
+      sessionDiscount = bannerOffer.discountType === 'PERCENT'
+        ? Math.round((sub * Math.min(95, val)) / 100)
+        : Math.min(sub - 1, Math.round(val));
+      sessionDiscount = Math.max(0, Math.min(sub - 1, sessionDiscount));
+    }
     navigation.navigate('PaymentSummary', {
       type: 'booking',
       gym,
@@ -637,7 +659,8 @@ export const BookingSessionScreen = ({ route, navigation }) => {
       timeSlot: 'Full Day Access',
       sessionsCount: bookingDetails.sessions,
       subtotal: bookingDetails.subtotal,
-      discount: 0.0,
+      discount: sessionDiscount,
+      bannerId: sessionDiscount > 0 ? bannerOffer?.bannerId : undefined,
       amount: bookingDetails.subtotal,
       sectionId: null,
       bookingType: 'GYM_SESSION',

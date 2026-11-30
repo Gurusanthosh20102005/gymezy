@@ -1111,7 +1111,7 @@ export const GymDetailsScreen = ({ route, navigation }) => {
         {/* Book Session Button */}
         <TouchableOpacity
           activeOpacity={0.85}
-          onPress={() => navigation.navigate('BookingSession', { gym })}
+          onPress={() => navigation.navigate('BookingSession', { gym, bannerOffer: route.params?.bannerOffer || null })}
           style={[
             styles.bookSessionBtn,
             {
@@ -1139,7 +1139,7 @@ export const GymDetailsScreen = ({ route, navigation }) => {
         {/* Buy Membership Button */}
         <TouchableOpacity
           activeOpacity={0.85}
-          onPress={() => navigation.navigate('BuyMembership', { gym })}
+          onPress={() => navigation.navigate('BuyMembership', { gym, bannerOffer: route.params?.bannerOffer || null })}
           style={styles.buyMembershipBtn}
         >
           <MaterialIcons name="workspace-premium" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />

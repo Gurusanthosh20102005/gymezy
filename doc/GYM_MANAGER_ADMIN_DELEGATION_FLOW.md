@@ -40,7 +40,8 @@ flowchart TD
 ```
 
 ### Key Policy Mandates:
-1. **Super Admin Isolation:** Super Admin verification exists **strictly and solely** for initial partner gym onboarding (`/admin/gyms` KYC verification). Super Admin approval has been completely removed from staff additions, staff updates, membership switches, proration calculations, membership cancellations, and gym profile edits.
+1. **Super Admin Isolation:** Super Admin verification exists **strictly and solely** for initial partner gym onboarding (`/admin/gyms` KYC verification). Super Admin approval has been completely removed from staff additions, staff updates, staff deactivations, membership switches, proration calculations, membership cancellations, and gym profile edits.
+   - **Employee Deactivation (`DELETE /api/v1/employees/:id`)**: Gym Owners/Admins (and Managers with `requireStaffApproval: false`) deactivate employees immediately (`status: 'Inactive'`, `approvalStatus: 'Approved'`); Managers requiring approval submit a `DEACTIVATION` request (`approvalStatus: 'Pending Approval'`) for **Gym Admin** review.
 2. **Gym Admin Direct Authority:** When a Gym Admin (Owner) modifies staff, updates profile timings, or accepts a membership switch, the database transaction applies **immediately and directly** (`approvalStatus: 'Approved'`).
 3. **Manager Role Delegation:** When creating or editing an employee with `role: 'Manager'`, the Gym Admin can toggle 4 granular permissions. By default, all 4 toggles require Admin approval (`true`) until explicitly unticked by the Admin.
 

@@ -323,6 +323,7 @@ export const EmployeeManagement = ({
   const [addStep, setAddStep] = useState(1);
   const [isTempStaffModalOpen, setIsTempStaffModalOpen] = useState(false);
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+  const [detailModalMode, setDetailModalMode] = useState('edit');
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
   const [isDateRangeModalOpen, setIsDateRangeModalOpen] = useState(false);
   const [isAttachDocModalOpen, setIsAttachDocModalOpen] = useState(false);
@@ -519,7 +520,8 @@ export const EmployeeManagement = ({
     message.info('Filters cleared');
   };
 
-  const handleOpenDetails = (record) => {
+  const handleOpenDetails = (record, mode = 'edit') => {
+    setDetailModalMode(mode);
     setSelectedEmployee(record);
     const empRole = record.role || 'Trainer';
     const isTrainer = isTrainerRole(empRole);
@@ -756,17 +758,33 @@ export const EmployeeManagement = ({
     const targetId = selectedEmployee.id || selectedEmployee._id || selectedEmployee.key;
     setIsDeactivating(true);
     try {
+      let resData = null;
+      let resMsg = `Employee ${selectedEmployee.name} deactivated.`;
       if (targetId && !targetId.startsWith('tr-') && !targetId.startsWith('staff-')) {
-        await apiClient.delete(`/employees/${targetId}`);
+        const res = await apiClient.delete(`/employees/${targetId}`);
+        resData = res?.data || null;
+        if (res?.message) resMsg = res.message;
       }
+      const nextStatus = resData?.status || 'Inactive';
+      const nextApprovalStatus = resData?.approvalStatus || 'Approved';
       const updated = employeesList.map((emp) =>
         emp.key === selectedEmployee.key || emp.id === targetId
-          ? { ...emp, status: 'Inactive', attendance: '—', approvalStatus: 'Pending Approval' }
+          ? {
+              ...emp,
+              status: nextStatus,
+              attendance: nextStatus === 'Inactive' ? '—' : emp.attendance,
+              approvalStatus: nextApprovalStatus,
+              pendingAction: resData?.pendingAction || 'NONE',
+            }
           : emp
       );
       setEmployeesList(updated);
       setIsDetailsModalOpen(false);
-      message.warning(`Deactivation request for ${selectedEmployee.name} sent to Super Admin.`);
+      if (nextApprovalStatus === 'Pending Approval') {
+        message.info(resMsg);
+      } else {
+        message.success(resMsg);
+      }
     } catch {
       message.warning(`Employee ${selectedEmployee.name} marked for deactivation.`);
       setIsDetailsModalOpen(false);
@@ -843,6 +861,7 @@ export const EmployeeManagement = ({
       gymName: activeGymName,
       name: allFormValues.name?.trim() || 'New Staff',
       role: allFormValues.role || 'Trainer',
+      gender: allFormValues.gender || 'Male',
       phone: `${allFormValues.countryCode || '+91'} ${allFormValues.phone || ''}`.trim(),
       email: allFormValues.email?.trim() || `${allFormValues.name?.toLowerCase().replace(/\s+/g, '') || 'staff'}@gymezy.com`,
       password: allFormValues.password ? allFormValues.password.trim() : undefined,
@@ -1450,7 +1469,7 @@ export const EmployeeManagement = ({
                   size="small"
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleOpenDetails(record);
+                    handleOpenDetails(record, 'view');
                   }}
                   icon={<EyeOutlined style={{ color: '#722ed1', fontSize: 15 }} />}
                   style={{
@@ -1468,7 +1487,7 @@ export const EmployeeManagement = ({
                   size="small"
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleOpenDetails(record);
+                    handleOpenDetails(record, 'edit');
                   }}
                   icon={<EditOutlined style={{ color: '#722ed1', fontSize: 15 }} />}
                   style={{
@@ -1486,8 +1505,8 @@ export const EmployeeManagement = ({
             <Dropdown
               menu={{
                 items: [
-                  { key: 'view', label: 'View Profile', icon: <EyeOutlined />, onClick: () => handleOpenDetails(record) },
-                  { key: 'edit', label: 'Edit Profile & Details', icon: <EditOutlined />, onClick: () => handleOpenDetails(record) },
+                  { key: 'view', label: 'View Profile', icon: <EyeOutlined />, onClick: () => handleOpenDetails(record, 'view') },
+                  { key: 'edit', label: 'Edit Profile & Details', icon: <EditOutlined />, onClick: () => handleOpenDetails(record, 'edit') },
                   {
                     key: 'deactivate',
                     label: 'Deactivate',
@@ -1759,7 +1778,6 @@ export const EmployeeManagement = ({
             Filter
           </Button>
           <Button
-            icon={<ReloadOutlined />}
             onClick={clearFilters}
             style={{
               height: 40,
@@ -1893,7 +1911,7 @@ export const EmployeeManagement = ({
         title={
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ fontSize: 18, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-              Edit Employee Details
+              {detailModalMode === 'view' ? 'View Employee Profile' : 'Edit Employee Details'}
             </span>
             <Tag color="purple" style={{ fontWeight: 700, borderRadius: 4, margin: 0 }}>
               {selectedEmployee?.employeeId || 'STAFF'}
@@ -1903,13 +1921,13 @@ export const EmployeeManagement = ({
         open={isDetailsModalOpen}
         onCancel={() => setIsDetailsModalOpen(false)}
         footer={null}
-        width={780}
+        width="min(1120px, 94vw)"
         centered
         destroyOnClose
-        styles={{ body: { padding: '12px 16px 20px 16px' } }}
+        styles={{ body: { padding: '10px 20px 18px 20px', maxHeight: '78vh', overflowY: 'auto' } }}
       >
         {selectedEmployee && (
-          <Form form={editEmployeeForm} layout="vertical" onFinish={handleSaveDetails}>
+          <Form form={editEmployeeForm} layout="vertical" disabled={detailModalMode === 'view'} onFinish={handleSaveDetails}>
             {/* Top Profile Summary Card */}
             <div
               style={{
@@ -2590,8 +2608,10 @@ export const EmployeeManagement = ({
                     },
                   ]
                   : []),
-                {
-                  key: 'schedule_pay',
+                ...((selectedEmployee?.type === 'Part-Time' || selectedEmployee?.type === 'Temporary')
+                  ? [
+                      {
+                        key: 'schedule_pay',
                   label: (
                     <span style={{ fontWeight: 600, fontSize: 13 }}>
                       <ClockCircleOutlined /> Schedule & Compensation
@@ -2679,6 +2699,8 @@ export const EmployeeManagement = ({
                     </div>
                   ),
                 },
+                    ]
+                  : []),
                 {
                   key: 'emergency_docs',
                   label: (
@@ -2949,47 +2971,71 @@ export const EmployeeManagement = ({
                 borderTop: `1px solid ${isDarkMode ? '#222222' : '#f1f5f9'}`,
               }}
             >
-              <Button
-                danger
-                icon={<PoweroffOutlined />}
-                loading={isDeactivating}
-                onClick={handleDeactivate}
-                style={{
-                  height: 42,
-                  padding: '0 16px',
-                  borderRadius: 'var(--radius-base)',
-                  fontWeight: 600,
-                  fontSize: 13,
-                }}
-              >
-                Deactivate Employee
-              </Button>
+              {detailModalMode === 'edit' ? (
+                <Button
+                  danger
+                  icon={<PoweroffOutlined />}
+                  loading={isDeactivating}
+                  onClick={handleDeactivate}
+                  style={{
+                    height: 42,
+                    padding: '0 16px',
+                    borderRadius: 'var(--radius-base)',
+                    fontWeight: 600,
+                    fontSize: 13,
+                  }}
+                >
+                  Deactivate Employee
+                </Button>
+              ) : (
+                <div />
+              )}
 
               <Space>
                 <Button
                   onClick={() => setIsDetailsModalOpen(false)}
                   style={{ height: 42, padding: '0 20px', borderRadius: 'var(--radius-base)', fontWeight: 600 }}
                 >
-                  Cancel
+                  {detailModalMode === 'view' ? 'Close' : 'Cancel'}
                 </Button>
-                <Button
-                  type="primary"
-                  htmlType="submit"
-                  loading={isSavingDetails}
-                  icon={<CheckOutlined />}
-                  style={{
-                    height: 42,
-                    padding: '0 28px',
-                    borderRadius: 'var(--radius-base)',
-                    fontWeight: 700,
-                    fontSize: 13.5,
-                    backgroundColor: 'var(--color-primary)',
-                    borderColor: 'var(--color-primary)',
-                    color: '#ffffff',
-                  }}
-                >
-                  Save All Changes
-                </Button>
+                {detailModalMode === 'view' ? (
+                  <Button
+                    type="primary"
+                    icon={<EditOutlined />}
+                    onClick={() => setDetailModalMode('edit')}
+                    style={{
+                      height: 42,
+                      padding: '0 24px',
+                      borderRadius: 'var(--radius-base)',
+                      fontWeight: 700,
+                      fontSize: 13.5,
+                      backgroundColor: 'var(--color-primary)',
+                      borderColor: 'var(--color-primary)',
+                      color: '#ffffff',
+                    }}
+                  >
+                    Edit Profile
+                  </Button>
+                ) : (
+                  <Button
+                    type="primary"
+                    htmlType="submit"
+                    loading={isSavingDetails}
+                    icon={<CheckOutlined />}
+                    style={{
+                      height: 42,
+                      padding: '0 28px',
+                      borderRadius: 'var(--radius-base)',
+                      fontWeight: 700,
+                      fontSize: 13.5,
+                      backgroundColor: 'var(--color-primary)',
+                      borderColor: 'var(--color-primary)',
+                      color: '#ffffff',
+                    }}
+                  >
+                    Save All Changes
+                  </Button>
+                )}
               </Space>
             </div>
           </Form>
@@ -3104,6 +3150,7 @@ export const EmployeeManagement = ({
                 <Form.Item
                   label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Employee Name</span>}
                   name="name"
+                  required
                   rules={[
                     {
                       validator: (_, value) => {
@@ -3151,6 +3198,7 @@ export const EmployeeManagement = ({
                     <Form.Item
                       label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Email ID</span>}
                       name="email"
+                      required
                       rules={[
                         {
                           validator: (_, value) => {
@@ -3165,6 +3213,19 @@ export const EmployeeManagement = ({
                     </Form.Item>
                   </Col>
                 </Row>
+
+                <Form.Item
+                  label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Gender</span>}
+                  name="gender"
+                  initialValue="Male"
+                  style={{ marginBottom: 12 }}
+                >
+                  <Select style={{ height: 40 }}>
+                    <Option value="Male">Male</Option>
+                    <Option value="Female">Female</Option>
+                    <Option value="Other">Other</Option>
+                  </Select>
+                </Form.Item>
               </Col>
             </Row>
 
@@ -3587,6 +3648,7 @@ export const EmployeeManagement = ({
                   <Form.Item
                     label={<span style={{ fontWeight: 600, fontSize: 12 }}>Emergency Contact Name</span>}
                     name="emergencyName"
+                    required
                     rules={[
                       {
                         validator: (_, value) => {
@@ -3609,6 +3671,7 @@ export const EmployeeManagement = ({
                   <Form.Item
                     label={<span style={{ fontWeight: 600, fontSize: 12 }}>Phone Number</span>}
                     name="emergencyPhone"
+                    required
                     rules={[
                       {
                         validator: (_, value) => {
@@ -4204,6 +4267,7 @@ export const EmployeeManagement = ({
                   <Form.Item
                     label={<span style={{ fontWeight: 600, fontSize: 12 }}>Full Name</span>}
                     name="name"
+                    required
                     rules={[
                       {
                         validator: (_, value) => {

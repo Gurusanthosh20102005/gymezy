@@ -13,6 +13,8 @@ import {
   Image,
   Alert,
   Switch,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
@@ -643,7 +645,9 @@ export const ApplicationStatusScreen = ({ navigation }) => {
           currentGym.rejectionNote ||
           isOnHold ||
           isRejected ||
-          (adminRemark && adminRemark !== 'Approved and published by Super Admin')
+          (adminRemark &&
+            adminRemark !== 'Approved and published by Super Admin' &&
+            !(isApproved && adminRemark === 'Verification On Hold'))
         ) && (
           <View
             style={[
@@ -810,12 +814,6 @@ export const ApplicationStatusScreen = ({ navigation }) => {
                 <Text style={[styles.fieldLabel, { color: textMuted }]}>Phone</Text>
                 <Text style={[styles.fieldValue, { color: textPrimary }]}>
                   {currentGym.phone || user?.phone || '—'}
-                </Text>
-              </View>
-              <View style={styles.infoCol}>
-                <Text style={[styles.fieldLabel, { color: textMuted }]}>Established</Text>
-                <Text style={[styles.fieldValue, { color: textPrimary }]}>
-                  {currentGym.yearEstablished || '—'}
                 </Text>
               </View>
             </View>
@@ -1249,6 +1247,7 @@ export const ApplicationStatusScreen = ({ navigation }) => {
         transparent={false}
         onRequestClose={() => setIsEditModalOpen(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={[styles.modalScreen, { backgroundColor: pageBg, paddingTop: insets.top }]}>
           {/* Modal Header */}
           <View style={[styles.modalHeader, { borderBottomColor: borderCol }]}>
@@ -1378,16 +1377,6 @@ export const ApplicationStatusScreen = ({ navigation }) => {
                     />
                   </View>
                 </View>
-
-                <Text style={[styles.inputLabel, { color: textSecondary }]}>Established Year</Text>
-                <TextInput
-                  style={[styles.formInput, { backgroundColor: cardBg, borderColor: borderCol, color: textPrimary }]}
-                  value={formYearEstablished}
-                  onChangeText={setFormYearEstablished}
-                  keyboardType="numeric"
-                  placeholder="e.g. 2024"
-                  placeholderTextColor={textMuted}
-                />
 
                 <View style={styles.formTwoCols}>
                   <View style={{ flex: 1 }}>
@@ -1895,6 +1884,7 @@ export const ApplicationStatusScreen = ({ navigation }) => {
             </TouchableOpacity>
           </ScrollView>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* SUPPORT MODAL */}
@@ -1938,6 +1928,7 @@ export const ApplicationStatusScreen = ({ navigation }) => {
         transparent
         onRequestClose={() => setResubmitModalOpen(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.dialogCard, { backgroundColor: cardBg, borderColor: borderCol }]}>
             <Text style={[styles.dialogTitle, { color: textPrimary }]}>Resubmit Application</Text>
@@ -1980,6 +1971,7 @@ export const ApplicationStatusScreen = ({ navigation }) => {
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

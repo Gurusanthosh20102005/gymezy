@@ -929,7 +929,15 @@ export const HomeScreen = ({ navigation }) => {
                             location: gymArea,
                           });
 
-                    navigation.navigate('GymDetails', { gym: targetGym });
+                    const bannerOffer = banner.offer?.enabled
+                      ? {
+                          ...banner.offer,
+                          bannerId: banner._id,
+                          bannerTitle: banner.title,
+                        }
+                      : null;
+
+                    navigation.navigate('GymDetails', { gym: targetGym, bannerOffer });
                   }}
                   style={[styles.promoBannerContainer, { width: SCREEN_WIDTH - 32 }]}
                 >

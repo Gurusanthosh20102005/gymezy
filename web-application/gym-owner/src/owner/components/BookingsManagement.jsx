@@ -65,6 +65,37 @@ export const hasValidProfilePic = (avatar) => {
   return true;
 };
 
+const formatFilterDate = (date) =>
+  date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+
+const getDynamicDateRanges = () => {
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const weekStart = new Date(today);
+  weekStart.setDate(today.getDate() - 6);
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+
+  const todayStr = formatFilterDate(today);
+  const yesterdayStr = formatFilterDate(yesterday);
+  const weekStartStr = formatFilterDate(weekStart);
+  const monthStartStr = formatFilterDate(monthStart);
+  const monthEndStr = formatFilterDate(monthEnd);
+
+  return {
+    todayStr,
+    yesterdayStr,
+    weekStartStr,
+    monthStartStr,
+    monthEndStr,
+    todayRange: `${todayStr} - ${todayStr}`,
+    yesterdayRange: `${yesterdayStr} - ${yesterdayStr}`,
+    weekRange: `${weekStartStr} - ${todayStr}`,
+    monthRange: `${monthStartStr} - ${monthEndStr}`,
+  };
+};
+
 /**
  * Reusable Bookings Management Component
  */
@@ -88,7 +119,7 @@ export const BookingsManagement = ({
   const [customerIdSearch, setCustomerIdSearch] = useState('');
   const [bookingType, setBookingType] = useState('ALL');
   const [bookingStatus, setBookingStatus] = useState('ALL');
-  const [selectedDateRange, setSelectedDateRange] = useState('21 Jul 2025 - 21 Jul 2025');
+  const [selectedDateRange, setSelectedDateRange] = useState(() => getDynamicDateRanges().todayRange);
 
   // Modal States
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -337,7 +368,7 @@ export const BookingsManagement = ({
     setBookingType('ALL');
     setBookingStatus('ALL');
     setSourceFilter('ALL');
-    setSelectedDateRange('21 Jul 2025 - 21 Jul 2025');
+    setSelectedDateRange(getDynamicDateRanges().todayRange);
     message.info('Filters cleared');
     loadBookings('ALL');
   };
@@ -438,12 +469,13 @@ export const BookingsManagement = ({
   };
 
   // Date Range Quick Menu
+  const dynamicRanges = getDynamicDateRanges();
   const dateRangeMenu = {
     items: [
-      { key: 'today', label: 'Today (21 Jul 2025)', onClick: () => setSelectedDateRange('21 Jul 2025 - 21 Jul 2025') },
-      { key: 'yesterday', label: 'Yesterday (20 Jul 2025)', onClick: () => setSelectedDateRange('20 Jul 2025 - 20 Jul 2025') },
-      { key: 'this_week', label: 'This Week (15 Jul 2025 - 21 Jul 2025)', onClick: () => setSelectedDateRange('15 Jul 2025 - 21 Jul 2025') },
-      { key: 'this_month', label: 'This Month (01 Jul 2025 - 31 Jul 2025)', onClick: () => setSelectedDateRange('01 Jul 2025 - 31 Jul 2025') },
+      { key: 'today', label: `Today (${dynamicRanges.todayStr})`, onClick: () => setSelectedDateRange(dynamicRanges.todayRange) },
+      { key: 'yesterday', label: `Yesterday (${dynamicRanges.yesterdayStr})`, onClick: () => setSelectedDateRange(dynamicRanges.yesterdayRange) },
+      { key: 'this_week', label: `This Week (${dynamicRanges.weekStartStr} - ${dynamicRanges.todayStr})`, onClick: () => setSelectedDateRange(dynamicRanges.weekRange) },
+      { key: 'this_month', label: `This Month (${dynamicRanges.monthStartStr} - ${dynamicRanges.monthEndStr})`, onClick: () => setSelectedDateRange(dynamicRanges.monthRange) },
       { type: 'divider' },
       {
         key: 'custom',
@@ -1072,7 +1104,7 @@ export const BookingsManagement = ({
         {/* Row 2: Filter Selectors & Action Buttons */}
         <Row gutter={[16, 16]} align="bottom">
           {/* Date Range Filter */}
-          <Col xs={24} sm={12} lg={5}>
+          <Col xs={24} sm={12} lg={6}>
             <div style={{ fontSize: 12, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#475569', marginBottom: 6 }}>
               Date Range
             </div>
@@ -1083,27 +1115,30 @@ export const BookingsManagement = ({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '0 14px',
+                  gap: 8,
+                  padding: '0 12px',
                   backgroundColor: isDarkMode ? '#141414' : '#ffffff',
                   border: `1px solid ${isDarkMode ? '#262626' : '#d9d9d9'}`,
                   borderRadius: 'var(--radius-base)',
                   cursor: 'pointer',
-                  fontSize: 13,
+                  fontSize: 12.5,
                   fontWeight: 500,
                   color: isDarkMode ? '#ffffff' : '#0f172a',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <CalendarOutlined style={{ color: isDarkMode ? '#888888' : '#64748b' }} />
-                  <span>{selectedDateRange}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+                  <CalendarOutlined style={{ color: isDarkMode ? '#888888' : '#64748b', flexShrink: 0 }} />
+                  <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {selectedDateRange}
+                  </span>
                 </div>
-                <DownOutlined style={{ fontSize: 10, color: isDarkMode ? '#888888' : '#64748b' }} />
+                <DownOutlined style={{ fontSize: 10, color: isDarkMode ? '#888888' : '#64748b', flexShrink: 0 }} />
               </div>
             </Dropdown>
           </Col>
 
           {/* Booking Type */}
-          <Col xs={24} sm={12} lg={5}>
+          <Col xs={24} sm={12} lg={4}>
             <div style={{ fontSize: 12, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#475569', marginBottom: 6 }}>
               Booking Type
             </div>
@@ -1176,7 +1211,6 @@ export const BookingsManagement = ({
                 Filter
               </Button>
               <Button
-                icon={<ReloadOutlined />}
                 onClick={clearFilters}
                 style={{
                   flex: 1,

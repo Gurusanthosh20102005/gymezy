@@ -21,6 +21,7 @@ import { AppColors } from '../theme/appTheme';
 import { useToast } from '../widgets/CustomScaffoldMessage';
 import { useAuth } from '../context/AuthContext';
 import { signInWithGoogle } from '../services/googleAuthService';
+import ForgotPasswordModal from '../widgets/ForgotPasswordModal';
 import {
   EMOJI_REGEX,
   normalizePhone,
@@ -56,6 +57,7 @@ export const LoginScreen = ({ navigation }) => {
   } = useAuth();
 
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [showForgotModal, setShowForgotModal] = useState(false);
 
   const scrollViewRef = useRef(null);
   const formTopYRef = useRef(0);
@@ -178,17 +180,6 @@ export const LoginScreen = ({ navigation }) => {
     } finally {
       setIsGoogleLoading(false);
     }
-  };
-
-  const fillDemoCredentials = () => {
-    setAuthMode('SIGN_IN');
-    setIdentifier('sam@gmail.com');
-    setPassword('123456');
-    setErrors({});
-    showToast({
-      message: 'Demo credentials filled! Tap Log In to continue.',
-      isSuccess: true,
-    });
   };
 
   const setFieldError = (field, errorMessage) => {
@@ -522,13 +513,7 @@ export const LoginScreen = ({ navigation }) => {
                   <Text style={[styles.rememberText, { color: colors.subtitle }]}>Remember me</Text>
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                  onPress={() =>
-                    showToast({
-                      message: 'Password reset link sent to your registered email or phone.',
-                    })
-                  }
-                >
+                <TouchableOpacity onPress={() => setShowForgotModal(true)}>
                   <Text
                     style={[
                       styles.forgotText,
@@ -863,6 +848,12 @@ export const LoginScreen = ({ navigation }) => {
           </View>
         </View>
       </ScrollView>
+      <ForgotPasswordModal
+        visible={showForgotModal}
+        onClose={() => setShowForgotModal(false)}
+        isDark={isDark}
+        showToast={showToast}
+      />
     </KeyboardAvoidingView>
   );
 };
@@ -913,27 +904,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 2.5,
     marginTop: 8,
-  },
-  demoPillWrapper: {
-    position: 'absolute',
-    top: Platform.OS === 'android' ? 36 : 10,
-    right: 16,
-  },
-  demoPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
-    borderWidth: 0.8,
-    borderColor: 'rgba(255, 255, 255, 0.35)',
-  },
-  demoPillText: {
-    color: '#FFFFFF',
-    fontSize: 11.5,
-    fontWeight: '700',
-    marginLeft: 4,
   },
   formContainer: {
     paddingHorizontal: 22,

@@ -12,6 +12,7 @@ import {
   Image,
   Linking,
   Alert,
+  Modal,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -55,6 +56,8 @@ export const BookingsTab = ({ topInset, navigation }) => {
 
   // Modal State
   const [showAddWalkInModal, setShowAddWalkInModal] = useState(false);
+  const [showHeaderMenu, setShowHeaderMenu] = useState(false);
+  const [reviewLoadingId, setReviewLoadingId] = useState(null);
 
   // Pagination State (Infinite Scroll)
   const [page, setPage] = useState(1);
@@ -179,6 +182,25 @@ export const BookingsTab = ({ topInset, navigation }) => {
     });
   };
 
+  const handleReviewCancellation = async (bookingId, action, reason = '') => {
+    setReviewLoadingId(bookingId);
+    try {
+      await apiService.reviewBookingCancellation(bookingId, { action, reason });
+      showToast({
+        message: action === 'ACCEPT' ? 'Cancellation approved & refund initiated.' : 'Cancellation request rejected.',
+        isError: false,
+      });
+      await fetchBookings();
+    } catch (err) {
+      showToast({
+        message: err?.message || 'Failed to review cancellation request.',
+        isError: true,
+      });
+    } finally {
+      setReviewLoadingId(null);
+    }
+  };
+
   const handleWhatsApp = (phone, name) => {
     if (!phone) return;
     const clean = phone.replace(/[^0-9]/g, '');
@@ -274,6 +296,22 @@ export const BookingsTab = ({ topInset, navigation }) => {
               {totalBookingsCount} passes and session bookings • Desk & App
             </Text>
           </View>
+          <TouchableOpacity
+            onPress={() => setShowHeaderMenu(true)}
+            activeOpacity={0.75}
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+              backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <MaterialIcons name="more-vert" size={20} color={isDark ? '#FFFFFF' : '#0F172A'} />
+          </TouchableOpacity>
           {/* cmd walk-in button
           <TouchableOpacity
             style={styles.headerActionBtn}
@@ -425,7 +463,23 @@ export const BookingsTab = ({ topInset, navigation }) => {
                 ? 'No bookings match your search query.'
                 : 'No day pass or session bookings recorded under this filter.'}
             </Text>
-            {/* cmd walk-in button
+            <TouchableOpacity
+            onPress={() => setShowHeaderMenu(true)}
+            activeOpacity={0.75}
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+              backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <MaterialIcons name="more-vert" size={20} color={isDark ? '#FFFFFF' : '#0F172A'} />
+          </TouchableOpacity>
+          {/* cmd walk-in button
             <TouchableOpacity
               style={styles.emptyActionBtn}
               onPress={() => setShowAddWalkInModal(true)}
@@ -600,7 +654,7 @@ export const BookingsTab = ({ topInset, navigation }) => {
                       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                         <TouchableOpacity
                           style={[styles.verifyCheckinBtn, { backgroundColor: '#16A34A', paddingHorizontal: 12, paddingVertical: 7 }]}
-                          disabled={reviewLoadingId === b._id}
+                          disabled={reviewLoadingId === (b.key || b._id)}
                           onPress={() =>
                             Alert.alert(
                               'Accept Cancellation',
@@ -618,7 +672,7 @@ export const BookingsTab = ({ topInset, navigation }) => {
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={[styles.verifyCheckinBtn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: '#EF4444', paddingHorizontal: 10, paddingVertical: 7 }]}
-                          disabled={reviewLoadingId === b._id}
+                          disabled={reviewLoadingId === (b.key || b._id)}
                           onPress={() =>
                             Alert.alert(
                               'Reject Cancellation',
@@ -678,6 +732,46 @@ export const BookingsTab = ({ topInset, navigation }) => {
           fetchBookings();
         }}
       />
+
+      {/* Header Three-Dot Menu Modal */}
+      <Modal
+        visible={showHeaderMenu}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowHeaderMenu(false)}
+      >
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => setShowHeaderMenu(false)}
+          style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.35)', justifyContent: 'flex-start', alignItems: 'flex-end', paddingTop: topInset + 56, paddingRight: 16 }}
+        >
+          <View
+            style={{
+              backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+              minWidth: 220,
+              paddingVertical: 6,
+              elevation: 6,
+            }}
+          >
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => {
+                setShowHeaderMenu(false);
+                navigation?.navigate('Transactions');
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12 }}
+            >
+              <MaterialIcons name="receipt-long" size={20} color={AppColors.primaryColor} />
+              <Text style={{ fontSize: 13.5, fontWeight: '700', color: isDark ? '#FFFFFF' : '#0F172A' }}>
+                Transactions & Payments
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 };

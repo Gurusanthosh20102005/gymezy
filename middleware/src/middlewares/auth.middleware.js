@@ -79,6 +79,12 @@ export const authenticate = async (req, _res, next) => {
       throw ApiError.forbidden('Your account is inactive or disabled. Please contact GYMEZY support.');
     }
 
+    const userTokenVersion = Number(user.tokenVersion || 0);
+    const tokenVersion = Number(decoded?.tokenVersion || 0);
+    if (userTokenVersion > 0 && tokenVersion !== userTokenVersion) {
+      throw ApiError.unauthorized('Session invalidated after password reset. Please sign in again.');
+    }
+
     req.user = {
       _id: user._id.toString(),
       id: user._id.toString(),

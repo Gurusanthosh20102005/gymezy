@@ -448,7 +448,7 @@ class ApiService {
     }
     return {
       data: result.data,
-      message: result.message || 'Gym changes submitted successfully. Pending Super Admin approval.',
+      message: result.message || 'Gym changes saved successfully.',
     };
   }
 
@@ -1046,6 +1046,26 @@ class ApiService {
       throw new Error(result.message || 'Failed to cancel booking.');
     }
     return result.data;
+  }
+
+  async getGymTransactions(gymId, params = {}) {
+    const target = gymId || 'me';
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') {
+        qs.append(k, String(v));
+      }
+    });
+    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+    const response = await this.executeFetch(`/gyms/${target}/transactions${queryStr}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Failed to load transactions.');
+    }
+    return result.data || result;
   }
 
 }

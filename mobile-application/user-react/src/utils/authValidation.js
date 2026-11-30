@@ -12,7 +12,7 @@ export const isValidEmail = (email) => {
   return EMAIL_REGEX.test(clean);
 };
 export const PHONE_CHARS_REGEX = /^\+?[\d\s()-]+$/;
-export const TEN_DIGIT_PHONE_REGEX = /^\d{10}$/;
+export const TEN_DIGIT_PHONE_REGEX = /^[6-9]\d{9}$/;
 export const EMOJI_REGEX = /\p{Extended_Pictographic}/u;
 
 export const PASSWORD_MIN_SIGN_IN = 6;
@@ -64,7 +64,7 @@ export const validatePhone = (phone) => {
   }
   const normalized = normalizePhone(cleanPhone);
   if (!TEN_DIGIT_PHONE_REGEX.test(normalized)) {
-    return 'Please enter a valid 10-digit phone number';
+    return 'Please enter a valid 10-digit mobile number starting with 6–9';
   }
   return null;
 };
@@ -80,7 +80,7 @@ export const validateEmergencyContact = (contact) => {
   }
   const normalized = normalizePhone(withoutRelation);
   if (!TEN_DIGIT_PHONE_REGEX.test(normalized)) {
-    return 'Please enter a valid 10-digit emergency contact number';
+    return 'Please enter a valid 10-digit emergency contact number starting with 6–9';
   }
   return null;
 };

@@ -19,6 +19,8 @@ import { getSearchTerm, escapeRegex } from '../utils/searchHelper.js';
 import { findOrCreateWalkInCustomer } from '../utils/walkInHelper.js';
 import { sanitizeDocument } from '../utils/responseTransformer.js';
 import { refundPaymentForReference } from '../services/razorpay.service.js';
+import { Banner } from '../models/banner.model.js';
+import { computeBannerDiscount } from '../services/bannerOffer.service.js';
 
 const TIER_DURATION_DAYS = {
   Monthly: 30,
@@ -46,16 +48,62 @@ const getGymBasePrice = (gym, tier) => {
 };
 
 /**
- * Helper to calculate trainer fee for a given tier (0 means not available)
+ * Helper to calculate trainer fee for a given tier or custom plan (0 means not available)
  */
-const getTrainerTierFee = (trainer, tier) => {
+export const getTrainerFeeForPlan = (trainer, tier, paidMonths = 1) => {
   if (!trainer) return 0;
+  if (tier === 'Custom') {
+    const monthlyFee = Number(trainer.trainerPricing?.monthly || 0);
+    return monthlyFee > 0 ? Math.round(monthlyFee * Math.max(1, Number(paidMonths || 1))) : 0;
+  }
   const priceKey = TIER_PRICE_KEYS[tier];
   const tierFee = trainer.trainerPricing?.[priceKey];
   if (typeof tierFee === 'number' && tierFee > 0) {
     return tierFee;
   }
   return 0;
+};
+
+/**
+ * Resolve purchase plan details (supports both standard tiers and custom promo plans like 8+2 Months)
+ */
+export const resolvePlanForPurchase = (gym, membershipTier, planId) => {
+  const customList = Array.isArray(gym?.customPricingPlans) ? gym.customPricingPlans : [];
+  const matchedPlan = planId
+    ? customList.find((p) => String(p.id || '') === String(planId) || String(p.name || '') === String(planId))
+    : customList.find((p) => (p.tierId || '').toLowerCase() === String(membershipTier || '').toLowerCase());
+
+  if (matchedPlan && (matchedPlan.isCustom || matchedPlan.tierId === 'custom' || membershipTier === 'Custom')) {
+    const paidMonths = Math.max(1, Number(matchedPlan.paidMonths || matchedPlan.months || 1));
+    const freeMonths = Math.max(0, Number(matchedPlan.freeMonths || 0));
+    const totalMonths = paidMonths + freeMonths;
+    const durationDays = Math.max(1, Number(matchedPlan.durationDays) || totalMonths * 30);
+    return {
+      isCustom: true,
+      planId: matchedPlan.id || String(planId || ''),
+      planName: matchedPlan.name || `${paidMonths}${freeMonths > 0 ? `+${freeMonths}` : ''} Months Plan`,
+      membershipTier: 'Custom',
+      basePrice: Number(matchedPlan.price || 0),
+      durationDays,
+      paidMonths,
+      freeMonths,
+      assignedTrainers: Array.isArray(matchedPlan.assignedTrainers) ? matchedPlan.assignedTrainers : [],
+    };
+  }
+
+  const basePrice = getGymBasePrice(gym, membershipTier);
+  const durationDays = TIER_DURATION_DAYS[membershipTier] || 30;
+  return {
+    isCustom: false,
+    planId: matchedPlan?.id || '',
+    planName: matchedPlan?.name || `${membershipTier} Plan`,
+    membershipTier,
+    basePrice,
+    durationDays,
+    paidMonths: Math.max(1, Math.round(durationDays / 30)),
+    freeMonths: 0,
+    assignedTrainers: Array.isArray(matchedPlan?.assignedTrainers) ? matchedPlan.assignedTrainers : [],
+  };
 };
 
 /**
@@ -81,6 +129,8 @@ export const createMembership = async (req, res, next) => {
     const {
       gymId,
       membershipTier,
+      planId,
+      bannerId,
       startDate,
       trainerId,
       trainerSlot,
@@ -94,6 +144,9 @@ export const createMembership = async (req, res, next) => {
     }
     if (!membershipTier || !MEMBERSHIP_TIERS.includes(membershipTier)) {
       throw ApiError.badRequest(`Invalid membership tier. Allowed values: ${MEMBERSHIP_TIERS.join(', ')}.`);
+    }
+    if (membershipTier === 'Custom' && !planId) {
+      throw ApiError.badRequest('planId is required for a Custom membership plan.');
     }
     if (!startDate) {
       throw ApiError.badRequest('Start date is required.');
@@ -137,6 +190,11 @@ export const createMembership = async (req, res, next) => {
       throw ApiError.notFound('Gym not found.');
     }
 
+    const resolvedPlan = resolvePlanForPurchase(gym, membershipTier, planId);
+    if (resolvedPlan.basePrice <= 0) {
+      throw ApiError.badRequest('Selected membership plan pricing is not configured for this gym.');
+    }
+
     // 4. Validate Trainer (if selected)
     let trainer = null;
     let trainerFee = 0;
@@ -155,25 +213,41 @@ export const createMembership = async (req, res, next) => {
       }
 
       // If the plan has restricted assigned trainers, ensure this trainer is allowed
-      const matchingPlan = gym.customPricingPlans?.find(
-        (p) => (p.tierId || '').toLowerCase() === membershipTier.toLowerCase()
-      );
-      if (matchingPlan && Array.isArray(matchingPlan.assignedTrainers) && matchingPlan.assignedTrainers.length > 0) {
-        const allowedTrainerIds = matchingPlan.assignedTrainers.map((t) => String(t._id || t));
+      if (resolvedPlan.assignedTrainers.length > 0) {
+        const allowedTrainerIds = resolvedPlan.assignedTrainers.map((t) => String(t._id || t));
         if (!allowedTrainerIds.includes(String(trainer._id))) {
           throw ApiError.badRequest('Selected trainer is not assigned to this membership plan.');
         }
       }
 
-      trainerFee = getTrainerTierFee(trainer, membershipTier);
+      trainerFee = getTrainerFeeForPlan(trainer, resolvedPlan.membershipTier, resolvedPlan.paidMonths);
       if (trainerFee <= 0) {
         throw ApiError.badRequest('Selected personal trainer is not available for this membership plan tier.');
       }
     }
 
-    // 5. Calculate Pricing & Dates
-    const durationDays = TIER_DURATION_DAYS[membershipTier] || 30;
-    const basePrice = getGymBasePrice(gym, membershipTier);
+    // 5. Calculate Pricing & Dates (with optional Promotional Banner Offer)
+    const durationDays = resolvedPlan.durationDays;
+    let basePrice = resolvedPlan.basePrice;
+    let discountAmount = 0;
+    let appliedBannerId = null;
+
+    if (bannerId && mongoose.Types.ObjectId.isValid(bannerId)) {
+      const banner = await Banner.findById(bannerId).lean();
+      const offerRes = computeBannerDiscount({
+        basePrice: resolvedPlan.basePrice,
+        targetType: resolvedPlan.membershipTier,
+        planId: resolvedPlan.planId,
+        gymId: gym._id,
+        banner,
+      });
+      if (offerRes.applied) {
+        basePrice = offerRes.finalBasePrice;
+        discountAmount = offerRes.discountAmount;
+        appliedBannerId = banner._id;
+      }
+    }
+
     const totalAmount = basePrice + trainerFee;
 
     const parsedStart = new Date(startDate);
@@ -255,13 +329,19 @@ export const createMembership = async (req, res, next) => {
       trainerId: trainer ? trainer._id : null,
       hasTrainer: Boolean(trainer),
       trainerSlot: trainer ? trainerSlot || 'General Slot' : null,
-      membershipTier,
+      membershipTier: resolvedPlan.membershipTier,
+      planId: resolvedPlan.planId,
+      planName: resolvedPlan.planName,
+      paidMonths: resolvedPlan.paidMonths,
+      freeMonths: resolvedPlan.freeMonths,
       durationDays,
       startDate: parsedStart,
       endDate: parsedEnd,
       pricing: {
         basePrice,
         trainerFee,
+        discountAmount,
+        bannerId: appliedBannerId,
         totalAmount,
         currency: 'INR',
       },

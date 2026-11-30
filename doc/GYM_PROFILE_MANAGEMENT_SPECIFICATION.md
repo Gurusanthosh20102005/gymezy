@@ -80,7 +80,7 @@ The schedule engine supports four distinct scheduling modes:
   * `quarterly`: 90-day access base price.
   * `halfYearly`: 180-day access base price.
   * `annual`: 365-day access base price.
-* **Custom Pricing Plans (`customPricingPlans`)**: Customizable plan packages with dynamic day counts, feature bullet points, and assigned trainer options.
+* **Custom Pricing Plans (`customPricingPlans`)**: Customizable plan packages (including promotional bonus-month plans such as `8 + 2 Months Free` using `paidMonths`, `freeMonths`, `durationDays`, and `isCustom`), feature bullet points, and assigned trainer options.
 * **Single-Session & Day Passes**:
   * `singleSessionPrice`: Pay-as-you-go general workout fee (default ₹199 - ₹250).
   * `dayPassPrice`: Single-day unlimited facility access pass.

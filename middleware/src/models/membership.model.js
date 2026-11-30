@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import crypto from 'node:crypto';
 
-export const MEMBERSHIP_TIERS = ['Monthly', 'Quarterly', 'Half Yearly', 'Annual'];
+export const MEMBERSHIP_TIERS = ['Monthly', 'Quarterly', 'Half Yearly', 'Annual', 'Custom'];
 export const MEMBERSHIP_SOURCES = ['APP', 'WALK_IN'];
 export const MEMBERSHIP_STATUS = [
   'Active',
@@ -61,6 +61,8 @@ const pricingSchema = new mongoose.Schema(
   {
     basePrice: { type: Number, required: true, min: 0 },
     trainerFee: { type: Number, default: 0, min: 0 },
+    discountAmount: { type: Number, default: 0, min: 0 },
+    bannerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Banner', default: null },
     totalAmount: { type: Number, required: true, min: 0 },
     currency: { type: String, default: 'INR', trim: true },
   },
@@ -146,6 +148,7 @@ const membershipSchema = new mongoose.Schema(
       set: (val) => {
         if (!val) return val;
         const clean = String(val).trim().toLowerCase();
+        if (clean === 'custom') return 'Custom';
         if (clean.includes('month')) return 'Monthly';
         if (clean.includes('quarter')) return 'Quarterly';
         if (clean.includes('half')) return 'Half Yearly';
@@ -153,6 +156,24 @@ const membershipSchema = new mongoose.Schema(
         return val;
       },
       enum: MEMBERSHIP_TIERS,
+    },
+    planId: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    planName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    paidMonths: {
+      type: Number,
+      default: null,
+    },
+    freeMonths: {
+      type: Number,
+      default: 0,
     },
     durationDays: {
       type: Number,

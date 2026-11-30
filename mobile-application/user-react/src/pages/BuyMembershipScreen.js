@@ -18,6 +18,7 @@ import { MaterialIcons, Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeContext';
 import { AppColors, AppTheme } from '../theme/appTheme';
 import { MonthlyGridCalendar } from '../widgets/CustomCalendar';
+import OfferBadge from '../widgets/OfferBadge';
 import { useBookingRepository } from '../data/BookingContext';
 import { useToast } from '../widgets/CustomScaffoldMessage';
 import { useAuth } from '../context/AuthContext';
@@ -83,7 +84,7 @@ const buildGymPlans = (gym) => {
     return diff > 0 ? `Save ₹${diff.toLocaleString('en-IN')}` : null;
   };
 
-  return {
+  const standardPlans = {
     Monthly: {
       name: monthlyTier?.name || 'Monthly Plan',
       price: monthlyPrice,
@@ -153,6 +154,39 @@ const buildGymPlans = (gym) => {
       assignedTrainers: annualTier?.assignedTrainers || [],
     },
   };
+
+  const plansObj = { ...standardPlans };
+  custom
+    .filter((p) => p && (p.isCustom || String(p.tierId || '').toLowerCase() === 'custom'))
+    .forEach((p, idx) => {
+      const paidM = Math.max(1, Number(p.paidMonths || p.months || 1));
+      const freeM = Math.max(0, Number(p.freeMonths || 0));
+      const dDays = Math.max(1, Number(p.durationDays) || (paidM + freeM) * 30);
+      const price = Number(p.price || 0);
+      const key = p.id || `custom_${idx}`;
+      plansObj[key] = {
+        id: p.id || key,
+        isCustom: true,
+        membershipTier: 'Custom',
+        paidMonths: paidM,
+        freeMonths: freeM,
+        name: p.name || `${paidM}${freeM > 0 ? `+${freeM}` : ''} Months Plan`,
+        price,
+        duration: p.duration || `${dDays} Days`,
+        label: `₹${price.toLocaleString('en-IN')} / ${paidM}${freeM > 0 ? `+${freeM}` : ''} mo`,
+        sublabel: freeM > 0 ? `${paidM} Paid + ${freeM} Free (${dDays} days)` : `Valid for ${dDays} days`,
+        savings: p.savingsText || (freeM > 0 ? `${freeM} Month${freeM > 1 ? 's' : ''} Free` : null),
+        badge: p.popular ? 'Most Popular' : (p.badge || (freeM > 0 ? `${freeM} Month${freeM > 1 ? 's' : ''} Free` : 'Promo')),
+        features: Array.isArray(p.features) && p.features.length > 0 ? p.features : [
+          'Access to all gym facilities',
+          'Free group workout classes',
+          'Locker and shower facility',
+        ],
+        assignedTrainers: p.assignedTrainers || [],
+      };
+    });
+
+  return plansObj;
 };
 
 const parseTimeStringToMinutes = (timeStr) => {
@@ -213,8 +247,9 @@ export const generateTrainerSlots = (startTime, endTime) => {
 
 export const BuyMembershipScreen = ({ route, navigation }) => {
   const insets = useSafeAreaInsets();
-  const { gym: routeGym, initialWithTrainer = true } = route.params;
+  const { gym: routeGym, initialWithTrainer = true, bannerOffer: routeBannerOffer = null } = route.params;
   const [gym, setGym] = useState(routeGym);
+  const bannerOffer = routeBannerOffer || gym?.activeBannerOffer || null;
   const { isDark, colors } = useTheme();
   const { addMembership } = useBookingRepository();
   const { showToast } = useToast();
@@ -225,10 +260,30 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
   const [withTrainer, setWithTrainer] = useState(initialWithTrainer);
 
   // Selected Plan
-  const [selectedPlan, setSelectedPlan] = useState('Annual');
+  const initialPlanFromBanner =
+    bannerOffer?.enabled &&
+    ['Monthly', 'Quarterly', 'Half Yearly', 'Annual'].includes(bannerOffer.targetTier)
+      ? bannerOffer.targetTier
+      : 'Annual';
+  const [selectedPlan, setSelectedPlan] = useState(initialPlanFromBanner);
 
   const plans = useMemo(() => buildGymPlans(gym), [gym]);
-  const planPrice = plans[selectedPlan]?.price || 0;
+  const rawPlanPrice = plans[selectedPlan]?.price || 0;
+  const bannerDiscountAmount = useMemo(() => {
+    if (!bannerOffer?.enabled || rawPlanPrice <= 0) return 0;
+    const planTier = plans[selectedPlan]?.isCustom ? 'Custom' : selectedPlan;
+    const matchesTier =
+      bannerOffer.targetTier === 'ALL' || bannerOffer.targetTier === planTier;
+    if (!matchesTier) return 0;
+    const val = Math.max(0, Number(bannerOffer.discountValue || 0));
+    if (val <= 0) return 0;
+    const disc =
+      bannerOffer.discountType === 'PERCENT'
+        ? Math.round((rawPlanPrice * Math.min(95, val)) / 100)
+        : Math.min(rawPlanPrice - 1, Math.round(val));
+    return Math.max(0, Math.min(rawPlanPrice - 1, disc));
+  }, [bannerOffer, rawPlanPrice, plans, selectedPlan]);
+  const planPrice = Math.max(1, rawPlanPrice - bannerDiscountAmount);
 
   // Active trainers from gym (with API fetch + gym.trainers fallback)
   const [gymTrainers, setGymTrainers] = useState(gym?.trainers || []);
@@ -256,6 +311,11 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
   const getTrainerFeeForPlan = useCallback((trainer, planKey) => {
     if (!trainer || trainer.name === 'No Personal Trainer') return 0;
     const pricing = trainer.trainerPricing || {};
+    const selectedPlanObj = plans?.[planKey];
+    if (selectedPlanObj?.isCustom) {
+      const monthlyFee = Number(pricing.monthly ?? 0);
+      return monthlyFee > 0 ? Math.round(monthlyFee * Math.max(1, Number(selectedPlanObj.paidMonths || 1))) : 0;
+    }
     const tierMap = {
       Monthly: 'monthly',
       Quarterly: 'quarterly',
@@ -265,7 +325,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
     const key = tierMap[planKey] || 'monthly';
     const fee = Number(pricing[key] ?? 0);
     return fee > 0 ? fee : 0;
-  }, []);
+  }, [plans]);
 
   const trainersList = useMemo(() => {
     const rawTrainers = Array.isArray(gymTrainers) && gymTrainers.length > 0
@@ -393,6 +453,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
   // Payment & Confirmation States
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('UPI');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [paymentErrorMessage, setPaymentErrorMessage] = useState('');
   const [confirmedMembership, setConfirmedMembership] = useState(null);
 
   // Dynamic Trainer Determination
@@ -493,7 +554,9 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
 
       const payload = {
         gymId: gym?._id || gym?.id || gym?.partnerId,
-        membershipTier: selectedPlan,
+        membershipTier: currentPlan?.isCustom ? 'Custom' : selectedPlan,
+        planId: currentPlan?.id || undefined,
+        bannerId: bannerDiscountAmount > 0 ? bannerOffer?.bannerId : undefined,
         startDate: startDateIso,
         trainerId: resolvedTrainerId,
         trainerSlot: isSelectedWithTrainer ? selectedSlot : null,
@@ -541,11 +604,19 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
       addMembership(newMembership);
       setConfirmedMembership(newMembership);
     } catch (error) {
-      Alert.alert(
-        'Payment Failed',
-        error?.message || 'Unable to complete Razorpay payment. Please try again.',
-        [{ text: 'OK' }]
-      );
+      let msg = error?.description && error.description !== 'undefined' ? error.description : (error?.message || '');
+      if (typeof msg === 'string' && msg.trim().startsWith('{')) {
+        try {
+          const parsed = JSON.parse(msg);
+          const desc = parsed?.error?.description;
+          msg = desc && desc !== 'undefined'
+            ? desc
+            : 'Payment was cancelled or could not be completed. Please try again.';
+        } catch {
+          msg = 'Payment was cancelled or could not be completed. Please try again.';
+        }
+      }
+      setPaymentErrorMessage(msg || 'Unable to complete Razorpay payment. Please try again.');
     } finally {
       setIsProcessing(false);
     }
@@ -695,6 +766,22 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
             <View style={{ marginTop: 18 }}>
               {Object.entries(plans).map(([planKey, planData]) => {
                 const isSel = selectedPlan === planKey;
+                const planTier = planData?.isCustom ? 'Custom' : planKey;
+                const hasBannerOffer =
+                  Boolean(bannerOffer?.enabled) &&
+                  (bannerOffer.targetTier === 'ALL' || bannerOffer.targetTier === planTier) &&
+                  Number(bannerOffer.discountValue || 0) > 0;
+                const cardDiscount = hasBannerOffer
+                  ? bannerOffer.discountType === 'PERCENT'
+                    ? Math.round((planData.price * Math.min(95, Number(bannerOffer.discountValue))) / 100)
+                    : Math.min(planData.price - 1, Math.round(Number(bannerOffer.discountValue)))
+                  : 0;
+                const discountedCardPrice = Math.max(1, planData.price - Math.max(0, cardDiscount));
+                const offerBadgeLabel = hasBannerOffer
+                  ? bannerOffer.discountType === 'PERCENT'
+                    ? `${bannerOffer.discountValue}% OFF`
+                    : `₹${bannerOffer.discountValue} OFF`
+                  : null;
                 return (
                   <TouchableOpacity
                     key={planKey}
@@ -734,34 +821,53 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
                       />
                     </View>
 
-                    <View style={{ flex: 1, marginLeft: 14 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Text style={[styles.planTitleText, { color: textColor }]}>{planKey}</Text>
+                    <View style={{ flex: 1, marginLeft: 14, marginRight: 8 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                        <Text style={[styles.planTitleText, { color: textColor, flexShrink: 1 }]}>
+                          {planData.isCustom ? planData.name : planKey}
+                        </Text>
                         {planData.badge && (
-                          <View style={styles.bestValueBadge}>
+                          <View style={[styles.bestValueBadge, { marginLeft: 0 }]}>
                             <Text style={styles.bestValueBadgeText}>{planData.badge}</Text>
                           </View>
                         )}
                       </View>
-                      <Text
-                        style={[
-                          styles.planLabelText,
-                          { color: isSel ? (isDark ? '#93C5FD' : '#003882') : textColor },
-                        ]}
-                      >
-                        {planData.label}
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        {hasBannerOffer && (
+                          <Text
+                            style={[
+                              styles.planLabelText,
+                              { color: subtitleColor, textDecorationLine: 'line-through', fontSize: 12 },
+                            ]}
+                          >
+                            ₹{Number(planData.price || 0).toLocaleString('en-IN')}
+                          </Text>
+                        )}
+                        <Text
+                          style={[
+                            styles.planLabelText,
+                            { color: hasBannerOffer ? '#DC2626' : (isSel ? (isDark ? '#93C5FD' : '#003882') : textColor) },
+                          ]}
+                        >
+                          {hasBannerOffer
+                            ? `₹${discountedCardPrice.toLocaleString('en-IN')}`
+                            : planData.label}
+                        </Text>
+                      </View>
                       <Text style={[styles.planSublabelText, { color: subtitleColor }]}>
                         {planData.sublabel}
                       </Text>
                     </View>
 
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <MaterialIcons
-                        name={isSel ? 'check-circle' : 'radio-button-unchecked'}
-                        size={22}
-                        color={isSel ? primaryAccent : subtitleColor}
-                      />
+                    <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        {offerBadgeLabel && <OfferBadge label={offerBadgeLabel} size={42} />}
+                        <MaterialIcons
+                          name={isSel ? 'check-circle' : 'radio-button-unchecked'}
+                          size={22}
+                          color={isSel ? primaryAccent : subtitleColor}
+                        />
+                      </View>
                       {planData.savings && (
                         <Text style={styles.savingsText}>{planData.savings}</Text>
                       )}
@@ -791,7 +897,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
 
             {/* Plan Benefits */}
             <Text style={[styles.benefitsHeading, { color: textColor }]}>
-              Plan Benefits ({selectedPlan})
+              Plan Benefits ({plans[selectedPlan]?.isCustom ? plans[selectedPlan]?.name : selectedPlan})
             </Text>
             {(plans[selectedPlan]?.features || []).map((featureText, i) => (
               <View key={i} style={styles.benefitRow}>
@@ -1374,6 +1480,32 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
           </View>
         </Modal>
       )}
+      {/* Custom Payment Failed Modal */}
+      <Modal
+        visible={Boolean(paymentErrorMessage)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPaymentErrorMessage('')}
+      >
+        <View style={styles.errorDialogOverlay}>
+          <View style={[styles.errorDialogCard, { backgroundColor: cardColor }]}>
+            <View style={styles.errorDialogBadge}>
+              <MaterialIcons name="error-outline" size={38} color="#EF4444" />
+            </View>
+            <Text style={[styles.errorDialogTitle, { color: textColor }]}>Payment Failed</Text>
+            <Text style={[styles.errorDialogDesc, { color: subtitleColor }]}>
+              {paymentErrorMessage}
+            </Text>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setPaymentErrorMessage('')}
+              style={styles.errorDismissBtn}
+            >
+              <Text style={styles.errorDismissBtnText}>Got It</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -1787,6 +1919,54 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-end',
+  },
+  errorDialogOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  errorDialogCard: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: 24,
+    padding: 24,
+    alignItems: 'center',
+  },
+  errorDialogBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  errorDialogTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  errorDialogDesc: {
+    fontSize: 13.5,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginTop: 8,
+    marginBottom: 22,
+  },
+  errorDismissBtn: {
+    width: '100%',
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: '#003882',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorDismissBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
+    fontWeight: '700',
   },
   modalBackdropTouch: {
     flex: 1,

@@ -661,7 +661,7 @@ export const OverviewTab = ({
 
       {/* 6. Performance & Analytics Insights (Merged from Analytics Tab) */}
       <View style={[styles.sectionHeaderRow, { marginTop: 14 }]}>
-        <View>
+        <View style={{ flex: 1, marginRight: 8 }}>
           <Text style={[styles.sectionTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
             Performance & Insights
           </Text>
@@ -669,6 +669,28 @@ export const OverviewTab = ({
             Real-time analytics for {gym?.name || 'your gym'}
           </Text>
         </View>
+        {!isManager && (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => navigation?.navigate('Transactions')}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+              paddingHorizontal: 11,
+              paddingVertical: 7,
+              borderRadius: 10,
+              backgroundColor: isDark ? AppColors.darkCard : '#EFF6FF',
+              borderWidth: 1,
+              borderColor: isDark ? AppColors.darkBorder : '#BFDBFE',
+            }}
+          >
+            <MaterialIcons name="receipt-long" size={15} color={AppColors.primaryColor} />
+            <Text style={{ fontSize: 12, fontWeight: '700', color: AppColors.primaryColor }}>
+              Transactions
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Period Filter Buttons */}

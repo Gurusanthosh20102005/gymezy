@@ -909,12 +909,12 @@ export const reviewEmployeeApproval = asyncHandler(async (req, res) => {
     employee.pendingAction = 'NONE';
     employee.approvedBy = reviewerName;
     employee.approvedAt = new Date();
-    employee.adminRemarks = adminRemarks || 'Approved by Super Administrator';
+    employee.adminRemarks = adminRemarks || (isGymOwner ? 'Approved by Gym Admin' : 'Approved by Super Administrator');
   } else {
     employee.approvalStatus = 'Rejected';
     employee.pendingAction = 'NONE';
     employee.pendingChanges = null;
-    employee.adminRemarks = adminRemarks || 'Rejected during Super Admin inspection';
+    employee.adminRemarks = adminRemarks || (isGymOwner ? 'Rejected by Gym Admin' : 'Rejected during Super Admin inspection');
   }
 
   // Update latest audit history record
@@ -964,27 +964,81 @@ export const deleteEmployee = asyncHandler(async (req, res) => {
     return res.status(200).json(ApiResponse.success(null, 'Employee deleted permanently.'));
   }
 
-  // If Gym Owner: marks as Inactive and creates deactivation audit record
-  employee.status = 'Inactive';
-  employee.attendance = '—';
+  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER || req.user?.accessType === 'Admin';
+  let callerEmployee = null;
+  let isManagerWithoutApproval = false;
+  if (!isGymOwner) {
+    callerEmployee = await Employee.findOne({
+      $or: [{ phone: req.user?.phone }, { email: req.user?.email }, { userId: req.user?._id }],
+      gymId: employee.gymId,
+    });
+    if (callerEmployee?.managerPermissions?.requireStaffApproval === false) {
+      isManagerWithoutApproval = true;
+    }
+  }
+
+  const changedByName = req.user?.fullName || req.user?.name || req.user?.email || (isGymOwner ? 'Gym Admin' : 'Gym Manager');
+  const shouldDirectApply = isGymOwner || isManagerWithoutApproval;
+
+  if (shouldDirectApply) {
+    employee.status = 'Inactive';
+    employee.attendance = '—';
+    employee.approvalStatus = 'Approved';
+    employee.pendingAction = 'NONE';
+    employee.pendingChanges = null;
+    employee.approvedBy = changedByName;
+    employee.approvedAt = new Date();
+
+    employee.auditHistory.push({
+      changeType: 'DEACTIVATE_EMPLOYEE',
+      changedBy: changedByName,
+      changedByRole: req.user?.role || (isGymOwner ? 'GYM_OWNER' : 'MANAGER'),
+      changedAt: new Date(),
+      gymId: employee.gymId,
+      gymPartnerId: employee.gymPartnerId,
+      gymName: employee.gymName,
+      editedFields: { status: { oldValue: 'Active', newValue: 'Inactive' } },
+      approvalStatus: 'Approved',
+      reviewedBy: changedByName,
+      reviewedAt: new Date(),
+    });
+
+    await employee.save();
+
+    if (employee.role === 'Trainer') {
+      await syncGymTrainersFromEmployees(employee.gymPartnerId || employee.gymId);
+    }
+
+    return res.status(200).json(
+      ApiResponse.success(employee, 'Employee deactivated successfully.')
+    );
+  }
+
+  // Manager deactivation requiring Gym Admin approval
   employee.approvalStatus = 'Pending Approval';
   employee.pendingAction = 'DEACTIVATION';
+  employee.pendingChanges = { status: 'Inactive', attendance: '—' };
+  employee.submittedByManager = {
+    employeeId: callerEmployee?._id || null,
+    name: changedByName,
+    submittedAt: new Date(),
+  };
 
   employee.auditHistory.push({
     changeType: 'DEACTIVATE_EMPLOYEE',
-    changedBy: req.user?.fullName || req.user?.name || req.user?.email || 'Gym Owner',
-    changedByRole: 'GYM_OWNER',
+    changedBy: changedByName,
+    changedByRole: req.user?.role || 'MANAGER',
     changedAt: new Date(),
     gymId: employee.gymId,
     gymPartnerId: employee.gymPartnerId,
     gymName: employee.gymName,
-    editedFields: { status: { oldValue: 'Active', newValue: 'Inactive' } },
+    editedFields: { status: { oldValue: employee.status || 'Active', newValue: 'Inactive' } },
     approvalStatus: 'Pending Approval',
   });
 
   await employee.save();
 
   return res.status(200).json(
-    ApiResponse.success(employee, 'Employee deactivation requested. Pending Super Admin approval.')
+    ApiResponse.success(employee, 'Employee deactivation requested. Pending Gym Admin approval.')
   );
 });

@@ -65,6 +65,7 @@ export const PaymentSummaryScreen = ({ route, navigation }) => {
         durationDays: route.params?.durationDays || sessionsCount || 1,
         sessionsCount: sessionsCount || 1,
         customDates: route.params?.customDates || null,
+        bannerId: route.params?.bannerId || undefined,
         pricing: {
           subtotal,
           discount,
@@ -90,8 +91,20 @@ export const PaymentSummaryScreen = ({ route, navigation }) => {
       setShowConfirmModal(true);
     } catch (err) {
       console.warn('[PAYMENT SUMMARY] Booking creation failed:', err?.message);
+      let msg = err?.description && err.description !== 'undefined' ? err.description : (err?.message || '');
+      if (typeof msg === 'string' && msg.trim().startsWith('{')) {
+        try {
+          const parsed = JSON.parse(msg);
+          const desc = parsed?.error?.description;
+          msg = desc && desc !== 'undefined'
+            ? desc
+            : 'Payment was cancelled or could not be completed. Please try again.';
+        } catch {
+          msg = 'Payment was cancelled or could not be completed. Please try again.';
+        }
+      }
       setBookingErrorMessage(
-        err?.message || 'Unable to complete your booking right now. Please try again.'
+        msg || 'Unable to complete your booking right now. Please try again.'
       );
     } finally {
       setIsProcessing(false);

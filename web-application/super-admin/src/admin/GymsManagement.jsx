@@ -1485,10 +1485,6 @@ export const GymsManagement = () => {
                             <div style={valStyle}>{g.businessType || '—'}</div>
                           </div>
                           <div>
-                            <div style={labelStyle}>Year Established</div>
-                            <div style={valStyle}>{g.yearEstablished || '—'}</div>
-                          </div>
-                          <div>
                             <div style={labelStyle}>Plan Model</div>
                             <div style={valStyle}>{g.subscriptionType || '—'}</div>
                           </div>
