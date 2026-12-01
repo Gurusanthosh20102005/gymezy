@@ -3,7 +3,7 @@ import { ApiResponse } from '../utils/apiResponse.js';
 import { ApiError } from '../utils/apiError.js';
 import { setAuthCookie, clearAuthCookie } from '../utils/cookieHelper.js';
 import { sanitizeDocument } from '../utils/responseTransformer.js';
-import { User, USER_ROLES } from '../models/user.model.js';
+import { User, USER_ROLES, AUTH_PROVIDERS } from '../models/user.model.js';
 import Gym from '../models/gym.model.js';
 import Employee from '../models/employee.model.js';
 import PasswordResetOtp from '../models/passwordResetOtp.model.js';
@@ -317,8 +317,9 @@ export const checkPhoneAvailability = asyncHandler(async (req, res) => {
  * Customer Self-Registration Endpoint
  */
 export const registerCustomer = asyncHandler(async (req, res) => {
-  const { fullName, email, phone, password, gender, fitnessGoal } = req.body;
+  const { fullName, email, phone, password, gender, fitnessGoal, authProvider, googleId, avatar } = req.body;
 
+  const isGoogleSignup = authProvider === AUTH_PROVIDERS.GOOGLE || Boolean(googleId);
   const cleanName = (fullName || '').trim();
   const cleanEmail = (email || '').trim().toLowerCase();
   const cleanPhone = normalizePhoneNumber(phone);
@@ -336,7 +337,7 @@ export const registerCustomer = asyncHandler(async (req, res) => {
     throw ApiError.badRequest('Please enter a valid 10-digit mobile number starting with 6–9.');
   }
 
-  if (!cleanPassword || cleanPassword.length < 6) {
+  if (!isGoogleSignup && (!cleanPassword || cleanPassword.length < 6)) {
     throw ApiError.badRequest('Password must be at least 6 characters long.');
   }
 
@@ -351,11 +352,14 @@ export const registerCustomer = asyncHandler(async (req, res) => {
   }
 
   // Create new customer user
-  const newUser = await User.create({
+  const userPayload = {
     fullName: cleanName,
     email: cleanEmail,
     phone: cleanPhone,
-    password: cleanPassword,
+    authProvider: isGoogleSignup ? AUTH_PROVIDERS.GOOGLE : AUTH_PROVIDERS.LOCAL,
+    googleId: googleId || null,
+    avatar: avatar || '',
+    profilePicture: avatar || '',
     role: USER_ROLES.CUSTOMER,
     gender: gender || 'PREFER_NOT_TO_SAY',
     isActive: true,
@@ -363,7 +367,12 @@ export const registerCustomer = asyncHandler(async (req, res) => {
     customerProfile: {
       fitnessGoal: fitnessGoal || 'GENERAL_FITNESS',
     },
-  });
+  };
+  if (!isGoogleSignup) {
+    userPayload.password = cleanPassword;
+  }
+
+  const newUser = await User.create(userPayload);
 
   // Generate signed JWT auth token
   const token = newUser.generateAuthToken();
@@ -502,9 +511,11 @@ export const googleLogin = asyncHandler(async (req, res) => {
     $or: [{ email: email.toLowerCase() }, { googleId: uid }],
   }).select('+password');
 
+  const resolvedRole = resolveExpectedRole({ portal, expectedRole });
+
   // 3. Case A: User does NOT exist in DB
   if (!user) {
-    // CRITICAL: DO NOT save user to DB here. Gym owner or customer must complete onboarding first!
+    // CRITICAL: DO NOT save user to DB here. Customer or gym owner must complete onboarding/phone first!
     return res.status(200).json(
       ApiResponse.success(
         {
@@ -535,7 +546,6 @@ export const googleLogin = asyncHandler(async (req, res) => {
   }
 
   // Role validation
-  const resolvedRole = resolveExpectedRole({ portal, expectedRole });
   if (resolvedRole && user.role !== resolvedRole) {
     throw ApiError.forbidden(`Unauthorized. Access is restricted for ${resolvedRole} role.`);
   }

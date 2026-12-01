@@ -150,6 +150,9 @@ export const AddEmployeeModal = ({
   // Basic Form States
   const [name, setName] = useState('');
   const [role, setRole] = useState(defaultRole);
+  const isTrainer =
+    !isManagerRole(role) &&
+    ((role || '').toLowerCase().includes('trainer') || (role || '').toLowerCase().includes('coach'));
   const [gender, setGender] = useState('Male');
   const [countryCode, setCountryCode] = useState('+91');
   const [phone, setPhone] = useState('');
@@ -157,6 +160,7 @@ export const AddEmployeeModal = ({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showRoleDropdown, setShowRoleDropdown] = useState(false);
+  const [showGenderDropdown, setShowGenderDropdown] = useState(false);
   const [accessType, setAccessType] = useState('Admin');
   const [avatar, setAvatar] = useState(null);
 
@@ -196,6 +200,21 @@ export const AddEmployeeModal = ({
   const [personalDocs, setPersonalDocs] = useState([]);
   const [trainerCerts, setTrainerCerts] = useState([]);
 
+  // Schedule & Compensation (Matching Web Console)
+  const [workingTimeStart, setWorkingTimeStart] = useState('06:00 AM');
+  const [workingTimeEnd, setWorkingTimeEnd] = useState('02:00 PM');
+  const [workingDays, setWorkingDays] = useState(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+  const [payType, setPayType] = useState('Monthly');
+  const [showPayTypeDropdown, setShowPayTypeDropdown] = useState(false);
+  const [payAmount, setPayAmount] = useState('25000');
+
+  // Membership Tier Rates (For Trainers, Matching Web Console)
+  const [trainerMonthly, setTrainerMonthly] = useState('0');
+  const [trainerQuarterly, setTrainerQuarterly] = useState('0');
+  const [trainerHalfYearly, setTrainerHalfYearly] = useState('0');
+  const [trainerAnnual, setTrainerAnnual] = useState('0');
+  const [trainerSingleSession, setTrainerSingleSession] = useState('0');
+
   // Modal & Async Status
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showAttachDocModal, setShowAttachDocModal] = useState(false);
@@ -230,6 +249,7 @@ export const AddEmployeeModal = ({
         setPassword('');
         setShowPassword(false);
         setShowRoleDropdown(false);
+        setShowGenderDropdown(false);
         if (initialEmployee.managerPermissions) {
           setRequireStaffApproval(initialEmployee.managerPermissions.requireStaffApproval !== false);
           setRequirePlanSwitchApproval(initialEmployee.managerPermissions.requirePlanSwitchApproval !== false);
@@ -262,6 +282,35 @@ export const AddEmployeeModal = ({
           setEmergencyPhone(initialEmployee.emergencyContact.phone || '');
           setEmergencyRelation(initialEmployee.emergencyContact.relationship || initialEmployee.emergencyContact.relation || 'Spouse');
         }
+        setWorkingTimeStart(initialEmployee.schedule?.workingTimeStart || '06:00 AM');
+        setWorkingTimeEnd(initialEmployee.schedule?.workingTimeEnd || '02:00 PM');
+        setWorkingDays(
+          Array.isArray(initialEmployee.schedule?.workingDays) && initialEmployee.schedule.workingDays.length > 0
+            ? initialEmployee.schedule.workingDays
+            : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+        );
+        setPayType(initialEmployee.compensation?.payType || 'Monthly');
+        setPayAmount(String(initialEmployee.compensation?.payAmount ?? 25000));
+        setTrainerMonthly(
+          String(
+            initialEmployee.trainerPricing?.monthly ??
+              (typeof initialEmployee.personalTrainingFee === 'number'
+                ? initialEmployee.personalTrainingFee
+                : (initialEmployee.personalTrainingFee?.monthly ?? 0))
+          )
+        );
+        setTrainerQuarterly(
+          String(initialEmployee.trainerPricing?.quarterly ?? initialEmployee.personalTrainingFee?.quarterly ?? 0)
+        );
+        setTrainerHalfYearly(
+          String(initialEmployee.trainerPricing?.halfYearly ?? initialEmployee.personalTrainingFee?.halfYearly ?? 0)
+        );
+        setTrainerAnnual(
+          String(initialEmployee.trainerPricing?.annual ?? initialEmployee.personalTrainingFee?.annual ?? 0)
+        );
+        setTrainerSingleSession(
+          String(initialEmployee.trainerPricing?.singleSession ?? initialEmployee.personalTrainingFee?.singleSession ?? 0)
+        );
       } else {
         const initialR = defaultRole === 'Manager' ? 'Manager (Operational Admin)' : (defaultRole || ROLE_OPTIONS[0]);
         setRole(initialR);
@@ -271,6 +320,18 @@ export const AddEmployeeModal = ({
         setPassword('');
         setShowPassword(false);
         setShowRoleDropdown(false);
+        setShowGenderDropdown(false);
+        setWorkingTimeStart('06:00 AM');
+        setWorkingTimeEnd('02:00 PM');
+        setWorkingDays(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+        setPayType('Monthly');
+        setShowPayTypeDropdown(false);
+        setPayAmount('25000');
+        setTrainerMonthly('0');
+        setTrainerQuarterly('0');
+        setTrainerHalfYearly('0');
+        setTrainerAnnual('0');
+        setTrainerSingleSession('0');
       }
     }
   }, [visible, defaultRole, initialEmployee]);
@@ -297,6 +358,7 @@ export const AddEmployeeModal = ({
     setPassword('');
     setShowPassword(false);
     setShowRoleDropdown(false);
+    setShowGenderDropdown(false);
     setAccessType(isManagerRole(initialR) ? 'Admin' : 'Admin');
     setAvatar(null);
     setErrors({});
@@ -541,6 +603,23 @@ export const AddEmployeeModal = ({
         documents: [...empDocs, ...personalDocs],
         trainerCerts,
         specialty: role,
+        schedule: {
+          workingDays,
+          workingTimeStart: workingTimeStart.trim() || '06:00 AM',
+          workingTimeEnd: workingTimeEnd.trim() || '02:00 PM',
+        },
+        compensation: {
+          payType: payType || 'Monthly',
+          payAmount: Number(String(payAmount || '0').replace(/,/g, '')) || 0,
+        },
+        trainerPricing: {
+          monthly: Number(String(trainerMonthly || '0').replace(/,/g, '')) || 0,
+          quarterly: Number(String(trainerQuarterly || '0').replace(/,/g, '')) || 0,
+          halfYearly: Number(String(trainerHalfYearly || '0').replace(/,/g, '')) || 0,
+          annual: Number(String(trainerAnnual || '0').replace(/,/g, '')) || 0,
+          singleSession: Number(String(trainerSingleSession || '0').replace(/,/g, '')) || 0,
+        },
+        personalTrainingFee: Number(String(trainerMonthly || '0').replace(/,/g, '')) || 0,
         gymId: gym?._id || gym?.partnerId,
         gymPartnerId: gym?.partnerId || gym?._id,
         gymName: gym?.name || 'Main Facility',
@@ -758,38 +837,103 @@ export const AddEmployeeModal = ({
                 <Text style={{ fontSize: 11, color: '#EF4444', marginTop: -8, marginBottom: 10 }}>{errors.email}</Text>
               )}
 
+              {/* Gender Picker (Dropdown Selector matching Web) */}
+              <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                Gender <Text style={{ color: '#EF4444' }}>*</Text>
+              </Text>
+              <TouchableOpacity
+                style={[
+                  styles.formInput,
+                  {
+                    backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC',
+                    borderColor: isDark ? AppColors.darkBorder : '#CBD5E1',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    height: 48,
+                    marginBottom: showGenderDropdown ? 6 : 14,
+                  },
+                ]}
+                onPress={() => {
+                  setShowRoleDropdown(false);
+                  setShowGenderDropdown(!showGenderDropdown);
+                }}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={{
+                    fontSize: 14,
+                    fontWeight: '600',
+                    color: isDark ? '#FFFFFF' : '#0F172A',
+                  }}
+                >
+                  {gender || 'Male'}
+                </Text>
+                <MaterialIcons
+                  name={showGenderDropdown ? 'keyboard-arrow-up' : 'keyboard-arrow-down'}
+                  size={24}
+                  color={isDark ? '#94A3B8' : '#64748B'}
+                />
+              </TouchableOpacity>
+
+              {showGenderDropdown && (
+                <View
+                  style={{
+                    backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+                    borderWidth: 1,
+                    borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                    borderRadius: 12,
+                    marginBottom: 16,
+                    overflow: 'hidden',
+                    elevation: 4,
+                    shadowColor: '#000',
+                    shadowOffset: { width: 0, height: 2 },
+                    shadowOpacity: 0.1,
+                    shadowRadius: 6,
+                  }}
+                >
+                  {['Male', 'Female', 'Other'].map((g, idx, arr) => {
+                    const isSel = gender === g;
+                    return (
+                      <TouchableOpacity
+                        key={g}
+                        style={{
+                          paddingVertical: 12,
+                          paddingHorizontal: 14,
+                          backgroundColor: isSel
+                            ? (isDark ? 'rgba(79, 70, 229, 0.18)' : '#EEF2FF')
+                            : 'transparent',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          borderBottomWidth: idx < arr.length - 1 ? 1 : 0,
+                          borderBottomColor: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9',
+                        }}
+                        onPress={() => {
+                          setGender(g);
+                          setShowGenderDropdown(false);
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 13,
+                            fontWeight: isSel ? '700' : '500',
+                            color: isSel ? '#4F46E5' : (isDark ? '#FFFFFF' : '#0F172A'),
+                          }}
+                        >
+                          {g}
+                        </Text>
+                        {isSel && <MaterialIcons name="check" size={18} color="#4F46E5" />}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+
               {/* Role Picker (Dropdown Selector matching Web & Mobile Designs) */}
               <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
                 Role <Text style={{ color: '#EF4444' }}>*</Text>
               </Text>
-              <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155', marginTop: 2 }]}>
-                Gender *
-              </Text>
-              <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
-                {['Male', 'Female', 'Other'].map((g) => {
-                  const active = gender === g;
-                  return (
-                    <TouchableOpacity
-                      key={g}
-                      onPress={() => setGender(g)}
-                      activeOpacity={0.75}
-                      style={{
-                        flex: 1,
-                        paddingVertical: 10,
-                        borderRadius: 10,
-                        borderWidth: 1,
-                        alignItems: 'center',
-                        borderColor: active ? AppColors.primaryColor : (isDark ? AppColors.darkBorder : '#CBD5E1'),
-                        backgroundColor: active ? AppColors.primaryColor : (isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC'),
-                      }}
-                    >
-                      <Text style={{ fontSize: 13, fontWeight: '600', color: active ? '#FFFFFF' : (isDark ? '#E2E8F0' : '#0F172A') }}>
-                        {g}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
 
               <TouchableOpacity
                 style={[
@@ -869,6 +1013,7 @@ export const AddEmployeeModal = ({
                             setAccessType('Admin');
                           }
                           setShowRoleDropdown(false);
+        setShowGenderDropdown(false);
                         }}
                       >
                         <Text
@@ -1460,6 +1605,326 @@ export const AddEmployeeModal = ({
                 )}
               </View>
             )}
+
+              {/* Schedule & Compensation (Matching Web Console) */}
+              <View
+                style={[
+                  styles.subSectionBox,
+                  {
+                    borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                    backgroundColor: isDark ? 'rgba(255,255,255,0.02)' : '#F8FAFC',
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+                  <MaterialIcons name="schedule" size={18} color={AppColors.primaryColor} />
+                  <Text style={[styles.subSectionTitle, { color: isDark ? '#FFFFFF' : '#0F172A', marginBottom: 0 }]}>
+                    Schedule & Compensation
+                  </Text>
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', fontSize: 12 }]}>
+                      Shift Start Time
+                    </Text>
+                    <TextInput
+                      value={workingTimeStart}
+                      onChangeText={setWorkingTimeStart}
+                      placeholder="06:00 AM"
+                      placeholderTextColor={isDark ? 'rgba(255,255,255,0.3)' : '#94A3B8'}
+                      style={[
+                        styles.formInput,
+                        {
+                          marginBottom: 0,
+                          color: isDark ? '#FFFFFF' : '#0F172A',
+                          borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                          backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
+                        },
+                      ]}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', fontSize: 12 }]}>
+                      Shift End Time
+                    </Text>
+                    <TextInput
+                      value={workingTimeEnd}
+                      onChangeText={setWorkingTimeEnd}
+                      placeholder="02:00 PM"
+                      placeholderTextColor={isDark ? 'rgba(255,255,255,0.3)' : '#94A3B8'}
+                      style={[
+                        styles.formInput,
+                        {
+                          marginBottom: 0,
+                          color: isDark ? '#FFFFFF' : '#0F172A',
+                          borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                          backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
+                        },
+                      ]}
+                    />
+                  </View>
+                </View>
+
+                <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', fontSize: 12, marginBottom: 6 }]}>
+                  Assigned Working Days
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => {
+                    const isSel = workingDays.includes(day);
+                    return (
+                      <TouchableOpacity
+                        key={day}
+                        onPress={() => {
+                          if (isSel) {
+                            setWorkingDays(workingDays.filter((d) => d !== day));
+                          } else {
+                            setWorkingDays([...workingDays, day]);
+                          }
+                        }}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: isSel ? '#722ED1' : isDark ? AppColors.darkBorder : '#CBD5E1',
+                          backgroundColor: isSel ? '#722ED1' : isDark ? 'rgba(255,255,255,0.04)' : '#FFFFFF',
+                        }}
+                      >
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: isSel ? '#FFFFFF' : isDark ? '#CBD5E1' : '#334155' }}>
+                          {day}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', fontSize: 12 }]}>
+                      Compensation Model
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => setShowPayTypeDropdown((prev) => !prev)}
+                      style={[
+                        styles.formInput,
+                        {
+                          marginBottom: 0,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                          backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
+                        },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 12.5, color: isDark ? '#FFFFFF' : '#0F172A', fontWeight: '600' }} numberOfLines={1}>
+                        {payType === 'Monthly'
+                          ? 'Monthly Salary'
+                          : payType === 'Session'
+                          ? 'Per Session'
+                          : payType === 'Hourly'
+                          ? 'Hourly Rate'
+                          : 'Daily Pay'}
+                      </Text>
+                      <MaterialIcons name={showPayTypeDropdown ? 'expand-less' : 'expand-more'} size={18} color="#94A3B8" />
+                    </TouchableOpacity>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', fontSize: 12 }]}>
+                      Salary / Pay (₹)
+                    </Text>
+                    <TextInput
+                      value={payAmount}
+                      onChangeText={(v) => setPayAmount(v.replace(/\D/g, ''))}
+                      keyboardType="numeric"
+                      placeholder="25000"
+                      placeholderTextColor={isDark ? 'rgba(255,255,255,0.3)' : '#94A3B8'}
+                      style={[
+                        styles.formInput,
+                        {
+                          marginBottom: 0,
+                          color: isDark ? '#FFFFFF' : '#0F172A',
+                          borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                          backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
+                        },
+                      ]}
+                    />
+                  </View>
+                </View>
+
+                {showPayTypeDropdown && (
+                  <View
+                    style={{
+                      marginTop: 8,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                      backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {[
+                      { label: 'Monthly Fixed Salary', value: 'Monthly' },
+                      ...(isTrainer ? [{ label: 'Per Session / Personal Training', value: 'Session' }] : []),
+                      { label: 'Hourly Rate', value: 'Hourly' },
+                      { label: 'Daily Pay', value: 'Daily' },
+                    ].map((opt) => (
+                      <TouchableOpacity
+                        key={opt.value}
+                        onPress={() => {
+                          setPayType(opt.value);
+                          setShowPayTypeDropdown(false);
+                        }}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 9,
+                          backgroundColor: payType === opt.value ? (isDark ? 'rgba(114,46,209,0.2)' : '#F3EFFC') : 'transparent',
+                        }}
+                      >
+                        <Text style={{ fontSize: 12.5, fontWeight: payType === opt.value ? '700' : '500', color: isDark ? '#FFFFFF' : '#0F172A' }}>
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+              </View>
+
+              {/* Membership Tier Rates (For Trainers, Matching Web Console) */}
+              {isTrainer && (
+                <View
+                  style={[
+                    styles.subSectionBox,
+                    {
+                      borderColor: isDark ? 'rgba(114,46,209,0.35)' : '#DDD6FE',
+                      backgroundColor: isDark ? 'rgba(114,46,209,0.08)' : '#FAF5FF',
+                    },
+                  ]}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                    <MaterialIcons name="attach-money" size={18} color="#722ED1" />
+                    <Text style={[styles.subSectionTitle, { color: isDark ? '#FFFFFF' : '#0F172A', marginBottom: 0 }]}>
+                      Membership Tier Rates (₹)
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 11.5, color: isDark ? '#CBD5E1' : '#64748B', marginBottom: 10 }}>
+                    Personal training add-on rates shown to members in the user app.
+                  </Text>
+
+                  <View style={{ flexDirection: 'row', gap: 10, marginBottom: 8 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', fontSize: 12 }]}>
+                        Monthly Add-on (₹)
+                      </Text>
+                      <TextInput
+                        value={trainerMonthly}
+                        onChangeText={(v) => setTrainerMonthly(v.replace(/\D/g, ''))}
+                        keyboardType="numeric"
+                        placeholder="0"
+                        placeholderTextColor="#94A3B8"
+                        style={[
+                          styles.formInput,
+                          {
+                            marginBottom: 0,
+                            color: isDark ? '#FFFFFF' : '#0F172A',
+                            borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                            backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
+                          },
+                        ]}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', fontSize: 12 }]}>
+                        Quarterly Add-on (₹)
+                      </Text>
+                      <TextInput
+                        value={trainerQuarterly}
+                        onChangeText={(v) => setTrainerQuarterly(v.replace(/\D/g, ''))}
+                        keyboardType="numeric"
+                        placeholder="0"
+                        placeholderTextColor="#94A3B8"
+                        style={[
+                          styles.formInput,
+                          {
+                            marginBottom: 0,
+                            color: isDark ? '#FFFFFF' : '#0F172A',
+                            borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                            backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
+                          },
+                        ]}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 10, marginBottom: 8 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', fontSize: 12 }]}>
+                        Half Yearly Add-on (₹)
+                      </Text>
+                      <TextInput
+                        value={trainerHalfYearly}
+                        onChangeText={(v) => setTrainerHalfYearly(v.replace(/\D/g, ''))}
+                        keyboardType="numeric"
+                        placeholder="0"
+                        placeholderTextColor="#94A3B8"
+                        style={[
+                          styles.formInput,
+                          {
+                            marginBottom: 0,
+                            color: isDark ? '#FFFFFF' : '#0F172A',
+                            borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                            backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
+                          },
+                        ]}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', fontSize: 12 }]}>
+                        Annual Add-on (₹)
+                      </Text>
+                      <TextInput
+                        value={trainerAnnual}
+                        onChangeText={(v) => setTrainerAnnual(v.replace(/\D/g, ''))}
+                        keyboardType="numeric"
+                        placeholder="0"
+                        placeholderTextColor="#94A3B8"
+                        style={[
+                          styles.formInput,
+                          {
+                            marginBottom: 0,
+                            color: isDark ? '#FFFFFF' : '#0F172A',
+                            borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                            backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
+                          },
+                        ]}
+                      />
+                    </View>
+                  </View>
+
+                  <View>
+                    <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', fontSize: 12 }]}>
+                      Single Session Rate (₹)
+                    </Text>
+                    <TextInput
+                      value={trainerSingleSession}
+                      onChangeText={(v) => setTrainerSingleSession(v.replace(/\D/g, ''))}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      placeholderTextColor="#94A3B8"
+                      style={[
+                        styles.formInput,
+                        {
+                          marginBottom: 0,
+                          color: isDark ? '#FFFFFF' : '#0F172A',
+                          borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                          backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
+                        },
+                      ]}
+                    />
+                  </View>
+                </View>
+              )}
 
               {/* Previous Employment Details */}
               <View

@@ -283,18 +283,23 @@ class ApiService {
   /**
    * Customer Self Registration
    */
-  async register({ fullName, email, phone, password, gender, fitnessGoal }) {
+  async register({ fullName, email, phone, password, gender, fitnessGoal, authProvider, googleId, avatar }) {
+    const bodyPayload = {
+      fullName: (fullName || '').trim(),
+      email: (email || '').trim().toLowerCase(),
+      phone: (phone || '').trim(),
+      gender: gender || 'PREFER_NOT_TO_SAY',
+      fitnessGoal: fitnessGoal || 'GENERAL_FITNESS',
+    };
+    if (password !== undefined) bodyPayload.password = password;
+    if (authProvider) bodyPayload.authProvider = authProvider;
+    if (googleId) bodyPayload.googleId = googleId;
+    if (avatar) bodyPayload.avatar = avatar;
+
     const response = await this.executeFetch('/auth/register', {
       method: 'POST',
       headers: this.getHeaders(),
-      body: JSON.stringify({
-        fullName: (fullName || '').trim(),
-        email: (email || '').trim().toLowerCase(),
-        phone: (phone || '').trim(),
-        password,
-        gender: gender || 'PREFER_NOT_TO_SAY',
-        fitnessGoal: fitnessGoal || 'GENERAL_FITNESS',
-      }),
+      body: JSON.stringify(bodyPayload),
     });
 
     const json = await response.json();

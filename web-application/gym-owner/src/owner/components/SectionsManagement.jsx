@@ -349,8 +349,7 @@ export const SectionsManagement = () => {
               justifyContent: 'space-between',
               width: '100%',
               gap: 8,
-              opacity: isAvail ? 1 : 0.65,
-              opacity: isAvail ? 1 : 0.5,
+              opacity: isAvail ? 1 : 0.55,
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden' }}>
@@ -381,20 +380,6 @@ export const SectionsManagement = () => {
                 Available
               </Tag>
             )}
-            <Tag
-              color={isAvail ? 'success' : 'default'}
-              style={{
-                fontSize: 11,
-                borderRadius: 10,
-                margin: 0,
-                fontWeight: 500,
-                color: isAvail ? undefined : '#64748b',
-                background: isAvail ? undefined : (isDarkMode ? '#334155' : '#f1f5f9'),
-                borderColor: 'transparent',
-              }}
-            >
-              {isAvail ? 'Available' : 'Not Available'}
-            </Tag>
           </div>
         ),
       };
@@ -633,31 +618,42 @@ export const SectionsManagement = () => {
       title: 'Cost',
       dataIndex: 'cost',
       key: 'cost',
-      width: 120,
+      width: 140,
       sorter: (a, b) => a.cost - b.cost,
-      render: (cost, record) => (
-        <Tag
-          color="green"
-          style={{
-            fontSize: 13,
-            fontWeight: 700,
-            borderRadius: 'var(--radius-base)',
-            padding: '2px 8px',
-            margin: 0,
-          }}
-        >
-          ₹{Number(cost || 0).toLocaleString('en-IN')}
-        </Tag>
-      ),
+      render: (cost) => {
+        const formatted = `₹${Number(cost || 0).toLocaleString('en-IN')}`;
+        return (
+          <Tooltip title={formatted}>
+            <Tag
+              color="green"
+              style={{
+                fontSize: 13,
+                fontWeight: 700,
+                borderRadius: 'var(--radius-base)',
+                padding: '2px 8px',
+                margin: 0,
+                maxWidth: '100%',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                display: 'inline-block',
+                verticalAlign: 'middle',
+              }}
+            >
+              {formatted}
+            </Tag>
+          </Tooltip>
+        );
+      },
     },
     {
       title: 'Daily Timings',
       key: 'timings',
-      width: 180,
+      width: 185,
       render: (_, record) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <ClockCircleOutlined style={{ color: '#d97706', fontSize: 14 }} />
-          <Text strong style={{ fontSize: 12, color: isDarkMode ? '#e6edf3' : '#334155' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+          <ClockCircleOutlined style={{ color: '#d97706', fontSize: 14, flexShrink: 0 }} />
+          <Text strong style={{ fontSize: 12, color: isDarkMode ? '#e6edf3' : '#334155', whiteSpace: 'nowrap' }}>
             {record.startTime || '06:00 AM'} - {record.endTime || '07:00 AM'}
           </Text>
         </div>
@@ -666,7 +662,7 @@ export const SectionsManagement = () => {
     {
       title: 'Schedule & Duration',
       key: 'schedule',
-      width: 220,
+      width: 235,
       render: (_, record) => {
         const formatDDMMYYYY = (dateVal) => {
           if (!dateVal) return '—';

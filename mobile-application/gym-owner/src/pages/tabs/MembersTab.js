@@ -96,7 +96,7 @@ const mapMembership = (m) => {
   };
 };
 
-export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, onChangeMode }) => {
+export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, onChangeMode, onCountsChange }) => {
   const insets = useSafeAreaInsets();
   const { isDark } = useTheme();
   const { showToast } = useToast();
@@ -119,6 +119,10 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
   // Search & Filter States
   const [searchQuery, setSearchQuery] = useState('');
   const [memberFilter, setMemberFilter] = useState('All');
+  const [planFilter, setPlanFilter] = useState('ALL');
+  const [sourceFilter, setSourceFilter] = useState('ALL');
+  const [dateRangeFilter, setDateRangeFilter] = useState('All Dates');
+  const [showFilterModal, setShowFilterModal] = useState(false);
   const [switchFilter, setSwitchFilter] = useState('All');
   const [bookingFilter, setBookingFilter] = useState('All');
   const [cancelFilter, setCancelFilter] = useState('All');
@@ -188,6 +192,14 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
     [cancellations]
   );
 
+  useEffect(() => {
+    onCountsChange?.({
+      members: totalMembersCount || members.length,
+      switches: pendingSwitchesCount > 0 ? pendingSwitchesCount : switchRequests.length,
+      cancels: pendingCancelsCount > 0 ? pendingCancelsCount : cancellations.length,
+    });
+  }, [onCountsChange, totalMembersCount, members.length, pendingSwitchesCount, switchRequests.length, pendingCancelsCount, cancellations.length]);
+
   // Extend Membership Form State
   const [extendMember, setExtendMember] = useState(null);
   const [extendPlan, setExtendPlan] = useState(DEFAULT_PLANS[1]);
@@ -220,6 +232,34 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
         }
         if (memberFilter && memberFilter !== 'All') {
           params.status = memberFilter;
+        }
+        if (planFilter && planFilter !== 'ALL') {
+          params.tier = planFilter;
+        }
+        if (sourceFilter && sourceFilter !== 'ALL') {
+          params.source = sourceFilter;
+        }
+        if (dateRangeFilter && dateRangeFilter !== 'All Dates') {
+          const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const now = new Date();
+          if (dateRangeFilter === 'Today') {
+            params.startDate = fmt(now);
+            params.endDate = fmt(now);
+          } else if (dateRangeFilter === 'Yesterday') {
+            const y = new Date(now);
+            y.setDate(now.getDate() - 1);
+            params.startDate = fmt(y);
+            params.endDate = fmt(y);
+          } else if (dateRangeFilter === 'Last 7 Days') {
+            const s = new Date(now);
+            s.setDate(now.getDate() - 6);
+            params.startDate = fmt(s);
+            params.endDate = fmt(now);
+          } else if (dateRangeFilter === 'This Month') {
+            const s = new Date(now.getFullYear(), now.getMonth(), 1);
+            params.startDate = fmt(s);
+            params.endDate = fmt(now);
+          }
         }
 
         const res = await apiService.getMemberships(targetGymId, params);
@@ -259,7 +299,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
         }
       }
     },
-    [gym?._id, gym?.id, gym?.partnerId, searchQuery, memberFilter]
+    [gym?._id, gym?.id, gym?.partnerId, searchQuery, memberFilter, planFilter, sourceFilter, dateRangeFilter]
   );
 
   // Fetch Support Data (Employees, Switch Requests, etc.)
@@ -333,8 +373,9 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
   useEffect(() => {
     if (activeMode !== 'MEMBERS') return;
 
-    const isFilterChange = prevFilterRef.current !== memberFilter;
-    prevFilterRef.current = memberFilter;
+    const filterKey = `${memberFilter}|${planFilter}|${sourceFilter}|${dateRangeFilter}`;
+    const isFilterChange = prevFilterRef.current !== filterKey;
+    prevFilterRef.current = filterKey;
 
     const delay = isFilterChange ? 0 : 350;
     const timer = setTimeout(() => {
@@ -342,7 +383,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
     }, delay);
 
     return () => clearTimeout(timer);
-  }, [searchQuery, memberFilter, activeMode, fetchMembersPage]);
+  }, [searchQuery, memberFilter, planFilter, sourceFilter, dateRangeFilter, activeMode, fetchMembersPage]);
 
   // Infinite Scroll Handler on ScrollView
   const handleScroll = (event) => {
@@ -809,6 +850,16 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
           ? m.status === 'Cancellation Requested'
           : m.status === memberFilter;
 
+      const matchesPlan =
+        planFilter === 'ALL' ||
+        (m.plan && m.plan.toLowerCase().includes(planFilter.toLowerCase()));
+
+      const matchesSource =
+        sourceFilter === 'ALL' ||
+        (sourceFilter === 'WALK_IN'
+          ? m.source === 'WALK_IN' || m.isWalkIn === true
+          : m.source !== 'WALK_IN' && !m.isWalkIn);
+
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch =
         q === '' ||
@@ -818,9 +869,9 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
         (m.id && m.id.toLowerCase().includes(q)) ||
         m.plan.toLowerCase().includes(q);
 
-      return matchesFilter && matchesSearch;
+      return matchesFilter && matchesPlan && matchesSource && matchesSearch;
     });
-  }, [members, memberFilter, searchQuery]);
+  }, [members, memberFilter, planFilter, sourceFilter, searchQuery]);
 
   const filteredBookings = useMemo(() => {
     return bookings.filter((b) => {
@@ -963,196 +1014,6 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
           cmd walk-in button */}
         </View>
 
-        {/* 2. TOP PROMINENT SEGMENTED TABS (Exact Web App Top Navigation) */}
-        <View
-          style={[
-            styles.modeSegmentContainer,
-            {
-              backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : '#F1F5F9',
-              borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-            },
-          ]}
-        >
-          <TouchableOpacity
-            style={[
-              styles.modeSegmentTab,
-              activeMode === 'MEMBERS' && [
-                styles.modeSegmentTabActive,
-                { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF' },
-              ],
-            ]}
-            onPress={() => setActiveMode('MEMBERS')}
-            activeOpacity={0.8}
-          >
-            <MaterialIcons
-              name="people"
-              size={17}
-              color={activeMode === 'MEMBERS' ? AppColors.primaryColor : isDark ? '#94A3B8' : '#64748B'}
-            />
-            <Text
-              style={[
-                styles.modeSegmentText,
-                {
-                  color:
-                    activeMode === 'MEMBERS'
-                      ? isDark
-                        ? '#FFFFFF'
-                        : '#0F172A'
-                      : isDark
-                      ? '#94A3B8'
-                      : '#64748B',
-                  fontWeight: activeMode === 'MEMBERS' ? '700' : '600',
-                },
-              ]}
-            >
-              Members
-            </Text>
-            <View
-              style={[
-                styles.modeSegmentBadge,
-                {
-                  backgroundColor:
-                    activeMode === 'MEMBERS'
-                      ? isDark
-                        ? 'rgba(0, 56, 130, 0.3)'
-                        : 'rgba(0, 56, 130, 0.1)'
-                      : isDark
-                      ? 'rgba(255, 255, 255, 0.08)'
-                      : '#E2E8F0',
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.modeSegmentBadgeText,
-                  {
-                    color:
-                      activeMode === 'MEMBERS'
-                        ? AppColors.primaryColor
-                        : isDark
-                        ? '#94A3B8'
-                        : '#64748B',
-                  },
-                ]}
-              >
-                {totalMembersCount || members.length}
-              </Text>
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.modeSegmentTab,
-              activeMode === 'SWITCHES' && [
-                styles.modeSegmentTabActive,
-                { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF' },
-              ],
-            ]}
-            onPress={() => setActiveMode('SWITCHES')}
-            activeOpacity={0.8}
-          >
-            <MaterialIcons
-              name="sync"
-              size={17}
-              color={activeMode === 'SWITCHES' ? '#D97706' : isDark ? '#94A3B8' : '#64748B'}
-            />
-            <Text
-              style={[
-                styles.modeSegmentText,
-                {
-                  color:
-                    activeMode === 'SWITCHES'
-                      ? isDark
-                        ? '#FFFFFF'
-                        : '#0F172A'
-                      : isDark
-                      ? '#94A3B8'
-                      : '#64748B',
-                  fontWeight: activeMode === 'SWITCHES' ? '700' : '600',
-                },
-              ]}
-            >
-              Switches
-            </Text>
-            {pendingSwitchesCount > 0 ? (
-              <View style={[styles.modeSegmentBadge, { backgroundColor: '#FEF3C7' }]}>
-                <Text style={[styles.modeSegmentBadgeText, { color: '#B45309', fontWeight: '800' }]}>
-                  {pendingSwitchesCount}
-                </Text>
-              </View>
-            ) : (
-              <View
-                style={[
-                  styles.modeSegmentBadge,
-                  {
-                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0',
-                  },
-                ]}
-              >
-                <Text style={[styles.modeSegmentBadgeText, { color: isDark ? '#94A3B8' : '#64748B' }]}>
-                  {switchRequests.length}
-                </Text>
-              </View>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.modeSegmentTab,
-              activeMode === 'CANCELLATIONS' && [
-                styles.modeSegmentTabActive,
-                { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF' },
-              ],
-            ]}
-            onPress={() => setActiveMode('CANCELLATIONS')}
-            activeOpacity={0.8}
-          >
-            <MaterialIcons
-              name="cancel"
-              size={17}
-              color={activeMode === 'CANCELLATIONS' ? '#EF4444' : isDark ? '#94A3B8' : '#64748B'}
-            />
-            <Text
-              style={[
-                styles.modeSegmentText,
-                {
-                  color:
-                    activeMode === 'CANCELLATIONS'
-                      ? isDark
-                        ? '#FFFFFF'
-                        : '#0F172A'
-                      : isDark
-                      ? '#94A3B8'
-                      : '#64748B',
-                  fontWeight: activeMode === 'CANCELLATIONS' ? '700' : '600',
-                },
-              ]}
-            >
-              Cancels
-            </Text>
-            {pendingCancelsCount > 0 ? (
-              <View style={[styles.modeSegmentBadge, { backgroundColor: '#FEE2E2' }]}>
-                <Text style={[styles.modeSegmentBadgeText, { color: '#DC2626', fontWeight: '800' }]}>
-                  {pendingCancelsCount}
-                </Text>
-              </View>
-            ) : (
-              <View
-                style={[
-                  styles.modeSegmentBadge,
-                  {
-                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0',
-                  },
-                ]}
-              >
-                <Text style={[styles.modeSegmentBadgeText, { color: isDark ? '#94A3B8' : '#64748B' }]}>
-                  {cancellations.length}
-                </Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-
         {/* 3. MINIMAL STAT STRIP */}
         {(() => {
           const stripItems =
@@ -1250,76 +1111,44 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
               </TouchableOpacity>
             ) : null}
           </View>
+
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => setShowFilterModal(true)}
+            style={[
+              styles.filterIconBtn,
+              {
+                backgroundColor:
+                  planFilter !== 'ALL' || sourceFilter !== 'ALL' || dateRangeFilter !== 'All Dates' || (activeMode === 'MEMBERS' && memberFilter !== 'All')
+                    ? AppColors.primaryColor
+                    : isDark
+                    ? AppColors.darkCard
+                    : '#FFFFFF',
+                borderColor:
+                  planFilter !== 'ALL' || sourceFilter !== 'ALL' || dateRangeFilter !== 'All Dates' || (activeMode === 'MEMBERS' && memberFilter !== 'All')
+                    ? AppColors.primaryColor
+                    : isDark
+                    ? AppColors.darkBorder
+                    : '#E2E8F0',
+              },
+            ]}
+          >
+            <MaterialIcons
+              name="tune"
+              size={20}
+              color={
+                planFilter !== 'ALL' || sourceFilter !== 'ALL' || dateRangeFilter !== 'All Dates' || (activeMode === 'MEMBERS' && memberFilter !== 'All')
+                  ? '#FFFFFF'
+                  : isDark
+                  ? '#FFFFFF'
+                  : '#0F172A'
+              }
+            />
+            {(planFilter !== 'ALL' || sourceFilter !== 'ALL' || dateRangeFilter !== 'All Dates' || (activeMode === 'MEMBERS' && memberFilter !== 'All')) && (
+              <View style={styles.filterActiveDot} />
+            )}
+          </TouchableOpacity>
         </View>
-
-        {/* 5. FILTER CHIPS */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterScroll}
-        >
-          {(activeMode === 'MEMBERS'
-            ? MEMBER_FILTER_TABS
-            : activeMode === 'SWITCHES'
-            ? SWITCH_FILTER_TABS
-            : activeMode === 'BOOKINGS'
-            ? BOOKING_FILTER_TABS
-            : CANCEL_FILTER_TABS
-          ).map((tab) => {
-            const isSelected =
-              activeMode === 'MEMBERS'
-                ? memberFilter === tab
-                : activeMode === 'SWITCHES'
-                ? switchFilter === tab
-                : activeMode === 'BOOKINGS'
-                ? bookingFilter === tab
-                : cancelFilter === tab;
-
-            return (
-              <TouchableOpacity
-                key={tab}
-                onPress={() => {
-                  if (activeMode === 'MEMBERS') setMemberFilter(tab);
-                  else if (activeMode === 'SWITCHES') setSwitchFilter(tab);
-                  else if (activeMode === 'BOOKINGS') setBookingFilter(tab);
-                  else setCancelFilter(tab);
-                }}
-                style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor: isSelected
-                      ? AppColors.primaryColor
-                      : isDark
-                      ? AppColors.darkCard
-                      : '#FFFFFF',
-                    borderColor: isSelected
-                      ? AppColors.primaryColor
-                      : isDark
-                      ? AppColors.darkBorder
-                      : '#E2E8F0',
-                  },
-                ]}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    {
-                      color: isSelected
-                        ? '#FFFFFF'
-                        : isDark
-                        ? 'rgba(255,255,255,0.7)'
-                        : '#475569',
-                      fontWeight: isSelected ? '700' : '500',
-                    },
-                  ]}
-                >
-                  {tab}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
 
         {/* 5. ACTIVE VIEW CONTENT */}
 
@@ -3969,6 +3798,223 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
             </View>
           </TouchableOpacity>
         </TouchableOpacity>
+      </Modal>
+
+      {/* ========================================================================= */}
+      {/* 5B. MEMBERS FILTER MODAL (Plan, Status, Source, Date Range like Web)      */}
+      {/* ========================================================================= */}
+      <Modal
+        visible={showFilterModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowFilterModal(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
+          <View
+            style={{
+              backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              padding: 20,
+              maxHeight: '85%',
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <MaterialIcons name="tune" size={20} color={AppColors.primaryColor} />
+                <Text style={{ fontSize: 17, fontWeight: '800', color: isDark ? '#FFFFFF' : '#0F172A' }}>
+                  Filter Members
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowFilterModal(false)}>
+                <MaterialIcons name="close" size={22} color={isDark ? '#94A3B8' : '#64748B'} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {/* Plan Filter */}
+              <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B', marginBottom: 8, textTransform: 'uppercase' }}>
+                Plan
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                {[
+                  { id: 'ALL', label: 'All Plans' },
+                  { id: 'Monthly', label: 'Monthly' },
+                  { id: 'Quarterly', label: 'Quarterly' },
+                  { id: 'Half Yearly', label: 'Half Yearly' },
+                  { id: 'Annual', label: 'Annual' },
+                ].map((opt) => {
+                  const active = planFilter === opt.id;
+                  return (
+                    <TouchableOpacity
+                      key={opt.id}
+                      onPress={() => setPlanFilter(opt.id)}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        backgroundColor: active ? AppColors.primaryColor : isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC',
+                        borderColor: active ? AppColors.primaryColor : isDark ? AppColors.darkBorder : '#E2E8F0',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12.5, fontWeight: active ? '700' : '500', color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#334155' }}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Status Filter */}
+              <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B', marginBottom: 8, textTransform: 'uppercase' }}>
+                Status
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                {(activeMode === 'MEMBERS'
+                  ? MEMBER_FILTER_TABS
+                  : activeMode === 'SWITCHES'
+                  ? SWITCH_FILTER_TABS
+                  : activeMode === 'BOOKINGS'
+                  ? BOOKING_FILTER_TABS
+                  : CANCEL_FILTER_TABS
+                ).map((st) => {
+                  const active =
+                    activeMode === 'MEMBERS'
+                      ? memberFilter === st
+                      : activeMode === 'SWITCHES'
+                      ? switchFilter === st
+                      : activeMode === 'BOOKINGS'
+                      ? bookingFilter === st
+                      : cancelFilter === st;
+                  return (
+                    <TouchableOpacity
+                      key={st}
+                      onPress={() => {
+                        if (activeMode === 'MEMBERS') setMemberFilter(st);
+                        else if (activeMode === 'SWITCHES') setSwitchFilter(st);
+                        else if (activeMode === 'BOOKINGS') setBookingFilter(st);
+                        else setCancelFilter(st);
+                      }}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        backgroundColor: active ? AppColors.primaryColor : isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC',
+                        borderColor: active ? AppColors.primaryColor : isDark ? AppColors.darkBorder : '#E2E8F0',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12.5, fontWeight: active ? '700' : '500', color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#334155' }}>
+                        {st === 'All' ? 'All Status' : st}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Source Filter */}
+              <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B', marginBottom: 8, textTransform: 'uppercase' }}>
+                Source
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                {[
+                  { id: 'ALL', label: 'All Sources' },
+                  { id: 'APP', label: 'GYMEZY App' },
+                  { id: 'WALK_IN', label: 'Walk-in' },
+                ].map((opt) => {
+                  const active = sourceFilter === opt.id;
+                  return (
+                    <TouchableOpacity
+                      key={opt.id}
+                      onPress={() => setSourceFilter(opt.id)}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        backgroundColor: active ? AppColors.primaryColor : isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC',
+                        borderColor: active ? AppColors.primaryColor : isDark ? AppColors.darkBorder : '#E2E8F0',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12.5, fontWeight: active ? '700' : '500', color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#334155' }}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Date Range Filter */}
+              <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B', marginBottom: 8, textTransform: 'uppercase' }}>
+                Date Range
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
+                {['All Dates', 'Today', 'Yesterday', 'Last 7 Days', 'This Month'].map((dr) => {
+                  const active = dateRangeFilter === dr;
+                  return (
+                    <TouchableOpacity
+                      key={dr}
+                      onPress={() => setDateRangeFilter(dr)}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        backgroundColor: active ? AppColors.primaryColor : isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC',
+                        borderColor: active ? AppColors.primaryColor : isDark ? AppColors.darkBorder : '#E2E8F0',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12.5, fontWeight: active ? '700' : '500', color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#334155' }}>
+                        {dr}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </ScrollView>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  setPlanFilter('ALL');
+                  setMemberFilter('All');
+                  setSourceFilter('ALL');
+                  setDateRangeFilter('All Dates');
+                  setShowFilterModal(false);
+                }}
+                style={{
+                  flex: 1,
+                  height: 44,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 13.5, fontWeight: '700', color: isDark ? '#E2E8F0' : '#475569' }}>
+                  Reset All
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setShowFilterModal(false)}
+                style={{
+                  flex: 1.5,
+                  height: 44,
+                  borderRadius: 12,
+                  backgroundColor: AppColors.primaryColor,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#FFFFFF' }}>
+                  Apply Filters
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
       </Modal>
 
       {/* ========================================================================= */}

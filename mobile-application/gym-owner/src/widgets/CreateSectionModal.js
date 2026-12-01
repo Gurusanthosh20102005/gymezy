@@ -182,6 +182,83 @@ export const CreateSectionModal = ({
   const [isLoadingTrainers, setIsLoadingTrainers] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Sync form state whenever modal opens or initialSection changes, and clear when closed
+  useEffect(() => {
+    if (!visible) {
+      setTitle('');
+      setCategory('yoga');
+      setTrainerId('');
+      setCost('1500');
+      setStartDate(formatToDDMMYYYY(new Date()));
+      setDurationDays('20');
+      setStartTime('06:00 AM');
+      setEndTime('07:00 AM');
+      setActiveDays(['Mon', 'Wed', 'Fri']);
+      setMaxCapacity('25');
+      setDescription('');
+      setInclusions('');
+      setInstructions('');
+      setTrainers([]);
+      setAllEvaluatedTrainers([]);
+      setShowTrainerPicker(false);
+      setShowStartTimePicker(false);
+      setShowEndTimePicker(false);
+      return;
+    }
+    if (initialSection) {
+      setTitle(initialSection.title || '');
+      setCategory(initialSection.category || 'yoga');
+      setTrainerId(
+        initialSection.trainerId?._id || initialSection.trainerId
+          ? String(initialSection.trainerId?._id || initialSection.trainerId)
+          : ''
+      );
+      setCost(initialSection.cost !== undefined && initialSection.cost !== null ? String(initialSection.cost) : '1500');
+      setStartDate(
+        initialSection.startDate
+          ? formatToDDMMYYYY(initialSection.startDate)
+          : formatToDDMMYYYY(new Date())
+      );
+      setDurationDays(
+        initialSection.durationDays ? String(initialSection.durationDays) : '20'
+      );
+      setStartTime(initialSection.startTime || '06:00 AM');
+      setEndTime(initialSection.endTime || '07:00 AM');
+      setActiveDays(
+        Array.isArray(initialSection.activeDays) && initialSection.activeDays.length > 0
+          ? initialSection.activeDays
+          : ['Mon', 'Wed', 'Fri']
+      );
+      setMaxCapacity(
+        initialSection.maxCapacity ? String(initialSection.maxCapacity) : '25'
+      );
+      setDescription(initialSection.description || '');
+      setInclusions(
+        Array.isArray(initialSection.inclusions)
+          ? initialSection.inclusions.join('\n')
+          : initialSection.inclusions || ''
+      );
+      setInstructions(initialSection.instructions || '');
+    } else {
+      setTitle('');
+      setCategory('yoga');
+      setTrainerId('');
+      setCost('1500');
+      setStartDate(formatToDDMMYYYY(new Date()));
+      setDurationDays('20');
+      setStartTime('06:00 AM');
+      setEndTime('07:00 AM');
+      setActiveDays(['Mon', 'Wed', 'Fri']);
+      setMaxCapacity('25');
+      setDescription('');
+      setInclusions('');
+      setInstructions('');
+    }
+    setShowTrainerPicker(false);
+    setShowStartTimePicker(false);
+    setShowEndTimePicker(false);
+  }, [visible, initialSection]);
+
   // Fetch Available Trainers for the proposed Schedule dynamically
   useEffect(() => {
     if (!visible) return;
@@ -208,9 +285,9 @@ export const CreateSectionModal = ({
 
           // If current trainerId is no longer in the available list, select first or null
           setTrainerId((currentId) => {
-            const stillAvailable = availList.some((t) => (t._id || t.id) === currentId);
-            if (stillAvailable) return currentId;
-            return availList.length > 0 ? (availList[0]._id || availList[0].id) : null;
+            const stillAvailable = availList.some((t) => String(t._id || t.id) === String(currentId));
+            if (stillAvailable) return String(currentId);
+            return availList.length > 0 ? String(availList[0]._id || availList[0].id) : null;
           });
         }
       } catch (err) {
@@ -228,8 +305,8 @@ export const CreateSectionModal = ({
 
   // Selected Trainer Object (Checking both available and all evaluated trainers so name is never missing)
   const selectedTrainer = useMemo(() => {
-    const list = trainers.length > 0 ? trainers : allEvaluatedTrainers;
-    return list.find((t) => (t._id || t.id) === trainerId) || null;
+    const list = [...trainers, ...allEvaluatedTrainers];
+    return list.find((t) => String(t._id || t.id) === String(trainerId)) || null;
   }, [trainers, allEvaluatedTrainers, trainerId]);
 
   // Estimated End Date calculation in DD-MM-YYYY taking weekly active days into account

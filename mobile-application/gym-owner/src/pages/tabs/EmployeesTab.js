@@ -1046,7 +1046,7 @@ export const EmployeesTab = ({ topInset, navigation }) => {
                 </View>
 
                 {/* Emergency Contact */}
-                {selectedEmployee.emergencyContact && (
+                {selectedEmployee.emergencyContact && (selectedEmployee.emergencyContact.name || selectedEmployee.emergencyContact.phone || selectedEmployee.emergencyContact.relation) && (
                   <View style={styles.sectionBlock}>
                     <Text style={[styles.sectionTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
                       Emergency Contact
@@ -1060,7 +1060,7 @@ export const EmployeesTab = ({ topInset, navigation }) => {
                     <View style={styles.detailRow}>
                       <Text style={[styles.detailKey, { color: isDark ? '#94A3B8' : '#64748B' }]}>Relation</Text>
                       <Text style={[styles.detailVal, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
-                        {selectedEmployee.emergencyContact.relation || 'Parent'}
+                        {selectedEmployee.emergencyContact.relation || 'N/A'}
                       </Text>
                     </View>
                     <View style={styles.detailRow}>
@@ -1074,7 +1074,11 @@ export const EmployeesTab = ({ topInset, navigation }) => {
                   </View>
                 )}
 
-                {/* Trainer Profile & Showcase (Shown in User App) */}
+                {/* Trainer Profile & Showcase (Shown in User App for Trainers/Coaches only) */}
+                {(() => {
+                  const roleLower = String(selectedEmployee.role || '').toLowerCase();
+                  return !roleLower.includes('manager') && (roleLower.includes('trainer') || roleLower.includes('coach'));
+                })() && (
                 <View style={styles.sectionBlock}>
                   <Text style={[styles.sectionTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
                     Trainer Profile & Showcase (User App)
@@ -1083,17 +1087,15 @@ export const EmployeesTab = ({ topInset, navigation }) => {
                     About Me
                   </Text>
                   <Text style={[styles.detailVal, { color: isDark ? '#FFFFFF' : '#0F172A', marginBottom: 12, lineHeight: 20 }]}>
-                    {selectedEmployee.aboutMe || selectedEmployee.description || 'Certified fitness trainer with 8+ years of experience helping clients achieve their fitness goals through personalized training and nutrition guidance.'}
+                    {selectedEmployee.aboutMe || selectedEmployee.description || 'No bio added'}
                   </Text>
 
                   <Text style={[styles.detailKey, { color: isDark ? '#94A3B8' : '#64748B', marginBottom: 6 }]}>
                     Services Offered
                   </Text>
+                  {Array.isArray(selectedEmployee.servicesOffered) && selectedEmployee.servicesOffered.length > 0 ? (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-                    {(Array.isArray(selectedEmployee.servicesOffered) && selectedEmployee.servicesOffered.length > 0
-                      ? selectedEmployee.servicesOffered
-                      : AVAILABLE_SERVICES
-                    ).map((s, idx) => (
+                    {selectedEmployee.servicesOffered.map((s, idx) => (
                       <View
                         key={idx}
                         style={{
@@ -1117,47 +1119,52 @@ export const EmployeesTab = ({ topInset, navigation }) => {
                       </View>
                     ))}
                   </View>
+                  ) : (
+                    <Text style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', marginBottom: 12 }}>
+                      None specified
+                    </Text>
+                  )}
 
                   <View style={styles.detailRow}>
                     <Text style={[styles.detailKey, { color: isDark ? '#94A3B8' : '#64748B' }]}>Experience</Text>
                     <Text style={[styles.detailVal, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
-                      {selectedEmployee.experience || '8+ Years'}
+                      {selectedEmployee.experience || 'Not specified'}
                     </Text>
                   </View>
 
                   <View style={styles.detailRow}>
                     <Text style={[styles.detailKey, { color: isDark ? '#94A3B8' : '#64748B' }]}>Languages</Text>
                     <Text style={[styles.detailVal, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
-                      {Array.isArray(selectedEmployee.languages)
+                      {Array.isArray(selectedEmployee.languages) && selectedEmployee.languages.length > 0
                         ? selectedEmployee.languages.join(', ')
-                        : selectedEmployee.languages || 'English, Hindi'}
+                        : (typeof selectedEmployee.languages === 'string' && selectedEmployee.languages.trim() ? selectedEmployee.languages : 'Not specified')}
                     </Text>
                   </View>
 
                   <Text style={[styles.detailKey, { color: isDark ? '#94A3B8' : '#64748B', marginTop: 8, marginBottom: 4 }]}>
                     Certifications
                   </Text>
-                  {(Array.isArray(selectedEmployee.certifications) && selectedEmployee.certifications.length > 0
-                    ? selectedEmployee.certifications
-                    : [
-                        'ACE Certified Personal Trainer',
-                        'Certified Strength & Conditioning Specialist (CSCS)',
-                        'Nutrition & Weight Management Certification',
-                      ]
-                  ).map((c, idx) => (
-                    <Text
-                      key={idx}
-                      style={{
-                        fontSize: 12,
-                        color: isDark ? '#94A3B8' : '#64748B',
-                        marginBottom: 3,
-                        lineHeight: 18,
-                      }}
-                    >
-                      • {c}
+                  {Array.isArray(selectedEmployee.certifications) && selectedEmployee.certifications.length > 0 ? (
+                    selectedEmployee.certifications.map((c, idx) => (
+                      <Text
+                        key={idx}
+                        style={{
+                          fontSize: 12,
+                          color: isDark ? '#94A3B8' : '#64748B',
+                          marginBottom: 3,
+                          lineHeight: 18,
+                        }}
+                      >
+                        • {c}
+                      </Text>
+                    ))
+                  ) : (
+                    <Text style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B' }}>
+                      None listed
                     </Text>
-                  ))}
+                  )}
                 </View>
+                )}
 
                 {/* Action Buttons in Modal */}
                 <View style={{ flexDirection: 'row', gap: 10, marginTop: 20, marginBottom: 24 }}>

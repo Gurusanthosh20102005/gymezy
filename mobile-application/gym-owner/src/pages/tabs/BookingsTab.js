@@ -53,6 +53,8 @@ export const BookingsTab = ({ topInset, navigation }) => {
   const [selectedSource, setSelectedSource] = useState('ALL');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedType, setSelectedType] = useState('All');
+  const [selectedDateRange, setSelectedDateRange] = useState('All Dates');
+  const [showFilterModal, setShowFilterModal] = useState(false);
 
   // Modal State
   const [showAddWalkInModal, setShowAddWalkInModal] = useState(false);
@@ -70,7 +72,7 @@ export const BookingsTab = ({ topInset, navigation }) => {
   // Reset to page 1 on filter or search change
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, selectedSource, selectedStatus, selectedType]);
+  }, [debouncedSearch, selectedSource, selectedStatus, selectedType, selectedDateRange]);
 
   // Fetch Bookings from API (Server-side middleware search & pagination)
   const fetchBookings = useCallback(async () => {
@@ -88,6 +90,29 @@ export const BookingsTab = ({ topInset, navigation }) => {
       }
       if (selectedType !== 'All') {
         params.bookingType = selectedType;
+      }
+      if (selectedDateRange !== 'All Dates') {
+        const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const now = new Date();
+        if (selectedDateRange === 'Today') {
+          params.startDate = fmt(now);
+          params.endDate = fmt(now);
+        } else if (selectedDateRange === 'Yesterday') {
+          const y = new Date(now);
+          y.setDate(now.getDate() - 1);
+          params.startDate = fmt(y);
+          params.endDate = fmt(y);
+        } else if (selectedDateRange === 'This Week') {
+          const s = new Date(now);
+          s.setDate(now.getDate() - now.getDay());
+          params.startDate = fmt(s);
+          params.endDate = fmt(now);
+        } else if (selectedDateRange === 'This Month') {
+          const s = new Date(now.getFullYear(), now.getMonth(), 1);
+          const e = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+          params.startDate = fmt(s);
+          params.endDate = fmt(e);
+        }
       }
       if (debouncedSearch && debouncedSearch.trim()) {
         params.search = debouncedSearch.trim();
@@ -145,7 +170,7 @@ export const BookingsTab = ({ topInset, navigation }) => {
       setIsRefreshing(false);
       setIsLoadingMore(false);
     }
-  }, [targetGymId, selectedSource, selectedStatus, selectedType, debouncedSearch, page]);
+  }, [targetGymId, selectedSource, selectedStatus, selectedType, selectedDateRange, debouncedSearch, page]);
 
   useEffect(() => {
     fetchBookings();
@@ -385,56 +410,44 @@ export const BookingsTab = ({ topInset, navigation }) => {
               </TouchableOpacity>
             )}
           </View>
-        </View>
 
-        {/* 5. Status Filter Horizontal Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterChipsRow}
-        >
-          {STATUS_FILTERS.map((status) => {
-            const isSelected = selectedStatus === status;
-            return (
-              <TouchableOpacity
-                key={status}
-                style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor: isSelected
-                      ? AppColors.primaryColor
-                      : isDark
-                      ? AppColors.darkCard
-                      : '#FFFFFF',
-                    borderColor: isSelected
-                      ? AppColors.primaryColor
-                      : isDark
-                      ? AppColors.darkBorder
-                      : '#E2E8F0',
-                  },
-                ]}
-                onPress={() => setSelectedStatus(status)}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    {
-                      color: isSelected
-                        ? '#FFFFFF'
-                        : isDark
-                        ? '#94A3B8'
-                        : '#64748B',
-                      fontWeight: isSelected ? '700' : '500',
-                    },
-                  ]}
-                >
-                  {status}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => setShowFilterModal(true)}
+            style={[
+              styles.filterIconBtn,
+              {
+                backgroundColor:
+                  selectedType !== 'All' || selectedSource !== 'ALL' || selectedStatus !== 'All' || selectedDateRange !== 'All Dates'
+                    ? AppColors.primaryColor
+                    : isDark
+                    ? AppColors.darkCard
+                    : '#FFFFFF',
+                borderColor:
+                  selectedType !== 'All' || selectedSource !== 'ALL' || selectedStatus !== 'All' || selectedDateRange !== 'All Dates'
+                    ? AppColors.primaryColor
+                    : isDark
+                    ? AppColors.darkBorder
+                    : '#E2E8F0',
+              },
+            ]}
+          >
+            <MaterialIcons
+              name="tune"
+              size={20}
+              color={
+                selectedType !== 'All' || selectedSource !== 'ALL' || selectedStatus !== 'All' || selectedDateRange !== 'All Dates'
+                  ? '#FFFFFF'
+                  : isDark
+                  ? '#FFFFFF'
+                  : '#0F172A'
+              }
+            />
+            {(selectedType !== 'All' || selectedSource !== 'ALL' || selectedStatus !== 'All' || selectedDateRange !== 'All Dates') && (
+              <View style={styles.filterActiveDot} />
+            )}
+          </TouchableOpacity>
+        </View>
 
         {/* 6. Bookings List Content */}
         {isLoading ? (
@@ -772,6 +785,202 @@ export const BookingsTab = ({ topInset, navigation }) => {
           </View>
         </TouchableOpacity>
       </Modal>
+
+      {/* Bookings Filter Modal (Booking Type, Source, Status, Date Range like Web) */}
+      <Modal
+        visible={showFilterModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowFilterModal(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
+          <View
+            style={{
+              backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              padding: 20,
+              maxHeight: '85%',
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <MaterialIcons name="tune" size={20} color={AppColors.primaryColor} />
+                <Text style={{ fontSize: 17, fontWeight: '800', color: isDark ? '#FFFFFF' : '#0F172A' }}>
+                  Filter Bookings
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowFilterModal(false)}>
+                <MaterialIcons name="close" size={22} color={isDark ? '#94A3B8' : '#64748B'} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {/* Booking Type */}
+              <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B', marginBottom: 8, textTransform: 'uppercase' }}>
+                Booking Type
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                {[
+                  { id: 'All', label: 'All Types' },
+                  { id: 'Gym Session', label: 'Gym Session' },
+                  { id: 'Group Class', label: 'Group Class' },
+                  { id: 'App Booking', label: 'App Booking' },
+                  { id: 'Walk-in', label: 'Walk-in' },
+                ].map((opt) => {
+                  const active = selectedType === opt.id;
+                  return (
+                    <TouchableOpacity
+                      key={opt.id}
+                      onPress={() => setSelectedType(opt.id)}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        backgroundColor: active ? AppColors.primaryColor : isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC',
+                        borderColor: active ? AppColors.primaryColor : isDark ? AppColors.darkBorder : '#E2E8F0',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12.5, fontWeight: active ? '700' : '500', color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#334155' }}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Source */}
+              <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B', marginBottom: 8, textTransform: 'uppercase' }}>
+                Source
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                {[
+                  { id: 'ALL', label: 'All Sources' },
+                  { id: 'APP', label: 'GYMEZY App' },
+                  { id: 'WALK_IN', label: 'Front-Desk Walk-in' },
+                ].map((opt) => {
+                  const active = selectedSource === opt.id;
+                  return (
+                    <TouchableOpacity
+                      key={opt.id}
+                      onPress={() => setSelectedSource(opt.id)}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        backgroundColor: active ? AppColors.primaryColor : isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC',
+                        borderColor: active ? AppColors.primaryColor : isDark ? AppColors.darkBorder : '#E2E8F0',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12.5, fontWeight: active ? '700' : '500', color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#334155' }}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Booking Status */}
+              <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B', marginBottom: 8, textTransform: 'uppercase' }}>
+                Booking Status
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                {STATUS_FILTERS.map((st) => {
+                  const active = selectedStatus === st;
+                  return (
+                    <TouchableOpacity
+                      key={st}
+                      onPress={() => setSelectedStatus(st)}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        backgroundColor: active ? AppColors.primaryColor : isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC',
+                        borderColor: active ? AppColors.primaryColor : isDark ? AppColors.darkBorder : '#E2E8F0',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12.5, fontWeight: active ? '700' : '500', color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#334155' }}>
+                        {st === 'All' ? 'All Status' : st}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Date Range */}
+              <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B', marginBottom: 8, textTransform: 'uppercase' }}>
+                Date Range
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
+                {['All Dates', 'Today', 'Yesterday', 'This Week', 'This Month'].map((dr) => {
+                  const active = selectedDateRange === dr;
+                  return (
+                    <TouchableOpacity
+                      key={dr}
+                      onPress={() => setSelectedDateRange(dr)}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        backgroundColor: active ? AppColors.primaryColor : isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC',
+                        borderColor: active ? AppColors.primaryColor : isDark ? AppColors.darkBorder : '#E2E8F0',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12.5, fontWeight: active ? '700' : '500', color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#334155' }}>
+                        {dr}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </ScrollView>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  setSelectedType('All');
+                  setSelectedSource('ALL');
+                  setSelectedStatus('All');
+                  setSelectedDateRange('All Dates');
+                  setShowFilterModal(false);
+                }}
+                style={{
+                  flex: 1,
+                  height: 44,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 13.5, fontWeight: '700', color: isDark ? '#E2E8F0' : '#475569' }}>
+                  Reset All
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setShowFilterModal(false)}
+                style={{
+                  flex: 1.5,
+                  height: 44,
+                  borderRadius: 12,
+                  backgroundColor: AppColors.primaryColor,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#FFFFFF' }}>
+                  Apply Filters
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -841,9 +1050,31 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     marginBottom: 12,
   },
+  filterIconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  filterActiveDot: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#FFFFFF',
+  },
   searchContainer: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     height: 44,

@@ -18,6 +18,7 @@ export const DashboardScreen = ({ navigation, route }) => {
   const [currentTab, setCurrentTab] = useState(initialTab);
   const [visitedTabs, setVisitedTabs] = useState(() => new Set([initialTab]));
   const [membersMode, setMembersMode] = useState('MEMBERS');
+  const [membersCounts, setMembersCounts] = useState({ members: 0, switches: 0, cancels: 0 });
 
   const switchTab = (tabIndex) => {
     setVisitedTabs((prev) => {
@@ -77,6 +78,7 @@ export const DashboardScreen = ({ navigation, route }) => {
               topInset={topInset}
               activeMode={membersMode}
               onChangeMode={setMembersMode}
+              onCountsChange={setMembersCounts}
             />
           </View>
         )}
@@ -111,6 +113,7 @@ export const DashboardScreen = ({ navigation, route }) => {
         currentIndex={currentTab}
         onTap={(index) => switchTab(index)}
         membersMode={membersMode}
+        membersCounts={membersCounts}
         onSelectMembersMode={(mode) => {
           setMembersMode(mode);
           switchTab(1);
