@@ -16,9 +16,11 @@ class NotificationService {
   async requestNotificationPermission() {
     if (Platform.OS === 'android' && Platform.Version >= 33) {
       try {
-        const granted = await PermissionsAndroid.request(
-          PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
-        );
+        const permission =
+          PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS || 'android.permission.POST_NOTIFICATIONS';
+        const alreadyGranted = await PermissionsAndroid.check(permission);
+        if (alreadyGranted) return true;
+        const granted = await PermissionsAndroid.request(permission);
         return granted === PermissionsAndroid.RESULTS.GRANTED;
       } catch (err) {
         console.warn('⚠️ Error requesting POST_NOTIFICATIONS permission:', err.message);

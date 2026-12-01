@@ -1493,6 +1493,7 @@ export const HomeScreen = ({ navigation }) => {
         {currentTab === 3 && (
           <ProfileScreen
             navigation={navigation}
+            onNavigateToExplore={() => setCurrentTab(0)}
             onNavigateToBookings={() => setCurrentTab(1)}
             onNavigateToMemberships={() => setCurrentTab(2)}
           />

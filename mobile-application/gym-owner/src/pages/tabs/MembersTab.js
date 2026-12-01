@@ -67,7 +67,7 @@ const mapMembership = (m) => {
       .join('')
       .substring(0, 2)
       .toUpperCase(),
-    plan: m.membershipTier || 'Standard',
+    plan: (m.membershipTier === 'Custom' && m.planName) ? m.planName : (m.membershipTier || m.planName || 'Standard'),
     startDate: startStr,
     expiryDate: endStr,
     rawEndDate: m.endDate || null,

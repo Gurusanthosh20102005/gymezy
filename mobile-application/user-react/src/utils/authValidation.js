@@ -72,7 +72,7 @@ export const validatePhone = (phone) => {
 export const validateEmergencyContact = (contact) => {
   const cleanContact = (contact || '').trim();
   if (!cleanContact) {
-    return 'Please enter an emergency contact number';
+    return null;
   }
   const withoutRelation = cleanContact.replace(/\s*\([a-zA-Z\s]+\)$/, '').trim();
   if (!PHONE_CHARS_REGEX.test(withoutRelation)) {

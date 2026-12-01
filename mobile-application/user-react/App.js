@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
@@ -16,9 +17,30 @@ import { AuthProvider } from './src/context/AuthContext';
 import { BookingProvider } from './src/data/BookingContext';
 import { ToastProvider } from './src/widgets/CustomScaffoldMessage';
 import { AppNavigator } from './src/navigation/AppNavigator';
+import notificationService from './src/services/notificationService';
+
+const linking = {
+  prefixes: [
+    'gymezy://',
+    'com.gymezy.user://',
+    'https://api.gymezy.com/api/v1/share',
+    'https://dev.api.gymezy.com/api/v1/share',
+  ],
+  config: {
+    initialRouteName: 'HomeTabs',
+    screens: {
+      HomeTabs: 'home',
+      GymDetails: 'gym/:gymId',
+    },
+  },
+};
 
 const MainApp = () => {
   const { isDark } = useTheme();
+
+  useEffect(() => {
+    notificationService.requestNotificationPermission();
+  }, []);
 
   return (
     <>
@@ -27,7 +49,7 @@ const MainApp = () => {
         backgroundColor="transparent"
         translucent
       />
-      <NavigationContainer>
+      <NavigationContainer linking={linking}>
         <AppNavigator />
       </NavigationContainer>
     </>

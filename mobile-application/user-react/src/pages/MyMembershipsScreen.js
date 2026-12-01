@@ -83,7 +83,7 @@ export const MyMembershipsScreen = ({ navigation }) => {
                 ? m.gymId.location
                 : (m.gymId?.address || m.gymId?.city || m.gymId?.area || ''),
             gymImageUrl: resolvedGymLogo,
-            planName: `${m.membershipTier} Membership`,
+            planName: (m.membershipTier === 'Custom' && m.planName) ? m.planName : (m.planName || `${m.membershipTier} Membership`),
             membershipTier: m.membershipTier,
             durationDays: m.durationDays,
             amountPaid: m.pricing?.totalAmount || 0,

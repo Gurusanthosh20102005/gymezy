@@ -490,7 +490,7 @@ export const MembersManagement = ({
               m.userId?.profilePicture ||
               m.avatar ||
               'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400&auto=format&fit=crop',
-            plan: m.membershipTier || 'Standard',
+            plan: (m.membershipTier === 'Custom' && m.planName) ? m.planName : (m.membershipTier || m.planName || 'Standard'),
             startDate: startStr,
             expiryDate: endStr,
             rawEndDate: m.endDate || null,
@@ -565,7 +565,7 @@ export const MembersManagement = ({
           memberName: item.userId?.fullName || 'Member',
           phone: item.userId?.phone || '',
           avatar: item.userId?.avatar || item.userId?.profilePicture,
-          plan: item.membershipId?.membershipTier || 'Membership',
+          plan: (item.membershipId?.membershipTier === 'Custom' && item.membershipId?.planName) ? item.membershipId.planName : (item.membershipId?.membershipTier || item.membershipId?.planName || 'Membership'),
           amount: `₹${Number(item.originalAmount || 0).toLocaleString('en-IN')}`,
           refundableAmount: `₹${currentRefund.toLocaleString('en-IN')}`,
           maximumRefundAmount: maxRefund,
@@ -2003,7 +2003,7 @@ export const MembersManagement = ({
       width: 150,
       ellipsis: true,
       render: (_, record) => {
-        const tier = record.membershipId?.membershipTier || 'Current';
+        const tier = (record.membershipId?.membershipTier === 'Custom' && record.membershipId?.planName) ? record.membershipId.planName : (record.membershipId?.membershipTier || 'Current');
         const rem = record.quoteSnapshot?.daysRemaining != null ? `${record.quoteSnapshot.daysRemaining} days left` : '';
         return (
           <Tooltip title={`${tier} ${rem ? `(${rem})` : ''}`}>
@@ -3580,7 +3580,7 @@ export const MembersManagement = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
                   <span style={{ color: isDarkMode ? '#888888' : '#64748b' }}>Current Plan:</span>
                   <span style={{ fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                    {selectedSwitchReq.membershipId?.membershipTier || 'Current'} ({selectedSwitchReq.quoteSnapshot?.daysRemaining} days left)
+                    {((selectedSwitchReq.membershipId?.membershipTier === 'Custom' && selectedSwitchReq.membershipId?.planName) ? selectedSwitchReq.membershipId.planName : (selectedSwitchReq.membershipId?.membershipTier || 'Current'))} ({selectedSwitchReq.quoteSnapshot?.daysRemaining} days left)
                   </span>
                 </div>
 

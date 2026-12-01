@@ -1105,20 +1105,39 @@ export const GymProfileManagement = () => {
     }
   };
 
-  const MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
+  const MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024; // Strictly < 2 MB
+  const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+  const ALLOWED_IMAGE_EXT_REGEX = /\.(jpe?g|png|webp)$/i;
+  const IMAGE_ACCEPT_ATTR = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
+
+  const isSupportedImageFile = (file) => {
+    if (!file) return false;
+    const type = String(file.type || '').toLowerCase();
+    if (type) return ALLOWED_IMAGE_MIME_TYPES.has(type);
+    return ALLOWED_IMAGE_EXT_REGEX.test(String(file.name || ''));
+  };
+
+  const validateSingleImageFile = (file, label) => {
+    if (!isSupportedImageFile(file)) {
+      message.error(`${label}: Unsupported file type. Only JPG, JPEG, PNG, and WEBP images are allowed.`);
+      return false;
+    }
+    if (file.size >= MAX_IMAGE_SIZE_BYTES) {
+      message.error(`${label} must be smaller than 2 MB.`);
+      return false;
+    }
+    return true;
+  };
 
   // Cover Banner Photo Upload
   const handleCoverPhotoUpload = () => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'image/*';
+    input.accept = IMAGE_ACCEPT_ATTR;
     input.onchange = async (e) => {
       const file = e.target.files?.[0];
       if (file) {
-        if (file.size > MAX_IMAGE_SIZE_BYTES) {
-          message.error('Cover photo must be 2 MB or smaller.');
-          return;
-        }
+        if (!validateSingleImageFile(file, 'Cover photo')) return;
         const reader = new FileReader();
         reader.onload = async (re) => {
           const newCover = re.target?.result;
@@ -1139,14 +1158,11 @@ export const GymProfileManagement = () => {
   const handleLogoUpload = () => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'image/*';
+    input.accept = IMAGE_ACCEPT_ATTR;
     input.onchange = async (e) => {
       const file = e.target.files?.[0];
       if (file) {
-        if (file.size > MAX_IMAGE_SIZE_BYTES) {
-          message.error('Brand logo must be 2 MB or smaller.');
-          return;
-        }
+        if (!validateSingleImageFile(file, 'Brand logo')) return;
         const reader = new FileReader();
         reader.onload = async (re) => {
           const newLogo = re.target?.result;
@@ -1167,16 +1183,20 @@ export const GymProfileManagement = () => {
   const handleGalleryUpload = () => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'image/*';
+    input.accept = IMAGE_ACCEPT_ATTR;
     input.multiple = true;
     input.onchange = async (e) => {
       const files = Array.from(e.target.files || []);
       if (files.length === 0) return;
 
-      const oversized = files.filter((f) => f.size > MAX_IMAGE_SIZE_BYTES);
-      const validFiles = files.filter((f) => f.size <= MAX_IMAGE_SIZE_BYTES);
+      const unsupported = files.filter((f) => !isSupportedImageFile(f));
+      const oversized = files.filter((f) => isSupportedImageFile(f) && f.size >= MAX_IMAGE_SIZE_BYTES);
+      const validFiles = files.filter((f) => isSupportedImageFile(f) && f.size < MAX_IMAGE_SIZE_BYTES);
+      if (unsupported.length > 0) {
+        message.error(`${unsupported.length} unsupported file(s) skipped. Only JPG, JPEG, PNG, and WEBP images are allowed.`);
+      }
       if (oversized.length > 0) {
-        message.error(`${oversized.length} image(s) exceeded the 2 MB limit and were skipped.`);
+        message.error(`${oversized.length} image(s) are 2 MB or larger and were skipped.`);
       }
       if (validFiles.length === 0) return;
 
@@ -1541,8 +1561,9 @@ export const GymProfileManagement = () => {
 
   const [editModalTab, setEditModalTab] = useState('basic');
 
-  const handleOpenEditProfileModal = () => {
-    if (activeTab === 'facilities') setEditModalTab('facilities');
+  const handleOpenEditProfileModal = (targetModalTab = null) => {
+    if (targetModalTab) setEditModalTab(targetModalTab);
+    else if (activeTab === 'facilities') setEditModalTab('facilities');
     else if (activeTab === 'workouts') setEditModalTab('workouts');
     else if (activeTab === 'bank') setEditModalTab('bank');
     else if (activeTab === 'social') setEditModalTab('social');
@@ -1646,6 +1667,15 @@ export const GymProfileManagement = () => {
             style={{ borderRadius: 'var(--radius-base)', fontWeight: 600 }}
           >
             Refresh
+          </Button>
+          <Button
+            type="primary"
+            icon={<EditOutlined />}
+            onClick={() => handleOpenEditProfileModal()}
+            disabled={isLoadingProfile}
+            style={{ borderRadius: 'var(--radius-base)', fontWeight: 600 }}
+          >
+            Edit Profile
           </Button>
         </div>
       </div>
@@ -1956,7 +1986,13 @@ export const GymProfileManagement = () => {
                             </span>
                           </div>
                           <span
-                            onClick={() => setActiveTab(item.tab)}
+                            onClick={() => {
+                              if (item.tab === 'basic') {
+                                handleOpenEditProfileModal('basic');
+                              } else {
+                                setActiveTab(item.tab);
+                              }
+                            }}
                             style={{ fontSize: 11.5, color: 'var(--color-primary)', fontWeight: 600, cursor: 'pointer' }}
                           >
                             Edit
@@ -1979,8 +2015,19 @@ export const GymProfileManagement = () => {
                       <Col xs={24} md={12}>
                         <Card
                           title={
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                              <FileTextOutlined style={{ color: 'var(--color-primary)' }} /> About Gym
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                                <FileTextOutlined style={{ color: 'var(--color-primary)' }} /> About Gym
+                              </div>
+                              <Button
+                                type="link"
+                                size="small"
+                                icon={<EditOutlined />}
+                                onClick={() => handleOpenEditProfileModal('basic')}
+                                style={{ fontWeight: 600, padding: 0 }}
+                              >
+                                Edit
+                              </Button>
                             </div>
                           }
                           style={{
@@ -3807,7 +3854,7 @@ export const GymProfileManagement = () => {
                   Gym System & Turnstile Configurations
                 </Title>
                 <Text style={{ color: isDarkMode ? '#888888' : '#64748b', fontSize: 13 }}>
-                  Configure optical turnstile delay, member renewal grace periods, and SMS/WhatsApp notifications.
+                  Configure optical turnstile delay, member renewal grace periods, and Google Single Sign-On.
                 </Text>
               </div>
 
@@ -3872,49 +3919,7 @@ export const GymProfileManagement = () => {
 
                   <Divider style={{ margin: 0 }} />
 
-                  {/* Setting 3: SMS Alerts */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                    <div>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                        SMS Check-In Alerts
-                      </div>
-                      <div style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b' }}>
-                        Send instant SMS confirmation when a member checks in via QR / NFC
-                      </div>
-                    </div>
-                    <Switch
-                      checked={systemSettings.smsCheckInAlerts}
-                      onChange={(chk) => {
-                        const updated = { ...systemSettings, smsCheckInAlerts: chk };
-                        handleSaveSettings(updated);
-                      }}
-                    />
-                  </div>
-
-                  <Divider style={{ margin: 0 }} />
-
-                  {/* Setting 4: WhatsApp Alerts */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                    <div>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                        WhatsApp Renewal Notifications
-                      </div>
-                      <div style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b' }}>
-                        Send automated renewal reminders to expiring members 3 days in advance
-                      </div>
-                    </div>
-                    <Switch
-                      checked={systemSettings.whatsappAlerts}
-                      onChange={(chk) => {
-                        const updated = { ...systemSettings, whatsappAlerts: chk };
-                        handleSaveSettings(updated);
-                      }}
-                    />
-                  </div>
-
-                  <Divider style={{ margin: 0 }} />
-
-                  {/* Setting 5: Google Single Sign-On (SSO) */}
+                  {/* Setting 3: Google Single Sign-On (SSO) */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

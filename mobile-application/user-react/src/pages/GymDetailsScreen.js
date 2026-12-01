@@ -18,6 +18,7 @@ import { AppColors } from '../theme/appTheme';
 import { useToast } from '../widgets/CustomScaffoldMessage';
 import { gymService } from '../services/gymService';
 import { apiService } from '../services/apiService';
+import { getCloudApiUrl } from '../config/envConfig';
 import { bookmarkService } from '../services/bookmarkService';
 import { SkeletonGymDetails } from '../widgets/Skeleton';
 import { getGymTimingStatus, normalizeOpeningHours, TIMING_MODES } from '../utils/gymTimingHelper';
@@ -314,8 +315,13 @@ export const GymDetailsScreen = ({ route, navigation }) => {
 
   const handleShare = async () => {
     try {
+      const shareId = gym._id || gym.id || gym.mongoId || gym.partnerId || canonicalId;
+      const apiBase = getCloudApiUrl().replace(/\/$/, '');
+      const shareUrl = shareId ? `${apiBase}/share/gym/${shareId}` : 'https://api.gymezy.com';
       await Share.share({
-        message: `Check out ${gym.name} on GYMEZY! Book passes and memberships with instant QR entry.`,
+        title: gym.name ? `${gym.name} on GYMEZY` : 'GYMEZY',
+        message: `Check out ${gym.name} on GYMEZY! Book passes and memberships with instant QR entry.\n\n${shareUrl}`,
+        url: shareUrl,
       });
     } catch {
       // ignore

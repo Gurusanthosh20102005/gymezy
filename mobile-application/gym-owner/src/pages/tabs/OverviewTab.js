@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getGymLogoUri } from '../../utils/mediaUtils';
 import { AddWalkInBookingModal } from '../../widgets/AddWalkInBookingModal';
 import { AddWalkInMemberModal } from '../../widgets/AddWalkInMemberModal';
-import { SkeletonMetricCard } from '../../widgets/Skeleton';
+import { SkeletonBox } from '../../widgets/Skeleton';
 
 export const DAYS_ORDER = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -43,7 +43,7 @@ export const OverviewTab = ({
   );
 
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isLoadingOverview, setIsLoadingOverview] = useState(!gym);
+  const [isLoadingOverview, setIsLoadingOverview] = useState(true);
   const [employees, setEmployees] = useState([]);
   const [membershipSummary, setMembershipSummary] = useState(null);
   const [membershipsList, setMembershipsList] = useState([]);
@@ -57,6 +57,7 @@ export const OverviewTab = ({
 
   // Fetch live employees, dashboard stats, memberships, bookings, and attendance from DB
   const fetchOverviewData = useCallback(async () => {
+    setIsLoadingOverview(true);
     try {
       if (refreshGymProfile) {
         await refreshGymProfile();
@@ -419,15 +420,7 @@ export const OverviewTab = ({
 
       {/* 2. Key Business Metrics Grid (6 Unified Cards) */}
       <View style={styles.metricsGrid}>
-        {isLoadingOverview && !gym ? (
-          <>
-            <SkeletonMetricCard />
-            <SkeletonMetricCard />
-            <SkeletonMetricCard />
-            <SkeletonMetricCard />
-          </>
-        ) : (
-          metricCards.map((card) => {
+        {metricCards.map((card) => {
           const CardComp = card.onPress ? TouchableOpacity : View;
           return (
             <CardComp
@@ -450,17 +443,21 @@ export const OverviewTab = ({
                 ) : (
                   <MaterialIcons name={card.iconName} size={14} color={card.iconColor} />
                 )}
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.75}
-                  style={[
-                    styles.metricNum,
-                    { color: isDark ? '#FFFFFF' : '#0F172A' },
-                  ]}
-                >
-                  {card.value}
-                </Text>
+                {isLoadingOverview || isRefreshing ? (
+                  <SkeletonBox width={54} height={16} borderRadius={6} />
+                ) : (
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                    style={[
+                      styles.metricNum,
+                      { color: isDark ? '#FFFFFF' : '#0F172A' },
+                    ]}
+                  >
+                    {card.value}
+                  </Text>
+                )}
               </View>
               <Text
                 numberOfLines={1}
@@ -473,8 +470,7 @@ export const OverviewTab = ({
               </Text>
             </CardComp>
           );
-        })
-      )}
+        })}
       </View>
 
       {/* Quick Desk Actions Grid: Walk-in Booking & Walk-in Member (commented out)
@@ -759,14 +755,18 @@ export const OverviewTab = ({
               >
                 TOTAL REVENUE ({selectedPeriod.toUpperCase()})
               </Text>
-              <Text
-                style={[
-                  styles.revenueAmount,
-                  { color: isDark ? '#FFFFFF' : '#0F172A' },
-                ]}
-              >
-                {periodRevenueFormatted}
-              </Text>
+              {isLoadingOverview || isRefreshing ? (
+                <SkeletonBox width={110} height={26} borderRadius={8} style={{ marginTop: 4 }} />
+              ) : (
+                <Text
+                  style={[
+                    styles.revenueAmount,
+                    { color: isDark ? '#FFFFFF' : '#0F172A' },
+                  ]}
+                >
+                  {periodRevenueFormatted}
+                </Text>
+              )}
             </View>
             <View style={styles.growthBadge}>
               <MaterialIcons name="trending-up" size={16} color={AppColors.secondaryColor} />
@@ -791,14 +791,18 @@ export const OverviewTab = ({
               >
                 Daily Average
               </Text>
-              <Text
-                style={[
-                  styles.miniStatVal,
-                  { color: isDark ? '#FFFFFF' : '#0F172A' },
-                ]}
-              >
-                {dailyAverageFormatted}
-              </Text>
+              {isLoadingOverview || isRefreshing ? (
+                <SkeletonBox width={52} height={18} borderRadius={6} style={{ marginTop: 2 }} />
+              ) : (
+                <Text
+                  style={[
+                    styles.miniStatVal,
+                    { color: isDark ? '#FFFFFF' : '#0F172A' },
+                  ]}
+                >
+                  {dailyAverageFormatted}
+                </Text>
+              )}
             </View>
 
             <View style={styles.miniStatItem}>
@@ -810,14 +814,18 @@ export const OverviewTab = ({
               >
                 Active Rate
               </Text>
-              <Text
-                style={[
-                  styles.miniStatVal,
-                  { color: isDark ? '#FFFFFF' : '#0F172A' },
-                ]}
-              >
-                {activeRateFormatted}
-              </Text>
+              {isLoadingOverview || isRefreshing ? (
+                <SkeletonBox width={48} height={18} borderRadius={6} style={{ marginTop: 2 }} />
+              ) : (
+                <Text
+                  style={[
+                    styles.miniStatVal,
+                    { color: isDark ? '#FFFFFF' : '#0F172A' },
+                  ]}
+                >
+                  {activeRateFormatted}
+                </Text>
+              )}
             </View>
 
             <View style={styles.miniStatItem}>
@@ -829,14 +837,18 @@ export const OverviewTab = ({
               >
                 New Signups
               </Text>
-              <Text
-                style={[
-                  styles.miniStatVal,
-                  { color: isDark ? '#FFFFFF' : '#0F172A' },
-                ]}
-              >
-                +{newSignupsCount}
-              </Text>
+              {isLoadingOverview || isRefreshing ? (
+                <SkeletonBox width={40} height={18} borderRadius={6} style={{ marginTop: 2 }} />
+              ) : (
+                <Text
+                  style={[
+                    styles.miniStatVal,
+                    { color: isDark ? '#FFFFFF' : '#0F172A' },
+                  ]}
+                >
+                  +{newSignupsCount}
+                </Text>
+              )}
             </View>
           </View>
         </View>

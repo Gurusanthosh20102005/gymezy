@@ -2213,8 +2213,16 @@ export const updateGymTrainerPricing = asyncHandler(async (req, res) => {
       annual: Number(pricingObj.annual) >= 0 ? Number(pricingObj.annual) : (employee.trainerPricing?.annual || 0),
       singleSession: Number(pricingObj.singleSession) >= 0 ? Number(pricingObj.singleSession) : (employee.trainerPricing?.singleSession || 0),
     };
+    employee.personalTrainingFee = employee.trainerPricing.monthly;
+    employee.tierPricing = [
+      { tier: 'Monthly', fee: employee.trainerPricing.monthly, durationDays: 30 },
+      { tier: 'Quarterly', fee: employee.trainerPricing.quarterly, durationDays: 90 },
+      { tier: 'Half-Yearly', fee: employee.trainerPricing.halfYearly, durationDays: 180 },
+      { tier: 'Annual', fee: employee.trainerPricing.annual, durationDays: 365 },
+    ];
 
     employee.markModified('trainerPricing');
+    employee.markModified('tierPricing');
     await employee.save();
     updatedTrainers.push(employee);
   }
