@@ -2998,25 +2998,7 @@ export const EmployeeManagement = ({
                 >
                   {detailModalMode === 'view' ? 'Close' : 'Cancel'}
                 </Button>
-                {detailModalMode === 'view' ? (
-                  <Button
-                    type="primary"
-                    icon={<EditOutlined />}
-                    onClick={() => setDetailModalMode('edit')}
-                    style={{
-                      height: 42,
-                      padding: '0 24px',
-                      borderRadius: 'var(--radius-base)',
-                      fontWeight: 700,
-                      fontSize: 13.5,
-                      backgroundColor: 'var(--color-primary)',
-                      borderColor: 'var(--color-primary)',
-                      color: '#ffffff',
-                    }}
-                  >
-                    Edit Profile
-                  </Button>
-                ) : (
+                {detailModalMode !== 'view' && (
                   <Button
                     type="primary"
                     htmlType="submit"

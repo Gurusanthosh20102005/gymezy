@@ -46,7 +46,7 @@ const NAV_ITEMS = [
   },
 ];
 
-const AnimatedNavItem = ({ item, isSelected, onTap, isDark }) => {
+const AnimatedNavItem = ({ item, isSelected, onTap, isDark, showChevron = false, isMenuOpen = false }) => {
   const scaleAnim = useRef(new Animated.Value(isSelected ? 1.08 : 1.0)).current;
   const translateYAnim = useRef(new Animated.Value(isSelected ? -2 : 0)).current;
 
@@ -80,6 +80,7 @@ const AnimatedNavItem = ({ item, isSelected, onTap, isDark }) => {
         style={[
           styles.iconContainer,
           {
+            flexDirection: 'row',
             transform: [
               { scale: scaleAnim },
               { translateY: translateYAnim },
@@ -98,6 +99,14 @@ const AnimatedNavItem = ({ item, isSelected, onTap, isDark }) => {
             name={isSelected ? item.iconName : item.outlineIcon}
             size={22}
             color={isSelected ? activeColor : inactiveColor}
+          />
+        )}
+        {showChevron && (
+          <MaterialIcons
+            name={isMenuOpen ? 'keyboard-arrow-up' : 'keyboard-arrow-down'}
+            size={15}
+            color={activeColor}
+            style={{ marginLeft: 1 }}
           />
         )}
       </Animated.View>
@@ -128,6 +137,7 @@ export const CustomFloatingNavBar = ({
   currentIndex,
   onTap,
   membersMode = 'MEMBERS',
+  membersCounts = { members: 0, switches: 0, cancels: 0 },
   onSelectMembersMode,
 }) => {
   const { isDark } = useTheme();
@@ -204,6 +214,12 @@ export const CustomFloatingNavBar = ({
               : isDark
               ? '#E2E8F0'
               : '#334155';
+            const countVal =
+              sub.id === 'MEMBERS'
+                ? membersCounts?.members ?? 0
+                : sub.id === 'SWITCHES'
+                ? membersCounts?.switches ?? 0
+                : membersCounts?.cancels ?? 0;
             return (
               <TouchableOpacity
                 key={sub.id}
@@ -225,11 +241,31 @@ export const CustomFloatingNavBar = ({
                 <Text
                   style={[
                     styles.submenuLabel,
-                    { color: textCol, fontWeight: isSubActive ? '700' : '500' },
+                    { flex: 1, color: textCol, fontWeight: isSubActive ? '700' : '500' },
                   ]}
                 >
                   {sub.label}
                 </Text>
+                <View
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 2,
+                    borderRadius: 10,
+                    backgroundColor: isSubActive
+                      ? (isDark ? 'rgba(0, 191, 98, 0.2)' : 'rgba(0, 56, 130, 0.14)')
+                      : (isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0'),
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: '700',
+                      color: isSubActive ? activeCol : (isDark ? '#CBD5E1' : '#475569'),
+                    }}
+                  >
+                    {countVal}
+                  </Text>
+                </View>
               </TouchableOpacity>
             );
           })}
@@ -281,6 +317,8 @@ export const CustomFloatingNavBar = ({
               key={item.label}
               item={item}
               isSelected={currentIndex === index}
+              showChevron={index === 1 && currentIndex === 1}
+              isMenuOpen={showMembersMenu}
               onTap={() => {
                 if (index === 1) {
                   setShowMembersMenu((prev) => (currentIndex === 1 ? !prev : true));

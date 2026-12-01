@@ -672,26 +672,53 @@ html.dark .ant-btn-default:hover {
   background: transparent !important;
 }
 
+.ant-table-cell-fix,
+.ant-table-cell-fix-start,
+.ant-table-cell-fix-end,
 .ant-table-cell-fix-right,
 .ant-table-cell-fix-left {
   background-color: var(--bg-surface-elevated) !important;
   z-index: 2 !important;
 }
 
+.ant-table-thead > tr > th.ant-table-cell-fix,
+.ant-table-thead > tr > th.ant-table-cell-fix-start,
+.ant-table-thead > tr > th.ant-table-cell-fix-end,
 .ant-table-thead > tr > th.ant-table-cell-fix-right,
 .ant-table-thead > tr > th.ant-table-cell-fix-left {
   background-color: var(--bg-surface-subtle) !important;
   z-index: 3 !important;
 }
 
+[data-theme='dark'] .ant-table-cell-fix,
+[data-theme='dark'] .ant-table-cell-fix-start,
+[data-theme='dark'] .ant-table-cell-fix-end,
 [data-theme='dark'] .ant-table-cell-fix-right,
-[data-theme='dark'] .ant-table-cell-fix-left {
+[data-theme='dark'] .ant-table-cell-fix-left,
+html.dark .ant-table-cell-fix,
+html.dark .ant-table-cell-fix-start,
+html.dark .ant-table-cell-fix-end,
+html.dark .ant-table-cell-fix-right,
+html.dark .ant-table-cell-fix-left {
+  background-color: #0a0a0a !important;
+}
+
+[data-theme='dark'] .ant-table-tbody > tr.ant-table-row:hover > td.ant-table-cell-fix,
+html.dark .ant-table-tbody > tr.ant-table-row:hover > td.ant-table-cell-fix {
   background-color: #141414 !important;
 }
 
+[data-theme='dark'] .ant-table-thead > tr > th.ant-table-cell-fix,
+[data-theme='dark'] .ant-table-thead > tr > th.ant-table-cell-fix-start,
+[data-theme='dark'] .ant-table-thead > tr > th.ant-table-cell-fix-end,
 [data-theme='dark'] .ant-table-thead > tr > th.ant-table-cell-fix-right,
-[data-theme='dark'] .ant-table-thead > tr > th.ant-table-cell-fix-left {
-  background-color: #1f1f1f !important;
+[data-theme='dark'] .ant-table-thead > tr > th.ant-table-cell-fix-left,
+html.dark .ant-table-thead > tr > th.ant-table-cell-fix,
+html.dark .ant-table-thead > tr > th.ant-table-cell-fix-start,
+html.dark .ant-table-thead > tr > th.ant-table-cell-fix-end,
+html.dark .ant-table-thead > tr > th.ant-table-cell-fix-right,
+html.dark .ant-table-thead > tr > th.ant-table-cell-fix-left {
+  background-color: #0d0d0d !important;
 }
 
 /* ==========================================================================

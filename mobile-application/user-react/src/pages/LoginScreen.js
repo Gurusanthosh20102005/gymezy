@@ -120,6 +120,8 @@ export const LoginScreen = ({ navigation }) => {
   const [signupPassword, setSignupPassword] = useState('');
   const [signupObscurePassword, setSignupObscurePassword] = useState(true);
   const [selectedGoal, setSelectedGoal] = useState('GENERAL_FITNESS');
+  const [showGoalDropdown, setShowGoalDropdown] = useState(false);
+  const [googleSignupProfile, setGoogleSignupProfile] = useState(null);
 
   // Display session expired notification if auto-logged out
   useEffect(() => {
@@ -147,12 +149,15 @@ export const LoginScreen = ({ navigation }) => {
 
       if (result.success) {
         if (result.exists === false) {
+          setGoogleSignupProfile(result.profile || {});
           setAuthMode('SIGN_UP');
           setSignupName(result.profile?.fullName || '');
           setSignupEmail(result.profile?.email || '');
+          setSignupPhone('');
+          setSignupPassword('');
           setErrors({});
           showToast({
-            message: `Welcome, ${result.profile?.fullName || 'Member'}! Add your phone number and password to finish creating your account.`,
+            message: `Welcome, ${result.profile?.fullName || 'Member'}! Please enter your phone number to finish creating your account.`,
             isSuccess: true,
           });
           return;
@@ -199,6 +204,9 @@ export const LoginScreen = ({ navigation }) => {
       phone: signupPhone,
       password: signupPassword,
     });
+    if (googleSignupProfile) {
+      delete newErrors.signupPassword;
+    }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -234,13 +242,22 @@ export const LoginScreen = ({ navigation }) => {
   const handleSignUp = async () => {
     if (!validateSignUp()) return;
 
-    const result = await register({
+    const payload = {
       fullName: signupName.trim(),
       email: signupEmail.trim().toLowerCase(),
       phone: normalizePhone(signupPhone),
-      password: signupPassword,
       fitnessGoal: selectedGoal,
-    });
+    };
+
+    if (googleSignupProfile) {
+      payload.authProvider = 'GOOGLE';
+      payload.googleId = googleSignupProfile.googleUid || '';
+      payload.avatar = googleSignupProfile.avatar || '';
+    } else {
+      payload.password = signupPassword;
+    }
+
+    const result = await register(payload);
 
     if (result.success) {
       showToast({
@@ -344,6 +361,7 @@ export const LoginScreen = ({ navigation }) => {
               ]}
               onPress={() => {
                 setAuthMode('SIGN_IN');
+                setGoogleSignupProfile(null);
                 setErrors({});
               }}
               activeOpacity={0.8}
@@ -601,7 +619,11 @@ export const LoginScreen = ({ navigation }) => {
                 style={[
                   styles.inputWrapper,
                   {
-                    backgroundColor: colors.card,
+                    backgroundColor: googleSignupProfile
+                      ? isDark
+                        ? 'rgba(255,255,255,0.04)'
+                        : '#F1F5F9'
+                      : colors.card,
                     borderColor: errors.signupEmail ? '#EF4444' : colors.border,
                   },
                 ]}
@@ -613,18 +635,27 @@ export const LoginScreen = ({ navigation }) => {
                   style={styles.inputPrefixIcon}
                 />
                 <TextInput
-                  style={[styles.inputField, { color: colors.text }]}
+                  style={[
+                    styles.inputField,
+                    { color: googleSignupProfile ? colors.subtitle : colors.text },
+                  ]}
                   placeholder="e.g. rahul@domain.com"
                   placeholderTextColor={isDark ? 'rgba(255,255,255,0.4)' : '#94A3B8'}
                   value={signupEmail}
+                  editable={!googleSignupProfile}
                   onChangeText={(text) => {
+                    if (googleSignupProfile) return;
                     setSignupEmail(text);
                     if (errors.signupEmail) {
                       setFieldError('signupEmail', validateEmail(text));
                     }
                   }}
                   onFocus={() => handleFieldFocus('signupEmail')}
-                  onBlur={() => setFieldError('signupEmail', validateEmail(signupEmail))}
+                  onBlur={() => {
+                    if (!googleSignupProfile) {
+                      setFieldError('signupEmail', validateEmail(signupEmail));
+                    }
+                  }}
                   autoCapitalize="none"
                   keyboardType="email-address"
                 />
@@ -670,101 +701,148 @@ export const LoginScreen = ({ navigation }) => {
               </View>
               {errors.signupPhone && <Text style={styles.errorText}>{errors.signupPhone}</Text>}
 
-              {/* Password */}
+              {/* Password (hidden for Google Sign-In) */}
+              {!googleSignupProfile && (
+                <>
+                  <Text style={[styles.fieldLabel, { color: colors.text, marginTop: 14 }]}>
+                    Password *
+                  </Text>
+                  <View
+                    onLayout={recordFieldPosition('signupPassword')}
+                    style={[
+                      styles.inputWrapper,
+                      {
+                        backgroundColor: colors.card,
+                        borderColor: errors.signupPassword ? '#EF4444' : colors.border,
+                      },
+                    ]}
+                  >
+                    <MaterialIcons
+                      name="lock-outline"
+                      size={20}
+                      color={isDark ? 'rgba(255,255,255,0.6)' : AppColors.primaryColor}
+                      style={styles.inputPrefixIcon}
+                    />
+                    <TextInput
+                      style={[styles.inputField, { color: colors.text }]}
+                      placeholder="Min 8 chars (A-Z, a-z, 0-9)"
+                      placeholderTextColor={isDark ? 'rgba(255,255,255,0.4)' : '#94A3B8'}
+                      value={signupPassword}
+                      onChangeText={(text) => {
+                        setSignupPassword(text);
+                        if (errors.signupPassword) {
+                          setFieldError('signupPassword', validatePassword(text, { isSignUp: true }));
+                        }
+                      }}
+                      onFocus={() => handleFieldFocus('signupPassword')}
+                      onBlur={() =>
+                        setFieldError('signupPassword', validatePassword(signupPassword, { isSignUp: true }))
+                      }
+                      secureTextEntry={signupObscurePassword}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setSignupObscurePassword(!signupObscurePassword)}
+                      style={styles.inputSuffixBtn}
+                    >
+                      <MaterialIcons
+                        name={signupObscurePassword ? 'visibility-off' : 'visibility'}
+                        size={20}
+                        color={colors.subtitle}
+                      />
+                    </TouchableOpacity>
+                  </View>
+                  {errors.signupPassword && (
+                    <Text style={styles.errorText}>{errors.signupPassword}</Text>
+                  )}
+                </>
+              )}
+
+              {/* Fitness Goal Dropdown */}
               <Text style={[styles.fieldLabel, { color: colors.text, marginTop: 14 }]}>
-                Password *
+                Primary Fitness Goal
               </Text>
-              <View
-                onLayout={recordFieldPosition('signupPassword')}
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setShowGoalDropdown((prev) => !prev)}
                 style={[
                   styles.inputWrapper,
                   {
                     backgroundColor: colors.card,
-                    borderColor: errors.signupPassword ? '#EF4444' : colors.border,
+                    borderColor: showGoalDropdown ? AppColors.primaryColor : colors.border,
+                    justifyContent: 'space-between',
                   },
                 ]}
               >
-                <MaterialIcons
-                  name="lock-outline"
-                  size={20}
-                  color={isDark ? 'rgba(255,255,255,0.6)' : AppColors.primaryColor}
-                  style={styles.inputPrefixIcon}
-                />
-                <TextInput
-                  style={[styles.inputField, { color: colors.text }]}
-                  placeholder="Min 8 chars (A-Z, a-z, 0-9)"
-                  placeholderTextColor={isDark ? 'rgba(255,255,255,0.4)' : '#94A3B8'}
-                  value={signupPassword}
-                  onChangeText={(text) => {
-                    setSignupPassword(text);
-                    if (errors.signupPassword) {
-                      setFieldError('signupPassword', validatePassword(text, { isSignUp: true }));
-                    }
-                  }}
-                  onFocus={() => handleFieldFocus('signupPassword')}
-                  onBlur={() =>
-                    setFieldError('signupPassword', validatePassword(signupPassword, { isSignUp: true }))
-                  }
-                  secureTextEntry={signupObscurePassword}
-                />
-                <TouchableOpacity
-                  onPress={() => setSignupObscurePassword(!signupObscurePassword)}
-                  style={styles.inputSuffixBtn}
-                >
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                   <MaterialIcons
-                    name={signupObscurePassword ? 'visibility-off' : 'visibility'}
+                    name="fitness-center"
                     size={20}
-                    color={colors.subtitle}
+                    color={isDark ? 'rgba(255,255,255,0.6)' : AppColors.primaryColor}
+                    style={styles.inputPrefixIcon}
                   />
-                </TouchableOpacity>
-              </View>
-              {errors.signupPassword && (
-                <Text style={styles.errorText}>{errors.signupPassword}</Text>
-              )}
-
-              {/* Fitness Goal */}
-              <Text style={[styles.fieldLabel, { color: colors.text, marginTop: 14 }]}>
-                Primary Fitness Goal
-              </Text>
-              <View style={styles.goalChipsRow}>
-                {FITNESS_GOALS.map((goal) => {
-                  const isSelected = selectedGoal === goal.id;
-                  return (
-                    <TouchableOpacity
-                      key={goal.id}
-                      onPress={() => setSelectedGoal(goal.id)}
-                      style={[
-                        styles.goalChip,
-                        {
+                  <Text style={{ fontSize: 14, color: colors.text, fontWeight: '500' }}>
+                    {FITNESS_GOALS.find((g) => g.id === selectedGoal)?.label || 'General Fitness'}
+                  </Text>
+                </View>
+                <MaterialIcons
+                  name={showGoalDropdown ? 'keyboard-arrow-up' : 'keyboard-arrow-down'}
+                  size={22}
+                  color={colors.subtitle}
+                />
+              </TouchableOpacity>
+              {showGoalDropdown && (
+                <View
+                  style={{
+                    marginTop: 6,
+                    borderRadius: 14,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    backgroundColor: colors.card,
+                    overflow: 'hidden',
+                  }}
+                >
+                  {FITNESS_GOALS.map((goal, idx) => {
+                    const isSelected = selectedGoal === goal.id;
+                    return (
+                      <TouchableOpacity
+                        key={goal.id}
+                        activeOpacity={0.75}
+                        onPress={() => {
+                          setSelectedGoal(goal.id);
+                          setShowGoalDropdown(false);
+                        }}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          paddingHorizontal: 14,
+                          paddingVertical: 12,
                           backgroundColor: isSelected
-                            ? AppColors.primaryColor
-                            : isDark
-                            ? AppColors.darkSurface
-                            : '#F1F5F9',
-                          borderColor: isSelected
-                            ? AppColors.primaryColor
-                            : isDark
-                            ? AppColors.darkBorder
-                            : '#E2E8F0',
-                        },
-                      ]}
-                      activeOpacity={0.8}
-                    >
-                      <Text
-                        style={[
-                          styles.goalChipText,
-                          {
-                            color: isSelected ? '#FFFFFF' : isDark ? '#FFFFFF' : '#0F172A',
-                            fontWeight: isSelected ? '700' : '500',
-                          },
-                        ]}
+                            ? isDark
+                              ? 'rgba(59, 130, 246, 0.16)'
+                              : '#EFF6FF'
+                            : 'transparent',
+                          borderTopWidth: idx > 0 ? 1 : 0,
+                          borderTopColor: colors.border,
+                        }}
                       >
-                        {goal.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+                        <Text
+                          style={{
+                            fontSize: 13.5,
+                            fontWeight: isSelected ? '700' : '500',
+                            color: isSelected ? AppColors.primaryColor : colors.text,
+                          }}
+                        >
+                          {goal.label}
+                        </Text>
+                        {isSelected && (
+                          <MaterialIcons name="check" size={18} color={AppColors.primaryColor} />
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
 
               {/* Register Button */}
               <TouchableOpacity
@@ -837,7 +915,11 @@ export const LoginScreen = ({ navigation }) => {
             </Text>
             <TouchableOpacity
               onPress={() => {
-                setAuthMode(authMode === 'SIGN_IN' ? 'SIGN_UP' : 'SIGN_IN');
+                const nextMode = authMode === 'SIGN_IN' ? 'SIGN_UP' : 'SIGN_IN';
+                setAuthMode(nextMode);
+                if (nextMode === 'SIGN_IN') {
+                  setGoogleSignupProfile(null);
+                }
                 setErrors({});
               }}
             >
