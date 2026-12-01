@@ -13,6 +13,7 @@ import {
   Avatar,
   Divider,
   Tooltip,
+  Badge,
 } from 'antd';
 import {
   SearchOutlined,
@@ -231,10 +232,12 @@ export const TransactionsManagement = () => {
           <span
             onClick={() => handleView(record)}
             style={{
-              fontWeight: 750,
-              color: '#4f46e5',
+              fontWeight: 600,
+              color: isDarkMode ? '#60a5fa' : '#2563eb',
+              textDecoration: 'underline',
+              textUnderlineOffset: 3,
               cursor: 'pointer',
-              fontFamily: 'monospace',
+              fontVariantNumeric: 'tabular-nums',
               fontSize: 13,
             }}
           >
@@ -251,11 +254,11 @@ export const TransactionsManagement = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Avatar
             src={hasValidProfilePic(record.avatar) ? record.avatar : undefined}
-            icon={<UserOutlined style={{ fontSize: 16 }} />}
+            icon={<UserOutlined style={{ fontSize: 15 }} />}
             size={34}
             style={{
-              backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.2)' : '#ede9fe',
-              color: '#6366f1',
+              backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+              color: isDarkMode ? '#94a3b8' : '#64748b',
               flexShrink: 0,
               display: 'inline-flex',
               alignItems: 'center',
@@ -266,9 +269,9 @@ export const TransactionsManagement = () => {
             <div
               onClick={() => handleView(record)}
               style={{
-                fontWeight: 700,
+                fontWeight: 600,
                 fontSize: 13,
-                color: isDarkMode ? '#818cf8' : '#4338ca',
+                color: isDarkMode ? '#ffffff' : '#0f172a',
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -277,7 +280,7 @@ export const TransactionsManagement = () => {
             >
               {record.customerName}
             </div>
-            <div style={{ fontSize: 11, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+            <div style={{ fontSize: 11.5, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
               {record.customerPhone !== '—' ? record.customerPhone : record.customerId}
             </div>
           </div>
@@ -293,20 +296,27 @@ export const TransactionsManagement = () => {
         return (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-              <Tag
-                color={isMem ? 'purple' : 'blue'}
-                style={{ padding: '1px 6px', fontSize: 10, fontWeight: 700, borderRadius: 4, margin: 0 }}
+              <span
+                style={{
+                  display: 'inline-block',
+                  padding: '1px 6px',
+                  borderRadius: 4,
+                  fontSize: 10.5,
+                  fontWeight: 500,
+                  backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                  color: isDarkMode ? '#cbd5e1' : '#475569',
+                }}
               >
                 {isMem ? 'Membership' : 'Booking'}
-              </Tag>
-              <span style={{ fontWeight: 700, fontFamily: 'monospace', fontSize: 12, color: '#4f46e5' }}>
+              </span>
+              <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', fontSize: 12, color: isDarkMode ? '#e2e8f0' : '#334155' }}>
                 {record.referenceId}
               </span>
             </div>
             <div
               style={{
                 fontSize: 11.5,
-                color: isDarkMode ? '#cbd5e1' : '#475569',
+                color: isDarkMode ? '#94a3b8' : '#64748b',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -351,8 +361,8 @@ export const TransactionsManagement = () => {
       key: 'amount',
       width: 120,
       render: (val) => (
-        <span style={{ fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-          ₹ {Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+        <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+          ₹{Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
         </span>
       ),
     },
@@ -362,18 +372,19 @@ export const TransactionsManagement = () => {
       key: 'paymentMode',
       width: 130,
       render: (mode) => (
-        <Tag
-          color="default"
+        <span
           style={{
+            display: 'inline-block',
+            padding: '2px 8px',
             borderRadius: 6,
-            fontWeight: 600,
+            fontWeight: 500,
             fontSize: 12,
             backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
-            borderColor: isDarkMode ? '#334155' : '#cbd5e1',
+            color: isDarkMode ? '#cbd5e1' : '#475569',
           }}
         >
           {mode || 'UPI'}
-        </Tag>
+        </span>
       ),
     },
     {
@@ -382,261 +393,96 @@ export const TransactionsManagement = () => {
       key: 'status',
       width: 120,
       render: (status) => {
-        let bg = isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef';
-        let color = '#00bf62';
-        if (status === 'Cancelled' || status === 'Failed') {
-          bg = isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed';
-          color = '#e11d48';
-        } else if (status === 'Pending') {
-          bg = isDarkMode ? 'rgba(245, 158, 11, 0.15)' : '#fef4e8';
-          color = '#d97706';
-        } else if (status === 'Refunded') {
-          bg = isDarkMode ? 'rgba(168, 85, 247, 0.15)' : '#f3effe';
-          color = '#7e22ce';
-        }
-        return (
-          <span
-            style={{
-              display: 'inline-block',
-              padding: '3px 12px',
-              borderRadius: 6,
-              fontSize: 12,
-              fontWeight: 700,
-              backgroundColor: bg,
-              color: color,
-            }}
-          >
-            {status}
-          </span>
-        );
+        const label = status || 'Paid';
+        let badgeStatus = 'success';
+        if (label === 'Cancelled' || label === 'Failed') badgeStatus = 'error';
+        else if (label === 'Pending') badgeStatus = 'warning';
+        else if (label === 'Refunded') badgeStatus = 'processing';
+        return <Badge status={badgeStatus} text={label} />;
       },
-    },
-    {
-      title: 'Action',
-      key: 'action',
-      width: 90,
-      fixed: 'right',
-      align: 'center',
-      render: (_, record) => (
-        <Button
-          icon={<EyeOutlined />}
-          size="small"
-          onClick={() => handleView(record)}
-          style={{
-            borderRadius: 'var(--radius-base)',
-            fontWeight: 600,
-            fontSize: 12,
-            color: '#4f46e5',
-            borderColor: isDarkMode ? '#3730a3' : '#c7d2fe',
-            backgroundColor: isDarkMode ? 'rgba(79, 70, 229, 0.1)' : '#f5f3ff',
-          }}
-        >
-          View
-        </Button>
-      ),
     },
   ];
 
   return (
     <div style={{ maxWidth: 1400, margin: '0 auto' }}>
-      {/* 1. TOP 5 LIVE METRIC CARDS */}
+      {/* 1. TOP 5 MINIMAL METRIC CARDS */}
       <div
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: 16,
-          marginBottom: 20,
+          gap: 14,
+          marginBottom: 16,
         }}
       >
-        {/* Total Transactions */}
-        <Card
-          style={{
-            backgroundColor: 'var(--bg-surface-elevated)',
-            borderColor: 'var(--border-color)',
-            borderRadius: 'var(--radius-base)',
-          }}
-          styles={{ body: { padding: '16px 14px' } }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        {[
+          {
+            label: 'Total Transactions',
+            value: (stats.totalTransactions || 0).toLocaleString('en-IN'),
+            sub: 'All platform txns',
+          },
+          {
+            label: 'Successful',
+            value: (stats.successfulTransactions || 0).toLocaleString('en-IN'),
+            badge: stats.successfulPct || '0%',
+            badgeColor: '#10b981',
+            sub: 'Settled',
+          },
+          {
+            label: 'Pending',
+            value: (stats.pendingTransactions || 0).toLocaleString('en-IN'),
+            badge: stats.pendingPct || '0%',
+            badgeColor: '#f59e0b',
+            sub: 'Awaiting capture',
+          },
+          {
+            label: 'Failed / Cancelled',
+            value: (stats.failedTransactions || 0).toLocaleString('en-IN'),
+            badge: stats.failedPct || '0%',
+            badgeColor: '#ef4444',
+            sub: 'Unsuccessful',
+          },
+          {
+            label: 'Total Revenue',
+            value: `₹${Number(stats.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            sub: 'Gross settlement',
+          },
+        ].map((kpi) => (
+          <Card
+            key={kpi.label}
+            style={{
+              backgroundColor: 'var(--bg-surface-elevated)',
+              borderColor: 'var(--border-color)',
+              borderRadius: 'var(--radius-base)',
+            }}
+            styles={{ body: { padding: '14px 16px' } }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                {kpi.label}
+              </span>
+              {kpi.badge && (
+                <span style={{ fontSize: 11.5, fontWeight: 600, color: kpi.badgeColor }}>
+                  {kpi.badge}
+                </span>
+              )}
+            </div>
             <div
               style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#f3effe',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
+                fontSize: 21,
+                fontWeight: 700,
+                fontVariantNumeric: 'tabular-nums',
+                color: isDarkMode ? '#ffffff' : '#0f172a',
+                lineHeight: 1.2,
+                margin: '4px 0 2px',
               }}
             >
-              <CreditCardOutlined style={{ fontSize: 20, color: '#6366f1' }} />
+              {kpi.value}
             </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                Total Transactions
-              </div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                {(stats.totalTransactions || 0).toLocaleString('en-IN')}
-              </div>
-              <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
-                All Platform Txns
-              </div>
+            <div style={{ fontSize: 11.5, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
+              {kpi.sub}
             </div>
-          </div>
-        </Card>
-
-        {/* Successful */}
-        <Card
-          style={{
-            backgroundColor: 'var(--bg-surface-elevated)',
-            borderColor: 'var(--border-color)',
-            borderRadius: 'var(--radius-base)',
-          }}
-          styles={{ body: { padding: '16px 14px' } }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <CheckCircleOutlined style={{ fontSize: 20, color: '#00bf62' }} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                Successful
-              </div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                {(stats.successfulTransactions || 0).toLocaleString('en-IN')}
-              </div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#00bf62' }}>
-                {stats.successfulPct || '0%'}
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        {/* Pending */}
-        <Card
-          style={{
-            backgroundColor: 'var(--bg-surface-elevated)',
-            borderColor: 'var(--border-color)',
-            borderRadius: 'var(--radius-base)',
-          }}
-          styles={{ body: { padding: '16px 14px' } }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(245, 158, 11, 0.15)' : '#fef4e8',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <ClockCircleOutlined style={{ fontSize: 20, color: '#f59e0b' }} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                Pending
-              </div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                {(stats.pendingTransactions || 0).toLocaleString('en-IN')}
-              </div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#f59e0b' }}>
-                {stats.pendingPct || '0%'}
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        {/* Failed / Cancelled */}
-        <Card
-          style={{
-            backgroundColor: 'var(--bg-surface-elevated)',
-            borderColor: 'var(--border-color)',
-            borderRadius: 'var(--radius-base)',
-          }}
-          styles={{ body: { padding: '16px 14px' } }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <CloseCircleOutlined style={{ fontSize: 20, color: '#ef4444' }} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                Failed / Cancelled
-              </div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                {(stats.failedTransactions || 0).toLocaleString('en-IN')}
-              </div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#ef4444' }}>
-                {stats.failedPct || '0%'}
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        {/* Total Amount */}
-        <Card
-          style={{
-            backgroundColor: 'var(--bg-surface-elevated)',
-            borderColor: 'var(--border-color)',
-            borderRadius: 'var(--radius-base)',
-          }}
-          styles={{ body: { padding: '16px 14px' } }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#f3effe',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <WalletOutlined style={{ fontSize: 20, color: '#6366f1' }} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                Total Revenue
-              </div>
-              <div style={{ fontSize: 18, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                ₹ {Number(stats.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-              </div>
-              <div style={{ fontSize: 11, color: '#6366f1', fontWeight: 600 }}>
-                Gross Settlement
-              </div>
-            </div>
-          </div>
-        </Card>
+          </Card>
+        ))}
       </div>
 
       {/* 2. FILTER CONTROLS & EXPORT BAR */}

@@ -18,7 +18,9 @@ import {
   Col,
   Space,
   Result,
+  DatePicker,
 } from 'antd';
+import dayjs from 'dayjs';
 import {
   SearchOutlined,
   DownloadOutlined,
@@ -96,6 +98,7 @@ export const TransactionsManagement = () => {
   const debouncedSearchQuery = useDebounce(searchQuery, 350);
   const [paymentModeFilter, setPaymentModeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [dateRange, setDateRange] = useState(null);
 
   const didYouMean = React.useMemo(() => {
     return getDidYouMeanSuggestion(debouncedSearchQuery);
@@ -104,7 +107,7 @@ export const TransactionsManagement = () => {
   // Reset page when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearchQuery, paymentModeFilter, statusFilter]);
+  }, [debouncedSearchQuery, paymentModeFilter, statusFilter, dateRange]);
 
   // Modal State
   const [selectedTransaction, setSelectedTransaction] = useState(null);
@@ -112,7 +115,13 @@ export const TransactionsManagement = () => {
 
   // Fetch Transactions from Backend API scoped to this gym
   const fetchTransactions = useCallback(
-    async (page = currentPage, search = debouncedSearchQuery, mode = paymentModeFilter, status = statusFilter) => {
+    async (
+      page = currentPage,
+      search = debouncedSearchQuery,
+      mode = paymentModeFilter,
+      status = statusFilter,
+      dates = dateRange
+    ) => {
       if (isManager) return;
       setLoading(true);
       try {
@@ -122,6 +131,8 @@ export const TransactionsManagement = () => {
           search: search?.trim() || undefined,
           paymentMode: mode === 'all' ? undefined : mode,
           status: status === 'all' ? undefined : status,
+          startDate: dates?.[0] ? dates[0].format('YYYY-MM-DD') : undefined,
+          endDate: dates?.[1] ? dates[1].format('YYYY-MM-DD') : undefined,
         };
         const res = await transactionService.getGymTransactions(gymId, params);
         setTransactions(res.transactions || []);
@@ -137,12 +148,12 @@ export const TransactionsManagement = () => {
         setLoading(false);
       }
     },
-    [gymId, pageSize, debouncedSearchQuery, paymentModeFilter, statusFilter, isManager]
+    [gymId, pageSize, debouncedSearchQuery, paymentModeFilter, statusFilter, dateRange, isManager]
   );
 
   useEffect(() => {
-    fetchTransactions(currentPage, debouncedSearchQuery, paymentModeFilter, statusFilter);
-  }, [fetchTransactions, currentPage, debouncedSearchQuery, paymentModeFilter, statusFilter]);
+    fetchTransactions(currentPage, debouncedSearchQuery, paymentModeFilter, statusFilter, dateRange);
+  }, [fetchTransactions, currentPage, debouncedSearchQuery, paymentModeFilter, statusFilter, dateRange]);
 
   const handleSearchChange = (e) => {
     setSearchQuery(e.target.value);
@@ -160,6 +171,7 @@ export const TransactionsManagement = () => {
     setSearchQuery('');
     setPaymentModeFilter('all');
     setStatusFilter('all');
+    setDateRange(null);
     setCurrentPage(1);
   };
 
@@ -809,7 +821,7 @@ export const TransactionsManagement = () => {
         styles={{ body: { padding: '16px 20px' } }}
       >
         <Row gutter={[12, 12]} align="middle">
-          <Col xs={24} md={10}>
+          <Col xs={24} md={6}>
             <Input
               placeholder="Search by member name, phone, email, txn ID, booking ID..."
               value={searchQuery}
@@ -819,7 +831,7 @@ export const TransactionsManagement = () => {
               style={{ height: 40, borderRadius: 8 }}
             />
           </Col>
-          <Col xs={12} sm={6} md={5}>
+          <Col xs={12} sm={6} md={4}>
             <Select
               value={paymentModeFilter}
               onChange={handleModeChange}
@@ -830,10 +842,9 @@ export const TransactionsManagement = () => {
               <Option value="card">Credit / Debit Card</Option>
               <Option value="net banking">Net Banking</Option>
               <Option value="cash">Cash at Gym Counter</Option>
-              <Option value="wallet">Gym Wallet</Option>
             </Select>
           </Col>
-          <Col xs={12} sm={6} md={5}>
+          <Col xs={12} sm={6} md={4}>
             <Select
               value={statusFilter}
               onChange={handleStatusChange}
@@ -845,6 +856,22 @@ export const TransactionsManagement = () => {
               <Option value="cancelled">Failed / Cancelled</Option>
               <Option value="refunded">Refunded</Option>
             </Select>
+          </Col>
+          <Col xs={24} sm={12} md={6}>
+            <DatePicker.RangePicker
+              value={dateRange}
+              onChange={(vals) => setDateRange(vals || null)}
+              format="DD MMM YYYY"
+              placeholder={['Start Date', 'End Date']}
+              presets={[
+                { label: 'Today', value: [dayjs(), dayjs()] },
+                { label: 'Yesterday', value: [dayjs().subtract(1, 'day'), dayjs().subtract(1, 'day')] },
+                { label: 'Last 7 Days', value: [dayjs().subtract(6, 'day'), dayjs()] },
+                { label: 'This Month', value: [dayjs().startOf('month'), dayjs()] },
+              ]}
+              style={{ width: '100%', height: 40, borderRadius: 8 }}
+              allowClear
+            />
           </Col>
           <Col xs={24} md={4} style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <Button onClick={handleResetFilters} style={{ height: 40, borderRadius: 8, width: '100%' }}>

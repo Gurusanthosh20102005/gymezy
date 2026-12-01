@@ -20,6 +20,7 @@ import {
   getAdminSwitchRequests,
   superAdminActionReviewSwitchRequest,
   getAdminAllGymMemberships,
+  getAdminMembershipDetails,
 } from '../controllers/membership.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 import { authorizeRoles } from '../middlewares/role.middleware.js';
@@ -58,6 +59,7 @@ router.post('/settlements/:transactionId/transfer', executeSettlementTransfer);
 
 // All Gym Memberships Fleet (Super Admin)
 router.get('/memberships', getAdminAllGymMemberships);
+router.get('/memberships/:id', getAdminMembershipDetails);
 
 // Partner Gym SaaS Subscriptions & Plan Governance Fleet
 router.get('/subscriptions', getAdminPartnerSubscriptions);

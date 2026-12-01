@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Card,
   Input,
@@ -6,28 +7,20 @@ import {
   Button,
   Table,
   Tag,
-  Modal,
   Pagination,
   Space,
   message,
-  Dropdown,
-  Radio,
+  Badge,
 } from 'antd';
 import {
   SearchOutlined,
-  EyeOutlined,
-  MoreOutlined,
   TeamOutlined,
   ClockCircleOutlined,
   CloseCircleOutlined,
   WalletOutlined,
   CalendarOutlined,
-  EnvironmentOutlined,
   DollarOutlined,
-  CreditCardOutlined,
   ReloadOutlined,
-  ArrowUpOutlined,
-  ArrowDownOutlined,
   InfoCircleOutlined,
   DownloadOutlined,
 } from '@ant-design/icons';
@@ -40,6 +33,7 @@ const { Option } = Select;
 
 export const SubscriptionsManagement = () => {
   const { isDarkMode } = useTheme();
+  const navigate = useNavigate();
 
   // Live Partner Gym Subscriptions State from Middleware API
   const [partners, setPartners] = useState([]);
@@ -73,16 +67,12 @@ export const SubscriptionsManagement = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  // Selected Partner for details modal
-  const [selectedPartner, setSelectedPartner] = useState(null);
-  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
-
-  // Modals State
-  const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
-  const [isDowngradeModalOpen, setIsDowngradeModalOpen] = useState(false);
-  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
-  const [selectedPlanOption, setSelectedPlanOption] = useState('Hybrid');
-  const [isSubmittingAction, setIsSubmittingAction] = useState(false);
+  // Navigation helper to Gym Profile page
+  const navigateToGymProfile = (record) => {
+    const targetId = record?.id || record?._id || record?.gymId;
+    if (!targetId) return;
+    navigate(`/admin/gyms?gymId=${encodeURIComponent(targetId)}`);
+  };
 
   // Debounce search input (280ms) to prevent unnecessary network roundtrips
   useEffect(() => {
@@ -197,162 +187,34 @@ export const SubscriptionsManagement = () => {
     void fetchPartnerSubscriptions();
   }, [fetchPartnerSubscriptions]);
 
-  // Modal Handlers calling live Middleware API
-  const handleConfirmUpgrade = async () => {
-    if (!selectedPartner?.id) return;
-    setIsSubmittingAction(true);
-    try {
-      await apiClient.patch(`/admin/subscriptions/${selectedPartner.id}`, {
-        action: 'UPGRADE',
-        subscriptionType: selectedPlanOption,
-      });
-      message.success(`Upgraded ${selectedPartner?.gymName} to ${selectedPlanOption} tier successfully!`);
-      setIsUpgradeModalOpen(false);
-      void fetchPartnerSubscriptions();
-    } catch (err) {
-      console.error('Failed to upgrade subscription:', err);
-      message.error(err.response?.data?.message || 'Failed to upgrade subscription');
-    } finally {
-      setIsSubmittingAction(false);
-    }
-  };
-
-  const handleConfirmDowngrade = async () => {
-    if (!selectedPartner?.id) return;
-    setIsSubmittingAction(true);
-    try {
-      await apiClient.patch(`/admin/subscriptions/${selectedPartner.id}`, {
-        action: 'DOWNGRADE',
-        subscriptionType: selectedPlanOption,
-      });
-      message.warning(`Downgraded ${selectedPartner?.gymName} to ${selectedPlanOption} tier.`);
-      setIsDowngradeModalOpen(false);
-      void fetchPartnerSubscriptions();
-    } catch (err) {
-      console.error('Failed to downgrade subscription:', err);
-      message.error(err.response?.data?.message || 'Failed to downgrade subscription');
-    } finally {
-      setIsSubmittingAction(false);
-    }
-  };
-
-  const handleConfirmCancel = async () => {
-    if (!selectedPartner?.id) return;
-    setIsSubmittingAction(true);
-    try {
-      await apiClient.patch(`/admin/subscriptions/${selectedPartner.id}`, {
-        action: 'CANCEL',
-      });
-      message.error(`Subscription for ${selectedPartner?.gymName} cancelled.`);
-      setIsCancelModalOpen(false);
-      void fetchPartnerSubscriptions();
-    } catch (err) {
-      console.error('Failed to cancel subscription:', err);
-      message.error(err.response?.data?.message || 'Failed to cancel subscription');
-    } finally {
-      setIsSubmittingAction(false);
-    }
-  };
-
-  // Handle View
-  const handleView = (record) => {
-    setSelectedPartner(record);
-    setIsDetailsModalOpen(true);
-  };
-
-  // Handle Action Dropdown
-  const getActionMenu = (record) => ({
-    items: [
-      {
-        key: 'view',
-        icon: <EyeOutlined />,
-        label: 'View Subscription',
-        onClick: () => handleView(record),
-      },
-      {
-        key: 'upgrade',
-        icon: <ArrowUpOutlined style={{ color: '#22c55e' }} />,
-        label: 'Upgrade Plan',
-        onClick: () => {
-          setSelectedPartner(record);
-          setIsUpgradeModalOpen(true);
-        },
-      },
-      {
-        key: 'cancel',
-        icon: <CloseCircleOutlined style={{ color: '#ef4444' }} />,
-        label: <span style={{ color: '#ef4444' }}>Cancel Subscription</span>,
-        onClick: () => {
-          setSelectedPartner(record);
-          setIsCancelModalOpen(true);
-        },
-      },
-    ],
-  });
-
   // Helper for Subscription Type Tag
-  const renderTypeTag = (type) => {
-    let bg = isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#ede9fe';
-    let color = '#6366f1';
-    if (type === 'App Only') {
-      bg = isDarkMode ? 'rgba(59, 130, 246, 0.15)' : '#edf4fe';
-      color = '#3b82f6';
-    } else if (type === 'GMS') {
-      bg = isDarkMode ? 'rgba(245, 158, 11, 0.15)' : '#fef4e8';
-      color = '#d97706';
-    } else if (type === 'Listing Only') {
-      bg = isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef';
-      color = '#00bf62';
-    }
-    return (
-      <span
-        style={{
-          display: 'inline-block',
-          padding: '3px 12px',
-          borderRadius: 6,
-          fontSize: 12,
-          fontWeight: 700,
-          backgroundColor: bg,
-          color: color,
-        }}
-      >
-        {type}
-      </span>
-    );
-  };
+  const renderTypeTag = (type) => (
+    <span
+      style={{
+        display: 'inline-block',
+        padding: '2px 8px',
+        borderRadius: 6,
+        fontSize: 12,
+        fontWeight: 500,
+        backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+        color: isDarkMode ? '#cbd5e1' : '#475569',
+      }}
+    >
+      {type}
+    </span>
+  );
 
   // Helper for Status Tag
   const renderStatusTag = (status) => {
-    let bg = isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef';
-    let color = '#00bf62';
-    if (status === 'Expiring Soon') {
-      bg = isDarkMode ? 'rgba(245, 158, 11, 0.15)' : '#fef4e8';
-      color = '#d97706';
+    let badgeStatus = 'success';
+    if (status === 'Expiring Soon' || status === 'Pending' || status === 'Pending Approval') {
+      badgeStatus = 'warning';
     } else if (status === 'Cancelled' || status === 'Rejected' || status === 'Inactive') {
-      bg = isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed';
-      color = '#e11d48';
+      badgeStatus = 'error';
     } else if (status === 'On Hold') {
-      bg = isDarkMode ? 'rgba(59, 130, 246, 0.15)' : '#eff6ff';
-      color = '#3b82f6';
-    } else if (status === 'Pending' || status === 'Pending Approval') {
-      bg = isDarkMode ? 'rgba(245, 158, 11, 0.15)' : '#fef4e8';
-      color = '#d97706';
+      badgeStatus = 'processing';
     }
-    return (
-      <span
-        style={{
-          display: 'inline-block',
-          padding: '3px 12px',
-          borderRadius: 6,
-          fontSize: 12,
-          fontWeight: 700,
-          backgroundColor: bg,
-          color: color,
-        }}
-      >
-        {status}
-      </span>
-    );
+    return <Badge status={badgeStatus} text={status} />;
   };
 
   // Table Columns
@@ -363,7 +225,7 @@ export const SubscriptionsManagement = () => {
       width: 240,
       render: (_, record) => (
         <div
-          onClick={() => handleView(record)}
+          onClick={() => navigateToGymProfile(record)}
           style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}
         >
           <div
@@ -371,10 +233,9 @@ export const SubscriptionsManagement = () => {
               width: 34,
               height: 34,
               borderRadius: 6,
-              backgroundColor: '#0a0a0a',
-              border: '1px solid rgba(255,255,255,0.12)',
-              color: '#ffffff',
-              fontWeight: 800,
+              backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+              color: isDarkMode ? '#cbd5e1' : '#475569',
+              fontWeight: 600,
               fontSize: 12,
               display: 'flex',
               alignItems: 'center',
@@ -385,12 +246,11 @@ export const SubscriptionsManagement = () => {
             {record.logoText}
           </div>
           <div>
-            <div style={{ fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a', fontSize: 13 }}>
+            <div style={{ fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a', fontSize: 13 }}>
               {record.gymName}
             </div>
-            <div style={{ fontSize: 11, color: isDarkMode ? '#888888' : '#64748b', display: 'flex', alignItems: 'center', gap: 4 }}>
-              <EnvironmentOutlined style={{ fontSize: 10, color: '#6366f1' }} />
-              <span>{record.gymLocation}</span>
+            <div style={{ fontSize: 11.5, color: isDarkMode ? '#888888' : '#64748b' }}>
+              {record.gymLocation}
             </div>
           </div>
         </div>
@@ -400,7 +260,7 @@ export const SubscriptionsManagement = () => {
       title: 'Gym ID',
       dataIndex: 'gymId',
       key: 'gymId',
-      width: 120,
+      width: 110,
       render: (text, record) => {
         const rawId = text || record.gymId || record.partnerId;
         const isGenerated = Boolean(
@@ -411,15 +271,22 @@ export const SubscriptionsManagement = () => {
         );
         if (!isGenerated) {
           return (
-            <span style={{ color: isDarkMode ? '#888888' : '#94a3b8', fontWeight: 600, paddingLeft: 4 }}>
+            <span style={{ color: isDarkMode ? '#888888' : '#94a3b8', fontWeight: 500, paddingLeft: 4 }}>
               -
             </span>
           );
         }
         return (
           <span
-            onClick={() => handleView(record)}
-            style={{ fontWeight: 700, color: '#4f46e5', letterSpacing: '0.2px', cursor: 'pointer' }}
+            onClick={() => navigateToGymProfile(record)}
+            style={{
+              fontWeight: 600,
+              fontVariantNumeric: 'tabular-nums',
+              color: isDarkMode ? '#60a5fa' : '#2563eb',
+              textDecoration: 'underline',
+              textUnderlineOffset: 3,
+              cursor: 'pointer',
+            }}
           >
             {rawId}
           </span>
@@ -430,14 +297,14 @@ export const SubscriptionsManagement = () => {
       title: 'Subscription Type',
       dataIndex: 'subscriptionType',
       key: 'subscriptionType',
-      width: 170,
+      width: 155,
       render: (type) => renderTypeTag(type),
     },
     {
       title: 'Subscription Period',
       dataIndex: 'subscriptionPeriod',
       key: 'subscriptionPeriod',
-      width: 160,
+      width: 150,
       render: (text) => (
         <span style={{ color: isDarkMode ? '#cbd5e1' : '#334155', fontSize: 13 }}>
           {text}
@@ -448,7 +315,7 @@ export const SubscriptionsManagement = () => {
       title: 'Start Date',
       dataIndex: 'startDate',
       key: 'startDate',
-      width: 140,
+      width: 130,
       render: (text) => (
         <span style={{ fontSize: 13, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
           {text}
@@ -459,7 +326,7 @@ export const SubscriptionsManagement = () => {
       title: 'Next Billing Date',
       dataIndex: 'nextBillingDate',
       key: 'nextBillingDate',
-      width: 150,
+      width: 140,
       render: (text) => (
         <span style={{ fontSize: 13, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
           {text}
@@ -470,42 +337,8 @@ export const SubscriptionsManagement = () => {
       title: 'Status',
       dataIndex: 'status',
       key: 'status',
-      width: 140,
+      width: 130,
       render: (status) => renderStatusTag(status),
-    },
-    {
-      title: 'Action',
-      key: 'action',
-      width: 110,
-      fixed: 'right',
-      align: 'center',
-      render: (_, record) => (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-          <Button
-            icon={<EyeOutlined />}
-            size="small"
-            onClick={() => handleView(record)}
-            style={{
-              borderRadius: 'var(--radius-base)',
-              fontWeight: 600,
-              fontSize: 12,
-              color: '#4f46e5',
-              borderColor: isDarkMode ? '#3730a3' : '#c7d2fe',
-              backgroundColor: isDarkMode ? 'rgba(79, 70, 229, 0.1)' : '#f5f3ff',
-            }}
-          >
-            View
-          </Button>
-
-          <Dropdown menu={getActionMenu(record)} trigger={['click']} placement="bottomRight">
-            <Button
-              type="text"
-              size="small"
-              icon={<MoreOutlined style={{ fontSize: 16, color: isDarkMode ? '#888888' : '#64748b' }} />}
-            />
-          </Dropdown>
-        </div>
-      ),
     },
   ];
 
@@ -527,7 +360,7 @@ export const SubscriptionsManagement = () => {
             style={{
               margin: 0,
               fontSize: 22,
-              fontWeight: 800,
+              fontWeight: 600,
               color: isDarkMode ? '#ffffff' : '#0f172a',
               letterSpacing: '-0.02em',
             }}
@@ -561,35 +394,18 @@ export const SubscriptionsManagement = () => {
             backgroundColor: 'var(--bg-surface-elevated)',
             borderColor: 'var(--border-color)',
             borderRadius: 'var(--radius-base)',
+            height: '100%',
           }}
-          styles={{ body: { padding: '16px 14px' } }}
+          styles={{ body: { padding: '16px 18px' } }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#f3effe',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <TeamOutlined style={{ fontSize: 20, color: '#6366f1' }} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Total Partners
-              </div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                {kpis.totalPartners || 0}
-              </div>
-              <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
-                All time
-              </div>
-            </div>
+          <div style={{ fontSize: 12.5, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b', marginBottom: 6 }}>
+            Total Partners
+          </div>
+          <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.25 }}>
+            {kpis.totalPartners || 0}
+          </div>
+          <div style={{ fontSize: 11.5, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 4 }}>
+            All time
           </div>
         </Card>
 
@@ -599,35 +415,23 @@ export const SubscriptionsManagement = () => {
             backgroundColor: 'var(--bg-surface-elevated)',
             borderColor: 'var(--border-color)',
             borderRadius: 'var(--radius-base)',
+            height: '100%',
           }}
-          styles={{ body: { padding: '16px 14px' } }}
+          styles={{ body: { padding: '16px 18px' } }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <TeamOutlined style={{ fontSize: 20, color: '#00bf62' }} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Active Subscriptions
-              </div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                {kpis.activeSubscriptions || 0}
-              </div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#00bf62' }}>
-                {kpis.activeRate}%
-              </div>
-            </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <span style={{ fontSize: 12.5, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+              Active
+            </span>
+            <span style={{ fontSize: 11, fontWeight: 500, color: '#16a34a' }}>
+              {kpis.activeRate}%
+            </span>
+          </div>
+          <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.25 }}>
+            {kpis.activeSubscriptions || 0}
+          </div>
+          <div style={{ fontSize: 11.5, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 4 }}>
+            Active subscriptions
           </div>
         </Card>
 
@@ -637,36 +441,23 @@ export const SubscriptionsManagement = () => {
             backgroundColor: 'var(--bg-surface-elevated)',
             borderColor: 'var(--border-color)',
             borderRadius: 'var(--radius-base)',
+            height: '100%',
           }}
-          styles={{ body: { padding: '16px 14px' } }}
+          styles={{ body: { padding: '16px 18px' } }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(245, 158, 11, 0.15)' : '#fef4e8',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <ClockCircleOutlined style={{ fontSize: 20, color: '#f59e0b' }} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Expiring Soon
-              </div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                {kpis.expiringSoon || 0}
-              </div>
-              <div style={{ fontSize: 11, color: '#f59e0b', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
-                <span>{kpis.totalPartners > 0 ? ((kpis.expiringSoon / kpis.totalPartners) * 100).toFixed(2) : '0.00'}%</span>
-                <span style={{ fontSize: 9, padding: '1px 4px', borderRadius: 4, backgroundColor: isDarkMode ? 'rgba(245,158,11,0.2)' : '#fef3c7' }}>7 days</span>
-              </div>
-            </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <span style={{ fontSize: 12.5, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+              Expiring Soon
+            </span>
+            <span style={{ fontSize: 11, fontWeight: 500, color: '#d97706' }}>
+              7 days
+            </span>
+          </div>
+          <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.25 }}>
+            {kpis.expiringSoon || 0}
+          </div>
+          <div style={{ fontSize: 11.5, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 4 }}>
+            {kpis.totalPartners > 0 ? ((kpis.expiringSoon / kpis.totalPartners) * 100).toFixed(1) : '0.0'}% of partners
           </div>
         </Card>
 
@@ -676,35 +467,23 @@ export const SubscriptionsManagement = () => {
             backgroundColor: 'var(--bg-surface-elevated)',
             borderColor: 'var(--border-color)',
             borderRadius: 'var(--radius-base)',
+            height: '100%',
           }}
-          styles={{ body: { padding: '16px 14px' } }}
+          styles={{ body: { padding: '16px 18px' } }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <CloseCircleOutlined style={{ fontSize: 20, color: '#ef4444' }} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Cancelled
-              </div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                {kpis.cancelled || 0}
-              </div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#ef4444' }}>
-                {kpis.totalPartners > 0 ? ((kpis.cancelled / kpis.totalPartners) * 100).toFixed(2) : '0.00'}%
-              </div>
-            </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <span style={{ fontSize: 12.5, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+              Cancelled
+            </span>
+            <span style={{ fontSize: 11, fontWeight: 500, color: '#dc2626' }}>
+              {kpis.totalPartners > 0 ? ((kpis.cancelled / kpis.totalPartners) * 100).toFixed(1) : '0.0'}%
+            </span>
+          </div>
+          <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.25 }}>
+            {kpis.cancelled || 0}
+          </div>
+          <div style={{ fontSize: 11.5, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 4 }}>
+            Inactive / cancelled
           </div>
         </Card>
 
@@ -714,35 +493,18 @@ export const SubscriptionsManagement = () => {
             backgroundColor: 'var(--bg-surface-elevated)',
             borderColor: 'var(--border-color)',
             borderRadius: 'var(--radius-base)',
+            height: '100%',
           }}
-          styles={{ body: { padding: '16px 14px' } }}
+          styles={{ body: { padding: '16px 18px' } }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#f3effe',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <WalletOutlined style={{ fontSize: 20, color: '#6366f1' }} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Total Revenue
-              </div>
-              <div style={{ fontSize: 17, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0', whiteSpace: 'nowrap' }}>
-                ₹ {Number(kpis.mrr || 0).toLocaleString('en-IN')}
-              </div>
-              <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
-                All time
-              </div>
-            </div>
+          <div style={{ fontSize: 12.5, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b', marginBottom: 6 }}>
+            Total Revenue
+          </div>
+          <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.25, whiteSpace: 'nowrap' }}>
+            ₹{Number(kpis.mrr || 0).toLocaleString('en-IN')}
+          </div>
+          <div style={{ fontSize: 11.5, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 4 }}>
+            All time
           </div>
         </Card>
       </div>
@@ -913,398 +675,6 @@ export const SubscriptionsManagement = () => {
           </div>
         </div>
       </div>
-
-      {/* 4. PARTNER / SUBSCRIPTION DETAILS POPUP MODAL */}
-      <Modal
-        title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 17, fontWeight: 800 }}>
-            <WalletOutlined style={{ color: '#4f46e5' }} />
-            <span>Partner / Subscription Details</span>
-          </div>
-        }
-        open={isDetailsModalOpen}
-        onCancel={() => setIsDetailsModalOpen(false)}
-        footer={[
-          <Button key="close" type="primary" onClick={() => setIsDetailsModalOpen(false)} style={{ backgroundColor: '#4f46e5', minWidth: 90 }}>
-            Close
-          </Button>,
-        ]}
-        width={720}
-        centered
-      >
-        {selectedPartner && (
-          <div style={{ paddingTop: 10 }}>
-            {/* Gym Banner Card */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 14,
-                padding: '16px 18px',
-                backgroundColor: isDarkMode ? '#141414' : '#f8fafc',
-                borderRadius: 12,
-                marginBottom: 16,
-              }}
-            >
-              <div
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 8,
-                  backgroundColor: '#0a0a0a',
-                  border: '1px solid rgba(255,255,255,0.15)',
-                  color: '#ffffff',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  lineHeight: 1,
-                  flexShrink: 0,
-                }}
-              >
-                <span style={{ fontSize: 16, fontWeight: 900 }}>{selectedPartner.logoText || 'G'}</span>
-                <span style={{ fontSize: 7, fontWeight: 700, color: '#94a3b8', marginTop: 2 }}>{(selectedPartner.logoSub || '').split(' ')[0]}</span>
-              </div>
-
-              <div style={{ flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ fontWeight: 800, fontSize: 16, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                    {selectedPartner.gymName}
-                  </span>
-                  <span
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: 12,
-                      fontSize: 11,
-                      fontWeight: 700,
-                      backgroundColor: selectedPartner.status === 'Active'
-                        ? (isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef')
-                        : selectedPartner.status === 'On Hold'
-                          ? (isDarkMode ? 'rgba(59, 130, 246, 0.15)' : '#eff6ff')
-                          : selectedPartner.status === 'Pending Approval' || selectedPartner.status === 'Pending'
-                            ? (isDarkMode ? 'rgba(245, 158, 11, 0.15)' : '#fef4e8')
-                            : (isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed'),
-                      color: selectedPartner.status === 'Active'
-                        ? '#00bf62'
-                        : selectedPartner.status === 'On Hold'
-                          ? '#3b82f6'
-                          : selectedPartner.status === 'Pending Approval' || selectedPartner.status === 'Pending'
-                            ? '#d97706'
-                            : '#e11d48',
-                    }}
-                  >
-                    ● {selectedPartner.status}
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '3px 0' }}>
-                  <span style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b' }}>Gym ID</span>
-                  <span style={{ fontWeight: 700, color: '#4f46e5', fontSize: 13 }}>
-                    {Boolean(selectedPartner.gymId && !/^[0-9a-fA-F]{24}$/.test(selectedPartner.gymId) && selectedPartner.gymId !== '-')
-                      ? selectedPartner.gymId
-                      : '-'}
-                  </span>
-                </div>
-
-                <div style={{ fontSize: 12, color: isDarkMode ? '#cbd5e1' : '#334155', display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <EnvironmentOutlined style={{ color: '#6366f1', fontSize: 11 }} />
-                  <span>{selectedPartner.gymLocation}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Section 1: Subscription Information */}
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ fontSize: 13, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a', marginBottom: 10 }}>
-                Subscription Information
-              </div>
-
-              <div
-                style={{
-                  padding: '14px 16px',
-                  border: `1px solid ${isDarkMode ? '#222222' : '#e2e8f0'}`,
-                  borderRadius: 10,
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(2, 1fr)',
-                  gap: 12,
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <CalendarOutlined style={{ color: '#6366f1' }} /> Subscription Type
-                  </span>
-                  {renderTypeTag(selectedPartner.subscriptionType)}
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <ClockCircleOutlined style={{ color: '#6366f1' }} /> Subscription Period
-                  </span>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                    {selectedPartner.subscriptionPeriod}
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <CalendarOutlined style={{ color: '#6366f1' }} /> Start Date
-                  </span>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                    {selectedPartner.startDate}
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <CalendarOutlined style={{ color: '#6366f1' }} /> Next Billing Date
-                  </span>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                    {selectedPartner.nextBillingDate}
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <DollarOutlined style={{ color: '#6366f1' }} /> Billing Amount
-                  </span>
-                  <span style={{ fontSize: 13, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                    {selectedPartner.billingAmount}
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <CreditCardOutlined style={{ color: '#6366f1' }} /> Payment Method
-                  </span>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>
-                    {selectedPartner.paymentMethod}
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gridColumn: 'span 2' }}>
-                  <span style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <ReloadOutlined style={{ color: '#6366f1' }} /> Auto Renewal
-                  </span>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: selectedPartner.autoRenewal === 'Enabled' ? '#00bf62' : '#ef4444' }}>
-                    {selectedPartner.autoRenewal}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Section 2: Usage Summary (This Period) */}
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ fontSize: 13, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a', marginBottom: 10 }}>
-                Usage Summary (This Period)
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
-                <div
-                  style={{
-                    padding: '12px 10px',
-                    borderRadius: 8,
-                    border: `1px solid ${isDarkMode ? '#222222' : '#e2e8f0'}`,
-                    textAlign: 'center',
-                  }}
-                >
-                  <div style={{ fontSize: 11, color: isDarkMode ? '#888888' : '#64748b', fontWeight: 600 }}>App Bookings</div>
-                  <div style={{ fontSize: 18, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', marginTop: 4 }}>
-                    {selectedPartner.usage?.appBookings ?? 0}
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    padding: '12px 10px',
-                    borderRadius: 8,
-                    border: `1px solid ${isDarkMode ? '#222222' : '#e2e8f0'}`,
-                    textAlign: 'center',
-                  }}
-                >
-                  <div style={{ fontSize: 11, color: isDarkMode ? '#888888' : '#64748b', fontWeight: 600 }}>Walk-in (GMS)</div>
-                  <div style={{ fontSize: 18, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', marginTop: 4 }}>
-                    {selectedPartner.usage?.walkIn ?? 0}
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    padding: '12px 10px',
-                    borderRadius: 8,
-                    border: `1px solid ${isDarkMode ? '#222222' : '#e2e8f0'}`,
-                    textAlign: 'center',
-                  }}
-                >
-                  <div style={{ fontSize: 11, color: isDarkMode ? '#888888' : '#64748b', fontWeight: 600 }}>Total Revenue</div>
-                  <div style={{ fontSize: 16, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', marginTop: 4 }}>
-                    ₹ {selectedPartner.usage?.totalRevenue ?? 0}
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    padding: '12px 10px',
-                    borderRadius: 8,
-                    border: `1px solid ${isDarkMode ? '#222222' : '#e2e8f0'}`,
-                    textAlign: 'center',
-                  }}
-                >
-                  <div style={{ fontSize: 11, color: isDarkMode ? '#888888' : '#64748b', fontWeight: 600 }}>Profile Views</div>
-                  <div style={{ fontSize: 18, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', marginTop: 4 }}>
-                    {selectedPartner.usage?.profileViews ?? 0}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Section 3: Manage Subscription */}
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a', marginBottom: 10 }}>
-                Manage Subscription
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 14 }}>
-                <Button
-                  type="primary"
-                  icon={<ArrowUpOutlined />}
-                  onClick={() => setIsUpgradeModalOpen(true)}
-                  style={{
-                    borderRadius: 'var(--radius-base)',
-                    fontWeight: 700,
-                    backgroundColor: '#16a34a',
-                    borderColor: '#16a34a',
-                  }}
-                >
-                  Upgrade Plan
-                </Button>
-
-                <Button
-                  icon={<ArrowDownOutlined />}
-                  onClick={() => setIsDowngradeModalOpen(true)}
-                  style={{
-                    borderRadius: 'var(--radius-base)',
-                    fontWeight: 700,
-                    color: '#4f46e5',
-                    borderColor: isDarkMode ? '#3730a3' : '#c7d2fe',
-                  }}
-                >
-                  Downgrade Plan
-                </Button>
-
-                <Button
-                  danger
-                  icon={<CloseCircleOutlined />}
-                  onClick={() => setIsCancelModalOpen(true)}
-                  style={{
-                    borderRadius: 'var(--radius-base)',
-                    fontWeight: 700,
-                  }}
-                >
-                  Cancel Subscription
-                </Button>
-              </div>
-
-              {/* Cancellation Alert Notice */}
-              <div
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  backgroundColor: isDarkMode ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff',
-                  border: `1px solid ${isDarkMode ? 'rgba(59, 130, 246, 0.2)' : '#bfdbfe'}`,
-                  display: 'flex',
-                  gap: 10,
-                  alignItems: 'flex-start',
-                }}
-              >
-                <InfoCircleOutlined style={{ color: '#3b82f6', fontSize: 14, marginTop: 2, flexShrink: 0 }} />
-                <div style={{ fontSize: 11, color: isDarkMode ? '#93c5fd' : '#1e40af', lineHeight: 1.4 }}>
-                  Cancelling the subscription will stop automatic renewals. Your services will remain active until {selectedPartner.nextBillingDate}.
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </Modal>
-
-      {/* 5. MODALS: UPGRADE / DOWNGRADE / CANCEL */}
-      {/* UPGRADE PLAN MODAL */}
-      <Modal
-        title={<span style={{ fontWeight: 800 }}>Upgrade Subscription Plan</span>}
-        open={isUpgradeModalOpen}
-        onCancel={() => setIsUpgradeModalOpen(false)}
-        onOk={handleConfirmUpgrade}
-        confirmLoading={isSubmittingAction}
-        okText="Confirm Upgrade"
-        okButtonProps={{ style: { backgroundColor: '#16a34a' } }}
-        centered
-      >
-        <div style={{ paddingTop: 12 }}>
-          <p style={{ color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-            Select the new tier to upgrade <strong>{selectedPartner?.gymName}</strong>
-            {Boolean(selectedPartner?.gymId && !/^[0-9a-fA-F]{24}$/.test(selectedPartner?.gymId) && selectedPartner?.gymId !== '-')
-              ? ` (${selectedPartner.gymId})`
-              : ''}:
-          </p>
-
-          <Radio.Group
-            value={selectedPlanOption}
-            onChange={(e) => setSelectedPlanOption(e.target.value)}
-            style={{ width: '100%', marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
-          >
-            <Radio value="Hybrid" style={{ padding: '10px 14px', border: `1px solid ${isDarkMode ? '#262626' : '#e2e8f0'}`, borderRadius: 8 }}>
-              <strong>Hybrid Tier (₹ 4,999/mo)</strong> — Full GMS ERP + GYMEZY App Marketplace Listing
-            </Radio>
-            <Radio value="App Only" style={{ padding: '10px 14px', border: `1px solid ${isDarkMode ? '#262626' : '#e2e8f0'}`, borderRadius: 8 }}>
-              <strong>App Only (₹ 2,999/mo)</strong> — Discovery Marketplace & App Walk-In Bookings
-            </Radio>
-          </Radio.Group>
-        </div>
-      </Modal>
-
-      {/* DOWNGRADE PLAN MODAL */}
-      <Modal
-        title={<span style={{ fontWeight: 800 }}>Downgrade Subscription Plan</span>}
-        open={isDowngradeModalOpen}
-        onCancel={() => setIsDowngradeModalOpen(false)}
-        onOk={handleConfirmDowngrade}
-        confirmLoading={isSubmittingAction}
-        okText="Confirm Downgrade"
-        centered
-      >
-        <div style={{ paddingTop: 12 }}>
-          <p style={{ color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-            Choose lower tier for <strong>{selectedPartner?.gymName}</strong>:
-          </p>
-          <Radio.Group
-            value={selectedPlanOption}
-            onChange={(e) => setSelectedPlanOption(e.target.value)}
-            style={{ width: '100%', marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
-          >
-            <Radio value="GMS" style={{ padding: '10px 14px', border: `1px solid ${isDarkMode ? '#262626' : '#e2e8f0'}`, borderRadius: 8 }}>
-              <strong>GMS Standalone (₹ 1,999/mo)</strong> — Standalone Gym Management Software
-            </Radio>
-            <Radio value="Listing Only" style={{ padding: '10px 14px', border: `1px solid ${isDarkMode ? '#262626' : '#e2e8f0'}`, borderRadius: 8 }}>
-              <strong>Listing Only (₹ 999/mo)</strong> — Basic directory discovery without GMS
-            </Radio>
-          </Radio.Group>
-        </div>
-      </Modal>
-
-      {/* CANCEL SUBSCRIPTION MODAL */}
-      <Modal
-        title={<span style={{ fontWeight: 800, color: '#ef4444' }}>Cancel Subscription</span>}
-        open={isCancelModalOpen}
-        onCancel={() => setIsCancelModalOpen(false)}
-        onOk={handleConfirmCancel}
-        confirmLoading={isSubmittingAction}
-        okText="Yes, Cancel Subscription"
-        okButtonProps={{ danger: true }}
-        centered
-      >
-        <p style={{ paddingTop: 12, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-          Are you sure you want to cancel the subscription for <strong>{selectedPartner?.gymName}</strong>? Automatic renewal will be disabled immediately.
-        </p>
-      </Modal>
 
       {/* Universal Server-Side Export Dialog */}
       <ExportModal

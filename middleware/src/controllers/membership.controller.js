@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import crypto from 'node:crypto';
 import { Membership, MEMBERSHIP_TIERS } from '../models/membership.model.js';
+import { Attendance } from '../models/attendance.model.js';
 import { MembershipSwitchRequest } from '../models/membershipSwitchRequest.model.js';
 import { MembershipCancellation } from '../models/membershipCancellation.model.js';
 import { Wallet } from '../models/wallet.model.js';
@@ -16,6 +17,11 @@ import {
 import { ApiError } from '../utils/apiError.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import { getSearchTerm, escapeRegex } from '../utils/searchHelper.js';
+import {
+  tokenizeAndNormalize,
+  isFuzzyMatch,
+  getDidYouMeanSuggestion,
+} from '../utils/fuzzySearchEngine.js';
 import { findOrCreateWalkInCustomer } from '../utils/walkInHelper.js';
 import { sanitizeDocument } from '../utils/responseTransformer.js';
 import { refundPaymentForReference } from '../services/razorpay.service.js';
@@ -867,66 +873,57 @@ export const getAdminAllGymMemberships = async (req, res, next) => {
       type = 'all',
     } = req.query;
 
-    const filter = {};
+    const now = new Date();
+    const in30Days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const andConditions = [];
 
     // 1. Gym Filter
     if (gymId && gymId !== 'All' && gymId !== 'ALL') {
       if (mongoose.Types.ObjectId.isValid(gymId)) {
-        filter.gymId = new mongoose.Types.ObjectId(gymId);
+        andConditions.push({ gymId: new mongoose.Types.ObjectId(gymId) });
       } else {
         const foundGym = await Gym.findOne({ partnerId: gymId });
-        if (foundGym) filter.gymId = foundGym._id;
+        if (foundGym) {
+          andConditions.push({ gymId: foundGym._id });
+        } else {
+          andConditions.push({ gymId: null });
+        }
       }
     }
 
     // 2. Status Filter
     if (status && status !== 'All' && status !== 'ALL') {
-      filter.status = status;
+      if (status === 'Expiring Soon') {
+        andConditions.push({
+          $or: [
+            { status: 'Expiring Soon' },
+            { status: 'Active', endDate: { $gte: now, $lte: in30Days } },
+          ],
+        });
+      } else {
+        andConditions.push({ status });
+      }
     }
 
     // 3. Tier Filter
     if (tier && tier !== 'All' && tier !== 'ALL') {
-      filter.membershipTier = tier;
+      const normalizedTier = tier.replace(/-/g, ' ');
+      andConditions.push({
+        membershipTier: { $regex: new RegExp(`^${escapeRegex(normalizedTier)}`, 'i') },
+      });
     }
 
     // 4. Booking Type / Source
     if (type && type !== 'all') {
       if (type === 'app') {
-        filter.$or = [{ purchaseType: 'APP' }, { purchaseType: { $exists: false } }, { isWalkIn: false }];
+        andConditions.push({
+          $or: [{ purchaseType: 'APP' }, { purchaseType: { $exists: false } }, { isWalkIn: false }],
+        });
       } else if (type === 'walkin') {
-        filter.$or = [{ purchaseType: 'WALK_IN' }, { isWalkIn: true }];
+        andConditions.push({
+          $or: [{ purchaseType: 'WALK_IN' }, { isWalkIn: true }],
+        });
       }
-    }
-
-    // 5. Search across User (Name, Phone, Email), Gym Name, and Membership ID
-    if (search && search.trim()) {
-      const searchRegex = new RegExp(search.trim(), 'i');
-
-      const [matchingUsers, matchingGyms] = await Promise.all([
-        User.find({
-          $or: [
-            { fullName: searchRegex },
-            { phone: searchRegex },
-            { email: searchRegex },
-          ],
-        }).select('_id'),
-        Gym.find({
-          $or: [
-            { name: searchRegex },
-            { partnerId: searchRegex },
-            { 'address.city': searchRegex },
-          ],
-        }).select('_id'),
-      ]);
-
-      const userIds = matchingUsers.map((u) => u._id);
-      const gymIds = matchingGyms.map((g) => g._id);
-
-      filter.$or = [
-        { membershipId: searchRegex },
-        { userId: { $in: userIds } },
-        { gymId: { $in: gymIds } },
-      ];
     }
 
     // 5. Date Range Filter
@@ -936,26 +933,107 @@ export const getAdminAllGymMemberships = async (req, res, next) => {
       if (!isNaN(s.getTime()) && !isNaN(e.getTime())) {
         s.setHours(0, 0, 0, 0);
         e.setHours(23, 59, 59, 999);
-        filter.createdAt = { $gte: s, $lte: e };
+        andConditions.push({ createdAt: { $gte: s, $lte: e } });
       }
     }
 
+    const filter = andConditions.length > 0 ? { $and: andConditions } : {};
+
     const isFetchAll = req.query.export === 'true' || limit === 'all' || limit === '0' || Number(limit) === 0;
-    const limitNum = isFetchAll ? 0 : Number(limit);
-    const skip = limitNum > 0 ? (Number(page) - 1) * limitNum : 0;
-    const total = await Membership.countDocuments(filter);
+    const pageNum = Math.max(1, Number(page) || 1);
+    const limitNum = isFetchAll ? 0 : Math.max(1, Math.min(100, Number(limit) || 10));
+    const skip = limitNum > 0 ? (pageNum - 1) * limitNum : 0;
 
-    const memberships = await Membership.find(filter)
-      .populate('userId', 'fullName email phone avatar profilePicture')
-      .populate('gymId', 'name partnerId address location logo phone email')
-      .populate('trainerId', 'name employeeId specialty profilePicture')
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limitNum)
-      .lean();
+    const searchQuery = String(search || '').trim();
+    const searchTokens = tokenizeAndNormalize(searchQuery);
+    const didYouMean = searchTokens.length > 0 ? getDidYouMeanSuggestion(searchQuery) : null;
 
-    const now = new Date();
-    const in30Days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    let total = 0;
+    let memberships = [];
+
+    if (searchTokens.length > 0) {
+      const candidates = await Membership.find(filter)
+        .populate('userId', 'fullName email phone avatar profilePicture customerId')
+        .populate('gymId', 'name partnerId address location area city logo phone email')
+        .populate('trainerId', 'name employeeId specialty profilePicture')
+        .sort({ createdAt: -1 })
+        .lean();
+
+      const scored = candidates
+        .map((m) => {
+          const u = m.userId || {};
+          const g = m.gymId || {};
+          const idWords = Array.from(
+            new Set([
+              ...tokenizeAndNormalize(m.membershipId || ''),
+              ...tokenizeAndNormalize(g.partnerId || ''),
+              ...tokenizeAndNormalize(u.customerId || ''),
+              String(m.membershipId || '').toLowerCase(),
+              String(g.partnerId || '').toLowerCase(),
+            ])
+          ).filter(Boolean);
+
+          const textWords = [
+            ...tokenizeAndNormalize(u.fullName || ''),
+            ...tokenizeAndNormalize(u.phone || ''),
+            ...tokenizeAndNormalize(u.email || ''),
+            ...tokenizeAndNormalize(g.name || ''),
+            ...tokenizeAndNormalize(g.area || ''),
+            ...tokenizeAndNormalize(g.city || ''),
+            ...tokenizeAndNormalize(m.membershipTier || ''),
+            ...tokenizeAndNormalize(m.status || ''),
+          ];
+
+          let score = 0;
+          let matchedTokens = 0;
+
+          for (const token of searchTokens) {
+            let bestTokenScore = 0;
+            for (const w of idWords) {
+              if (w === token) bestTokenScore = Math.max(bestTokenScore, 100);
+              else if (w.startsWith(token)) bestTokenScore = Math.max(bestTokenScore, 80);
+              else if (w.includes(token)) bestTokenScore = Math.max(bestTokenScore, 60);
+              else {
+                const fuzzy = isFuzzyMatch(token, w);
+                if (fuzzy.matched) bestTokenScore = Math.max(bestTokenScore, Math.round(fuzzy.ratio * 55));
+              }
+            }
+            for (const w of textWords) {
+              if (w === token) bestTokenScore = Math.max(bestTokenScore, 85);
+              else if (w.startsWith(token)) bestTokenScore = Math.max(bestTokenScore, 65);
+              else if (w.includes(token)) bestTokenScore = Math.max(bestTokenScore, 45);
+              else {
+                const fuzzy = isFuzzyMatch(token, w);
+                if (fuzzy.matched) bestTokenScore = Math.max(bestTokenScore, Math.round(fuzzy.ratio * 40));
+              }
+            }
+            if (bestTokenScore > 0) {
+              matchedTokens += 1;
+              score += bestTokenScore;
+            }
+          }
+
+          if (matchedTokens === 0) return null;
+          const coverageBonus = matchedTokens === searchTokens.length ? 30 : 0;
+          return { item: m, relevanceScore: score + coverageBonus };
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.relevanceScore - a.relevanceScore)
+        .map((entry) => entry.item);
+
+      total = scored.length;
+      memberships = isFetchAll ? scored : scored.slice(skip, skip + limitNum);
+    } else {
+      total = await Membership.countDocuments(filter);
+      memberships = await Membership.find(filter)
+        .populate('userId', 'fullName email phone avatar profilePicture customerId')
+        .populate('gymId', 'name partnerId address location area city logo phone email')
+        .populate('trainerId', 'name employeeId specialty profilePicture')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limitNum)
+        .lean();
+    }
 
     const [totalCount, activeCount, expiringSoonCount, expiredCount, switchedCount, cancelledCount] = await Promise.all([
       Membership.countDocuments(),
@@ -984,11 +1062,60 @@ export const getAdminAllGymMemberships = async (req, res, next) => {
             switched: switchedCount,
             cancelled: cancelledCount,
           },
-          page: Number(page),
-          limit: Number(limit),
-          totalPages: Math.ceil(total / Number(limit)) || 1,
+          page: pageNum,
+          limit: limitNum || total,
+          totalPages: limitNum > 0 ? Math.ceil(total / limitNum) || 1 : 1,
+          didYouMean,
         },
         'All gym memberships retrieved successfully for Super Admin.'
+      )
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Super Admin: Get single membership pass details + attendance logs
+ * GET /api/v1/admin/memberships/:id
+ */
+export const getAdminMembershipDetails = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const query = mongoose.Types.ObjectId.isValid(id)
+      ? { $or: [{ _id: id }, { membershipId: id }] }
+      : { membershipId: id };
+
+    const membership = await Membership.findOne(query)
+      .populate('userId', 'fullName email phone avatar profilePicture customerId gender dateOfBirth')
+      .populate('gymId', 'name partnerId address location area city logo phone email')
+      .populate('trainerId', 'name employeeId specialty profilePicture')
+      .lean();
+
+    if (!membership) {
+      throw new ApiError(404, `Membership not found with ID ${id}`);
+    }
+
+    const attendance = await Attendance.find({ membershipId: membership._id })
+      .sort({ checkInTime: -1 })
+      .lean();
+
+    const completedCheckIns = attendance.filter((a) => a.status === 'Completed').length;
+    const activeCheckIns = attendance.filter((a) => a.status === 'Checked-In').length;
+
+    return res.status(200).json(
+      ApiResponse.success(
+        {
+          membership,
+          attendance,
+          attendanceStats: {
+            totalCheckIns: attendance.length,
+            completedCheckIns,
+            activeCheckIns,
+            lastCheckInAt: attendance[0]?.checkInTime || null,
+          },
+        },
+        'Membership pass and attendance details retrieved successfully.'
       )
     );
   } catch (error) {

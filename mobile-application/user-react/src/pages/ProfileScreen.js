@@ -744,7 +744,7 @@ export const ProfileScreen = ({ navigation, onNavigateToExplore, onNavigateToBoo
       email: updatedEmail,
       phone: updatedPhone,
       emergencyContact: updatedEmergency,
-      gender: tempGender,
+      gender: String(tempGender || 'MALE').trim().toUpperCase(),
     };
 
     if (parsedH && parsedH > 0) {

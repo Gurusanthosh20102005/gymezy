@@ -299,7 +299,7 @@ const RevenueGrowthSplineChart = ({ isDarkMode, data = [] }) => {
               boxShadow: '0 0 6px rgba(67, 97, 238, 0.4)',
             }}
           />
-          <span style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
+          <span style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
             Subscription Plans
           </span>
         </div>
@@ -313,7 +313,7 @@ const RevenueGrowthSplineChart = ({ isDarkMode, data = [] }) => {
               boxShadow: '0 0 6px rgba(229, 160, 59, 0.4)',
             }}
           />
-          <span style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
+          <span style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
             Session Bookings
           </span>
         </div>
@@ -591,22 +591,24 @@ export const Dashboard = () => {
 
   const filterParams = useMemo(() => {
     if (filterType === 'custom') {
+      const start = customRange?.[0]
+        ? (typeof customRange[0].format === 'function'
+            ? customRange[0].format('YYYY-MM-DD')
+            : typeof customRange[0].toISOString === 'function'
+              ? customRange[0].toISOString().split('T')[0]
+              : String(customRange[0]))
+        : undefined;
+      const end = customRange?.[1]
+        ? (typeof customRange[1].format === 'function'
+            ? customRange[1].format('YYYY-MM-DD')
+            : typeof customRange[1].toISOString === 'function'
+              ? customRange[1].toISOString().split('T')[0]
+              : String(customRange[1]))
+        : undefined;
       return {
         filterType,
-        startDate: customRange?.[0]
-          ? (typeof customRange[0].toISOString === 'function'
-              ? customRange[0].toISOString()
-              : typeof customRange[0].toDate === 'function'
-                ? customRange[0].toDate().toISOString()
-                : String(customRange[0]))
-          : undefined,
-        endDate: customRange?.[1]
-          ? (typeof customRange[1].toISOString === 'function'
-              ? customRange[1].toISOString()
-              : typeof customRange[1].toDate === 'function'
-                ? customRange[1].toDate().toISOString()
-                : String(customRange[1]))
-          : undefined,
+        startDate: start,
+        endDate: end,
       };
     }
     return { filterType };
@@ -631,10 +633,6 @@ export const Dashboard = () => {
   const pendingApprovalsCount = stats.pendingApprovalsCount || 0;
 
   const totalBookings = stats.bookings?.total || 0;
-  const confirmedPct = totalBookings > 0 ? (((stats.bookings?.confirmed || 0) / totalBookings) * 100).toFixed(1) : 0;
-  const completedPct = totalBookings > 0 ? (((stats.bookings?.completed || 0) / totalBookings) * 100).toFixed(1) : 0;
-  const cancelledPct = totalBookings > 0 ? (((stats.bookings?.cancelled || 0) / totalBookings) * 100).toFixed(1) : 0;
-  const noShowPct = totalBookings > 0 ? (((stats.bookings?.noShow || 0) / totalBookings) * 100).toFixed(1) : 0;
 
   const totalSubs = (stats.subscriptionShare?.hybrid || 0) +
     (stats.subscriptionShare?.appOnly || 0) +
@@ -662,11 +660,12 @@ export const Dashboard = () => {
         <div>
           <h1
             style={{
-              fontSize: 24,
-              fontWeight: 800,
+              fontFamily: 'var(--font-display)',
+              fontSize: 22,
+              fontWeight: 600,
               color: isDarkMode ? '#ffffff' : '#0f172a',
               margin: 0,
-              letterSpacing: '-0.3px',
+              letterSpacing: '-0.02em',
             }}
           >
             Super Admin Executive Command Center
@@ -679,6 +678,7 @@ export const Dashboard = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           {filterType === 'custom' && (
             <RangePicker
+              value={customRange}
               onChange={(dates) => setCustomRange(dates)}
               format="DD MMM YYYY"
               style={{ borderRadius: 'var(--radius-base)' }}
@@ -700,6 +700,7 @@ export const Dashboard = () => {
             <Option value="yesterday">Yesterday</Option>
             <Option value="week">This Week</Option>
             <Option value="month">This Month</Option>
+            <Option value="all">All Time</Option>
             <Option value="custom">Custom Range</Option>
           </Select>
 
@@ -735,33 +736,29 @@ export const Dashboard = () => {
               backgroundColor: 'var(--bg-surface-elevated)',
               borderColor: 'var(--border-color)',
               borderRadius: 'var(--radius-base)',
+              height: '100%',
             }}
-            styles={{ body: { padding: '18px 20px' } }}
+            styles={{ body: { padding: '16px 20px' } }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <span style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
                 Total Platform GMV
               </span>
               <span
                 style={{
                   fontSize: 11,
-                  fontWeight: 700,
+                  fontWeight: 500,
                   color: Number(stats.gmvGrowthPct || 0) >= 0 ? '#16a34a' : '#dc2626',
-                  backgroundColor: isDarkMode
-                    ? (Number(stats.gmvGrowthPct || 0) >= 0 ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)')
-                    : (Number(stats.gmvGrowthPct || 0) >= 0 ? '#f0fdf4' : '#fef2f2'),
-                  padding: '2px 8px',
-                  borderRadius: 6,
                 }}
               >
                 {Number(stats.gmvGrowthPct || 0) >= 0 ? `+${stats.gmvGrowthPct || '0.0'}%` : `${stats.gmvGrowthPct || '0.0'}%`}
               </span>
             </div>
-            <div style={{ fontSize: 24, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2 }}>
+            <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.25 }}>
               {formatCurrency(stats.totalGmv || 0)}
             </div>
-            <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 4 }}>
-              Subscriptions + Booking gross volume ({activeDateLabel})
+            <div style={{ fontSize: 12, fontWeight: 400, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              Gross volume · {activeDateLabel}
             </div>
           </Card>
 
@@ -771,35 +768,33 @@ export const Dashboard = () => {
               backgroundColor: 'var(--bg-surface-elevated)',
               borderColor: 'var(--border-color)',
               borderRadius: 'var(--radius-base)',
+              height: '100%',
               cursor: 'pointer',
             }}
-            styles={{ body: { padding: '18px 20px' } }}
+            styles={{ body: { padding: '16px 20px' } }}
             onClick={() => navigate('/admin/customers')}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <span style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
                 Total Users
               </span>
               <span
                 style={{
                   fontSize: 11,
-                  fontWeight: 700,
+                  fontWeight: 500,
                   color: '#6366f1',
-                  backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#f3effe',
-                  padding: '2px 8px',
-                  borderRadius: 6,
                 }}
               >
                 {stats.usersStats?.activePct ?? 100}% Active
               </span>
             </div>
-            <div style={{ fontSize: 24, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2 }}>
+            <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.25 }}>
               {(stats.usersStats?.total ?? stats.registeredUsers ?? 0).toLocaleString('en-IN')}{' '}
-              <span style={{ fontSize: 14, fontWeight: 600, color: '#94a3b8' }}>
+              <span style={{ fontSize: 13, fontWeight: 400, color: '#94a3b8', letterSpacing: 0 }}>
                 / {(stats.usersStats?.active ?? stats.registeredUsers ?? 0).toLocaleString('en-IN')} active
               </span>
             </div>
-            <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 4 }}>
+            <div style={{ fontSize: 12, fontWeight: 400, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               +{stats.usersStats?.new30d ?? 0} added this month
             </div>
           </Card>
@@ -810,58 +805,65 @@ export const Dashboard = () => {
               backgroundColor: 'var(--bg-surface-elevated)',
               borderColor: 'var(--border-color)',
               borderRadius: 'var(--radius-base)',
+              height: '100%',
               cursor: 'pointer',
             }}
-            styles={{ body: { padding: '18px 20px' } }}
+            styles={{ body: { padding: '16px 20px' } }}
             onClick={() => navigate('/admin/bookings')}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <span style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
                 Completed Workouts
               </span>
               <span
                 style={{
                   fontSize: 11,
-                  fontWeight: 700,
+                  fontWeight: 500,
                   color: '#3b82f6',
-                  backgroundColor: isDarkMode ? 'rgba(59, 130, 246, 0.15)' : '#eff6ff',
-                  padding: '2px 8px',
-                  borderRadius: 6,
                 }}
               >
                 {completionRate}% Fulfilled
               </span>
             </div>
-            <div style={{ fontSize: 24, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2 }}>
+            <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.25 }}>
               {completedWorkouts.toLocaleString('en-IN')}
             </div>
-            <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 4 }}>
-              {completionRate}% completion rate ({activeDateLabel})
+            <div style={{ fontSize: 12, fontWeight: 400, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {completionRate}% completion · {activeDateLabel}
             </div>
           </Card>
 
           {/* Metric 4: Pending Approvals Queue */}
           <Card
             style={{
-              backgroundColor: isDarkMode ? 'rgba(245, 158, 11, 0.08)' : '#fffbeb',
-              borderColor: isDarkMode ? 'rgba(245, 158, 11, 0.3)' : '#fde68a',
+              backgroundColor: 'var(--bg-surface-elevated)',
+              borderColor: 'var(--border-color)',
               borderRadius: 'var(--radius-base)',
+              height: '100%',
               cursor: 'pointer',
             }}
-            styles={{ body: { padding: '18px 20px' } }}
+            styles={{ body: { padding: '16px 20px' } }}
             onClick={() => navigate('/admin/gyms?tab=pending')}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#d97706' }}>
-                Action Required
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <span style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                Pending Approvals
               </span>
-              <Badge status="default" text={<span style={{ fontSize: 11, color: '#d97706', fontWeight: 700 }}>Review Now →</span>} />
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 500,
+                  color: pendingApprovalsCount > 0 ? '#d97706' : '#16a34a',
+                }}
+              >
+                {pendingApprovalsCount > 0 ? 'Review →' : 'Clear'}
+              </span>
             </div>
-            <div style={{ fontSize: 24, fontWeight: 900, color: '#b45309', lineHeight: 1.2 }}>
-              {pendingApprovalsCount} Pending
+            <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.25 }}>
+              {pendingApprovalsCount}
             </div>
-            <div style={{ fontSize: 11, color: '#d97706', marginTop: 4 }}>
-              New gyms awaiting verification
+            <div style={{ fontSize: 12, fontWeight: 400, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              Gyms awaiting verification
             </div>
           </Card>
         </div>
@@ -884,13 +886,13 @@ export const Dashboard = () => {
             >
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <span style={{ fontSize: 16, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                  <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
                     Gym Network Overview
                   </span>
                   <Button
                     type="link"
                     onClick={() => navigate('/admin/gyms?tab=approved')}
-                    style={{ color: '#4f46e5', fontWeight: 700, fontSize: 12, padding: 0 }}
+                    style={{ color: '#4f46e5', fontWeight: 500, fontSize: 12, padding: 0 }}
                   >
                     Manage Partner Gyms <RightOutlined style={{ fontSize: 10 }} />
                   </Button>
@@ -908,10 +910,10 @@ export const Dashboard = () => {
                     }}
                   />
                   <div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                    <div style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
                       Total Registered Gyms
                     </div>
-                    <div style={{ fontSize: 44, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.1, margin: '4px 0' }}>
+                    <div style={{ fontSize: 38, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.15, margin: '4px 0' }}>
                       {stats.registeredGyms?.total || 0}
                     </div>
                     <div style={{ fontSize: 12, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
@@ -931,75 +933,36 @@ export const Dashboard = () => {
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div
-                    style={{
-                      width: 38,
-                      height: 38,
-                      borderRadius: 10,
-                      backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#f3effe',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <SafetyCertificateOutlined style={{ fontSize: 18, color: '#6366f1' }} />
-                  </div>
+                  <SafetyCertificateOutlined style={{ fontSize: 20, color: '#6366f1', flexShrink: 0 }} />
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                    <div style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
                       Active
                     </div>
-                    <div style={{ fontSize: 18, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                    <div style={{ fontSize: 17, fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
                       {stats.registeredGyms?.active || 0}
                     </div>
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div
-                    style={{
-                      width: 38,
-                      height: 38,
-                      borderRadius: 10,
-                      backgroundColor: isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <HourglassOutlined style={{ fontSize: 18, color: '#ef4444' }} />
-                  </div>
+                  <HourglassOutlined style={{ fontSize: 20, color: '#ef4444', flexShrink: 0 }} />
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                    <div style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
                       Inactive
                     </div>
-                    <div style={{ fontSize: 18, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                    <div style={{ fontSize: 17, fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
                       {stats.registeredGyms?.inactive || 0}
                     </div>
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div
-                    style={{
-                      width: 38,
-                      height: 38,
-                      borderRadius: 10,
-                      backgroundColor: isDarkMode ? 'rgba(245, 158, 11, 0.15)' : '#fef4e8',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <PlusOutlined style={{ fontSize: 18, color: '#f59e0b' }} />
-                  </div>
+                  <PlusOutlined style={{ fontSize: 20, color: '#f59e0b', flexShrink: 0 }} />
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                    <div style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
                       New (30d)
                     </div>
-                    <div style={{ fontSize: 18, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                    <div style={{ fontSize: 17, fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
                       {stats.registeredGyms?.new30d || 0}
                     </div>
                   </div>
@@ -1024,13 +987,13 @@ export const Dashboard = () => {
             >
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <span style={{ fontSize: 16, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                  <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
                     Booking Throughput & Fulfillment
                   </span>
                   <Button
                     type="link"
                     onClick={() => navigate('/admin/bookings')}
-                    style={{ color: '#4f46e5', fontWeight: 700, fontSize: 12, padding: 0 }}
+                    style={{ color: '#4f46e5', fontWeight: 500, fontSize: 12, padding: 0 }}
                   >
                     View Bookings Ledger <RightOutlined style={{ fontSize: 10 }} />
                   </Button>
@@ -1038,10 +1001,10 @@ export const Dashboard = () => {
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 0 20px 0' }}>
                   <div>
-                    <div style={{ fontSize: 44, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.1, marginBottom: 6 }}>
+                    <div style={{ fontSize: 38, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.15, marginBottom: 6 }}>
                       {totalBookings.toLocaleString('en-IN')}
                     </div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                    <div style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
                       Total App Bookings Generated ({activeDateLabel})
                     </div>
                   </div>
@@ -1070,14 +1033,11 @@ export const Dashboard = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <CheckCircleOutlined style={{ fontSize: 20, color: '#22c55e' }} />
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                    <div style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
                       Confirmed
                     </div>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                    <div style={{ fontSize: 16, fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
                       {stats.bookings?.confirmed || 0}
-                    </div>
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#22c55e' }}>
-                      {confirmedPct}%
                     </div>
                   </div>
                 </div>
@@ -1085,14 +1045,11 @@ export const Dashboard = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <CheckCircleOutlined style={{ fontSize: 20, color: '#3b82f6' }} />
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                    <div style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
                       Completed
                     </div>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                    <div style={{ fontSize: 16, fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
                       {stats.bookings?.completed || 0}
-                    </div>
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#3b82f6' }}>
-                      {completedPct}%
                     </div>
                   </div>
                 </div>
@@ -1100,14 +1057,11 @@ export const Dashboard = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <CloseCircleOutlined style={{ fontSize: 20, color: '#ef4444' }} />
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                    <div style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
                       Cancelled
                     </div>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                    <div style={{ fontSize: 16, fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
                       {stats.bookings?.cancelled || 0}
-                    </div>
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#ef4444' }}>
-                      {cancelledPct}%
                     </div>
                   </div>
                 </div>
@@ -1115,14 +1069,11 @@ export const Dashboard = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <StopOutlined style={{ fontSize: 20, color: '#f59e0b' }} />
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                    <div style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
                       No Show
                     </div>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                    <div style={{ fontSize: 16, fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
                       {stats.bookings?.noShow || 0}
-                    </div>
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#f59e0b' }}>
-                      {noShowPct}%
                     </div>
                   </div>
                 </div>
@@ -1144,23 +1095,13 @@ export const Dashboard = () => {
               }}
               styles={{ body: { padding: '24px' } }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <div>
-                  <span style={{ fontSize: 16, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                    Platform Revenue Growth
-                  </span>
-                  <div style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b', marginTop: 2 }}>
-                    Monthly recurring subscriptions vs app booking fees
-                  </div>
+              <div style={{ marginBottom: 8 }}>
+                <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                  Platform Revenue Growth
+                </span>
+                <div style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b', marginTop: 2 }}>
+                  Monthly recurring subscriptions vs app booking fees
                 </div>
-                <Tag
-                  color={Number(stats.gmvGrowthPct || 0) >= 0 ? 'green' : 'red'}
-                  style={{ fontWeight: 700, borderRadius: 6 }}
-                >
-                  {Number(stats.gmvGrowthPct || 0) >= 0
-                    ? `+${stats.gmvGrowthPct || '0.0'}% MoM`
-                    : `${stats.gmvGrowthPct || '0.0'}% MoM`}
-                </Tag>
               </div>
 
               <RevenueBarChart isDarkMode={isDarkMode} data={stats.revenueMonthly || []} />
@@ -1179,13 +1120,13 @@ export const Dashboard = () => {
               styles={{ body: { padding: '24px' } }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                <span style={{ fontSize: 16, fontWeight: 800, color: '#4f46e5' }}>
+                <span style={{ fontSize: 15, fontWeight: 600, color: '#4f46e5' }}>
                   Subscription Tier Share
                 </span>
                 <Button
                   type="link"
                   onClick={() => navigate('/admin/subscriptions')}
-                  style={{ color: '#4f46e5', fontWeight: 700, fontSize: 12, padding: 0 }}
+                  style={{ color: '#4f46e5', fontWeight: 500, fontSize: 12, padding: 0 }}
                 >
                   View Partners <RightOutlined style={{ fontSize: 10 }} />
                 </Button>
@@ -1201,14 +1142,14 @@ export const Dashboard = () => {
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#22c55e' }} />
-                      <span style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>
+                      <span style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>
                         Hybrid Plan
                       </span>
                     </div>
                     <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-                      <strong style={{ fontSize: 14, color: isDarkMode ? '#fff' : '#0f172a' }}>
+                      <span style={{ fontSize: 14, fontWeight: 600, color: isDarkMode ? '#fff' : '#0f172a' }}>
                         {stats.subscriptionShare?.hybrid || 0}
-                      </strong>
+                      </span>
                       <span style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b' }}>{hybridPct}%</span>
                     </div>
                   </div>
@@ -1217,14 +1158,14 @@ export const Dashboard = () => {
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#3b82f6' }} />
-                      <span style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>
+                      <span style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>
                         App Only
                       </span>
                     </div>
                     <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-                      <strong style={{ fontSize: 14, color: isDarkMode ? '#fff' : '#0f172a' }}>
+                      <span style={{ fontSize: 14, fontWeight: 600, color: isDarkMode ? '#fff' : '#0f172a' }}>
                         {stats.subscriptionShare?.appOnly || 0}
-                      </strong>
+                      </span>
                       <span style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b' }}>{appOnlyPct}%</span>
                     </div>
                   </div>
@@ -1233,14 +1174,14 @@ export const Dashboard = () => {
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#6366f1' }} />
-                      <span style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>
+                      <span style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>
                         GMS Software
                       </span>
                     </div>
                     <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-                      <strong style={{ fontSize: 14, color: isDarkMode ? '#fff' : '#0f172a' }}>
+                      <span style={{ fontSize: 14, fontWeight: 600, color: isDarkMode ? '#fff' : '#0f172a' }}>
                         {stats.subscriptionShare?.gms || 0}
-                      </strong>
+                      </span>
                       <span style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b' }}>{gmsPct}%</span>
                     </div>
                   </div>
@@ -1249,14 +1190,14 @@ export const Dashboard = () => {
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#f97316' }} />
-                      <span style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>
+                      <span style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>
                         Listing Only
                       </span>
                     </div>
                     <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-                      <strong style={{ fontSize: 14, color: isDarkMode ? '#fff' : '#0f172a' }}>
+                      <span style={{ fontSize: 14, fontWeight: 600, color: isDarkMode ? '#fff' : '#0f172a' }}>
                         {stats.subscriptionShare?.listing || 0}
-                      </strong>
+                      </span>
                       <span style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b' }}>{listingPct}%</span>
                     </div>
                   </div>
@@ -1279,24 +1220,25 @@ export const Dashboard = () => {
               }}
               styles={{ body: { padding: '24px' } }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <AuditOutlined style={{ fontSize: 18, color: '#f59e0b' }} />
-                  <span style={{ fontSize: 16, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <AuditOutlined style={{ fontSize: 16, color: isDarkMode ? '#94a3b8' : '#64748b' }} />
+                  <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
                     Pending Verification Queue
                   </span>
                 </div>
                 <Button
+                  type="link"
                   size="small"
                   onClick={() => navigate('/admin/gyms?tab=pending')}
-                  style={{ borderRadius: 6, fontWeight: 700, color: '#4f46e5', borderColor: '#c7d2fe' }}
+                  style={{ fontWeight: 600, fontSize: 12, color: '#4f46e5', padding: 0 }}
                 >
-                  View All ({stats.pendingApprovals?.length || 0})
+                  View All ({stats.pendingApprovals?.length || 0}) <RightOutlined style={{ fontSize: 10 }} />
                 </Button>
               </div>
 
               {stats.pendingApprovals && stats.pendingApprovals.length > 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
                   {stats.pendingApprovals.map((gym, idx) => (
                     <div
                       key={idx}
@@ -1305,27 +1247,38 @@ export const Dashboard = () => {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        padding: '12px 14px',
-                        borderRadius: 8,
-                        backgroundColor: isDarkMode ? '#141414' : '#f8fafc',
-                        border: `1px solid ${isDarkMode ? '#222' : '#e2e8f0'}`,
+                        padding: '11px 4px',
+                        borderBottom:
+                          idx < stats.pendingApprovals.length - 1
+                            ? `1px solid ${isDarkMode ? '#1e293b' : '#f1f5f9'}`
+                            : 'none',
                         cursor: 'pointer',
-                        transition: 'all 0.2s',
                       }}
                     >
-                      <div>
-                        <div style={{ fontWeight: 700, color: isDarkMode ? '#fff' : '#0f172a', fontSize: 13 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', fontSize: 13 }}>
                           {gym.name}
                         </div>
-                        <div style={{ fontSize: 11, color: isDarkMode ? '#888' : '#64748b' }}>
+                        <div style={{ fontSize: 11.5, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 2 }}>
                           {gym.city} • {gym.phone}
                         </div>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Tag color="orange">{gym.subscriptionType || 'Pending'}</Tag>
-                        <Button size="small" type="primary" style={{ fontSize: 11, height: 26, borderRadius: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                          {gym.subscriptionType || 'Pending'}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            color: isDarkMode ? '#e2e8f0' : '#0f172a',
+                            border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
+                            padding: '3px 10px',
+                            borderRadius: 6,
+                          }}
+                        >
                           Review
-                        </Button>
+                        </span>
                       </div>
                     </div>
                   ))}
@@ -1354,20 +1307,20 @@ export const Dashboard = () => {
               }}
               styles={{ body: { padding: '24px' } }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <FireOutlined style={{ fontSize: 18, color: '#ea580c' }} />
-                  <span style={{ fontSize: 16, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <FireOutlined style={{ fontSize: 16, color: isDarkMode ? '#94a3b8' : '#64748b' }} />
+                  <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
                     Top Performing Gym Partners
                   </span>
                 </div>
-                <Tag color="purple" style={{ fontWeight: 700, borderRadius: 6 }}>
+                <span style={{ fontSize: 11.5, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
                   Monthly Leaderboard
-                </Tag>
+                </span>
               </div>
 
               {stats.topGyms && stats.topGyms.length > 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
                   {stats.topGyms.map((gym, idx) => (
                     <div
                       key={idx}
@@ -1376,26 +1329,33 @@ export const Dashboard = () => {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        padding: '10px 14px',
-                        borderRadius: 8,
-                        backgroundColor: isDarkMode ? '#141414' : '#f8fafc',
-                        border: `1px solid ${isDarkMode ? '#222' : '#e2e8f0'}`,
+                        padding: '11px 4px',
+                        borderBottom:
+                          idx < stats.topGyms.length - 1
+                            ? `1px solid ${isDarkMode ? '#1e293b' : '#f1f5f9'}`
+                            : 'none',
                         cursor: 'pointer',
-                        transition: 'all 0.2s',
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span style={{ fontWeight: 800, color: '#6366f1', width: 18 }}>#{idx + 1}</span>
-                        <div>
-                          <div style={{ fontWeight: 700, color: isDarkMode ? '#fff' : '#0f172a', fontSize: 13 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                        <span style={{ fontWeight: 700, fontSize: 12, color: isDarkMode ? '#64748b' : '#94a3b8', width: 20, flexShrink: 0 }}>
+                          #{idx + 1}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', fontSize: 13 }}>
                             {gym.name}
                           </div>
-                          <div style={{ fontSize: 11, color: isDarkMode ? '#888' : '#64748b' }}>
+                          <div style={{ fontSize: 11.5, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 2 }}>
                             {gym.city} • {gym.membersCount || 0} members
                           </div>
                         </div>
                       </div>
-                      <Tag color="green" icon={<StarFilled style={{ color: '#fbbf24', marginRight: 2 }} />}>{gym.rating || 0}</Tag>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                        <StarFilled style={{ fontSize: 12, color: '#f59e0b' }} />
+                        <span style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#e2e8f0' : '#0f172a' }}>
+                          {gym.rating || 0}
+                        </span>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1413,120 +1373,6 @@ export const Dashboard = () => {
           </Col>
         </Row>
 
-        {/* 5. BOTTOM ROW: 3 Platform Metric Cards */}
-        <Card
-          style={{
-            backgroundColor: 'var(--bg-surface-elevated)',
-            borderColor: 'var(--border-color)',
-            borderRadius: 'var(--radius-base)',
-            marginBottom: 24,
-          }}
-          styles={{ body: { padding: '20px 28px' } }}
-        >
-          <Row gutter={[24, 24]} align="middle">
-            {/* Total Registered Users */}
-            <Col xs={24} md={8}>
-              <div
-                onClick={() => navigate('/admin/customers')}
-                style={{ display: 'flex', alignItems: 'center', gap: 18, cursor: 'pointer' }}
-              >
-                <div
-                  style={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: '50%',
-                    backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#f3effe',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <TeamOutlined style={{ fontSize: 24, color: '#6366f1' }} />
-                </div>
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                    Total Registered Users
-                  </div>
-                  <div style={{ fontSize: 26, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                    {stats.registeredUsers || 0}
-                  </div>
-                  <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
-                    Active platform-wide accounts →
-                  </div>
-                </div>
-              </div>
-            </Col>
-
-            {/* Total App Opens / Check-ins */}
-            <Col xs={24} md={8} style={{ borderLeft: isDarkMode ? '1px solid #1e293b' : '1px solid #f1f5f9' }}>
-              <div
-                onClick={() => navigate('/admin/bookings')}
-                style={{ display: 'flex', alignItems: 'center', gap: 18, paddingLeft: 12, cursor: 'pointer' }}
-              >
-                <div
-                  style={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: '50%',
-                    backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#f3effe',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <MobileOutlined style={{ fontSize: 24, color: '#6366f1' }} />
-                </div>
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                    Total App Check-ins & Activity
-                  </div>
-                  <div style={{ fontSize: 26, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                    {stats.totalAppOpens || 0}
-                  </div>
-                  <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
-                    Customer engagement records →
-                  </div>
-                </div>
-              </div>
-            </Col>
-
-            {/* Total Completed Sessions */}
-            <Col xs={24} md={8} style={{ borderLeft: isDarkMode ? '1px solid #1e293b' : '1px solid #f1f5f9' }}>
-              <div
-                onClick={() => navigate('/admin/bookings')}
-                style={{ display: 'flex', alignItems: 'center', gap: 18, paddingLeft: 12, cursor: 'pointer' }}
-              >
-                <div
-                  style={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: '50%',
-                    backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#f3effe',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <CalendarOutlined style={{ fontSize: 24, color: '#6366f1' }} />
-                </div>
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                    Total Completed Sessions
-                  </div>
-                  <div style={{ fontSize: 26, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                    {stats.completedSessions || 0}
-                  </div>
-                  <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
-                    Across all partner venues →
-                  </div>
-                </div>
-              </div>
-            </Col>
-          </Row>
-        </Card>
       </Spin>
 
       {/* Footer Copyright */}

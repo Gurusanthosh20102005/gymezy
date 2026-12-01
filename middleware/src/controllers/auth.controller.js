@@ -416,7 +416,7 @@ export const updateProfile = asyncHandler(async (req, res) => {
     updates.avatar = String(profilePicture).trim();
     updates.profilePicture = String(profilePicture).trim();
   }
-  if (gender !== undefined) updates.gender = gender;
+  if (gender !== undefined) updates.gender = String(gender).trim().toUpperCase();
   if (emergencyContact !== undefined) updates.emergencyContact = String(emergencyContact).trim();
   if (address !== undefined) updates.address = String(address).trim();
   if (req.body.biometricEnabled !== undefined) {

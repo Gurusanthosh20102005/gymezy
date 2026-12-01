@@ -75,6 +75,7 @@ export const TransactionsScreen = ({ navigation }) => {
   const debouncedSearch = useDebounce(searchQuery, 350);
   const [paymentModeFilter, setPaymentModeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [dateRangeFilter, setDateRangeFilter] = useState('all');
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [selectedTxn, setSelectedTxn] = useState(null);
 
@@ -86,12 +87,38 @@ export const TransactionsScreen = ({ navigation }) => {
         setIsLoading(true);
       }
       try {
+        let startDate;
+        let endDate;
+        if (dateRangeFilter !== 'all') {
+          const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const now = new Date();
+          if (dateRangeFilter === 'today') {
+            startDate = fmt(now);
+            endDate = fmt(now);
+          } else if (dateRangeFilter === 'yesterday') {
+            const y = new Date(now);
+            y.setDate(now.getDate() - 1);
+            startDate = fmt(y);
+            endDate = fmt(y);
+          } else if (dateRangeFilter === 'last7') {
+            const s = new Date(now);
+            s.setDate(now.getDate() - 6);
+            startDate = fmt(s);
+            endDate = fmt(now);
+          } else if (dateRangeFilter === 'thisMonth') {
+            const s = new Date(now.getFullYear(), now.getMonth(), 1);
+            startDate = fmt(s);
+            endDate = fmt(now);
+          }
+        }
         const params = {
           page: targetPage,
           limit: 15,
           search: debouncedSearch?.trim() || undefined,
           paymentMode: paymentModeFilter === 'all' ? undefined : paymentModeFilter,
           status: statusFilter === 'all' ? undefined : statusFilter,
+          startDate,
+          endDate,
         };
         const res = await apiService.getGymTransactions(gymId, params);
         const list = res?.transactions || [];
@@ -112,7 +139,7 @@ export const TransactionsScreen = ({ navigation }) => {
         setIsRefreshing(false);
       }
     },
-    [gymId, debouncedSearch, paymentModeFilter, statusFilter, showToast]
+    [gymId, debouncedSearch, paymentModeFilter, statusFilter, dateRangeFilter, showToast]
   );
 
   useEffect(() => {
@@ -166,7 +193,7 @@ export const TransactionsScreen = ({ navigation }) => {
     }
   };
 
-  const hasActiveFilter = paymentModeFilter !== 'all' || statusFilter !== 'all';
+  const hasActiveFilter = paymentModeFilter !== 'all' || statusFilter !== 'all' || dateRangeFilter !== 'all';
 
   const cardBg = isDark ? AppColors.darkCard : '#FFFFFF';
   const borderCol = isDark ? AppColors.darkBorder : '#E2E8F0';
@@ -426,11 +453,42 @@ export const TransactionsScreen = ({ navigation }) => {
               })}
             </View>
 
+            <Text style={[styles.sheetLabel, { color: textSecondary, marginTop: 14 }]}>Date Range</Text>
+            <View style={styles.chipRow}>
+              {[
+                { label: 'All Dates', value: 'all' },
+                { label: 'Today', value: 'today' },
+                { label: 'Yesterday', value: 'yesterday' },
+                { label: 'Last 7 Days', value: 'last7' },
+                { label: 'This Month', value: 'thisMonth' },
+              ].map((opt) => {
+                const active = dateRangeFilter === opt.value;
+                return (
+                  <TouchableOpacity
+                    key={opt.value}
+                    onPress={() => setDateRangeFilter(opt.value)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? AppColors.primaryColor : 'transparent',
+                        borderColor: active ? AppColors.primaryColor : borderCol,
+                      },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 12.5, fontWeight: '600', color: active ? '#FFFFFF' : textPrimary }}>
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
             <View style={styles.sheetActions}>
               <TouchableOpacity
                 onPress={() => {
                   setPaymentModeFilter('all');
                   setStatusFilter('all');
+                  setDateRangeFilter('all');
                   setShowFilterModal(false);
                 }}
                 style={[styles.resetBtn, { borderColor: borderCol }]}

@@ -149,8 +149,7 @@ const getGymLogoSrc = (gym) => {
 
 const getGymImage = (gym) => {
   const resolved = getGymLogoSrc(gym);
-  if (resolved) return resolved;
-  return 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?q=80&w=400&auto=format&fit=crop';
+  return resolved || null;
 };
 
 const GymLogoAvatar = ({ gym, isDarkMode, size = 38, onClick }) => {
@@ -401,20 +400,84 @@ export const GymsManagement = () => {
     loadGyms();
   }, [loadGyms]);
 
-  // Reset currentView to 'list' whenever sidebar tab changes
-  useEffect(() => {
-    setCurrentView('list');
-    setCurrentPage(1);
-  }, [currentTab]);
+  const targetGymId = searchParams.get('gymId');
 
-  // Sync sub-breadcrumb in AppBar when reviewing a gym
+  // Reset currentView to 'list' whenever sidebar tab changes (unless deep-linking to a gym)
   useEffect(() => {
-    if ((currentView === 'review' || currentView === 'timing_diff') && selectedGym) {
+    if (!targetGymId) {
+      setCurrentView('list');
+      setCurrentPage(1);
+    }
+  }, [currentTab, targetGymId]);
+
+  // Open GymDetailsView directly when ?gymId= is present in URL
+  useEffect(() => {
+    if (!targetGymId) return;
+    const match = reduxGyms.find(
+      (g) =>
+        g.id === targetGymId ||
+        g._id === targetGymId ||
+        g.partnerCode === targetGymId ||
+        g.gymId === targetGymId
+    );
+    if (match) {
+      setSelectedGym(match);
+      setCurrentView('details');
+      return;
+    }
+
+    let cancelled = false;
+    const fetchTargetGym = async () => {
+      try {
+        const res = await apiClient.get(`/gyms/${encodeURIComponent(targetGymId)}`).catch(() => null);
+        const directGym = res?.data?.data?.gym || res?.data?.data || res?.data?.gym;
+        if (!cancelled && directGym && (directGym._id || directGym.id)) {
+          setSelectedGym({ ...directGym, id: directGym.id || directGym._id });
+          setCurrentView('details');
+          return;
+        }
+        const fleetRes = await apiClient.get('/gyms/admin/fleet', {
+          params: { search: targetGymId, limit: 5 },
+        });
+        const list = fleetRes?.data?.data?.gyms || [];
+        const found = list.find(
+          (g) =>
+            g.id === targetGymId ||
+            g._id === targetGymId ||
+            g.partnerCode === targetGymId ||
+            g.gymId === targetGymId
+        ) || list[0];
+        if (!cancelled && found) {
+          setSelectedGym(found);
+          setCurrentView('details');
+        }
+      } catch (err) {
+        console.error('Failed to load gym from URL param:', err);
+      }
+    };
+    void fetchTargetGym();
+    return () => {
+      cancelled = true;
+    };
+  }, [targetGymId, reduxGyms]);
+
+  const handleBackToList = useCallback(() => {
+    setCurrentView('list');
+    if (searchParams.get('gymId')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('gymId');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  // Sync sub-breadcrumb in AppBar when viewing or reviewing a gym
+  useEffect(() => {
+    if (currentView !== 'list' && selectedGym) {
       window.dispatchEvent(
         new CustomEvent('gymezy-breadcrumb-sub', {
           detail: {
             label: selectedGym.name || 'Gym Review',
-            onBack: () => setCurrentView('list'),
+            onBack: handleBackToList,
           },
         })
       );
@@ -424,18 +487,7 @@ export const GymsManagement = () => {
     return () => {
       window.dispatchEvent(new CustomEvent('gymezy-breadcrumb-sub', { detail: null }));
     };
-  }, [currentView, selectedGym]);
-
-  const handleOpenReview = (gym) => {
-    setSelectedGym(gym);
-    setHoldNotes(gym.rejectionNote || gym.remark || '');
-    setHoldReason(gym.rejectionReason || 'Document Verification Pending');
-    setCustomHoldReason('');
-    setRejectionNote(gym.rejectionNote || gym.remark || '');
-    setRejectionReason(gym.rejectionReason || 'Incomplete / Blurred Documents');
-    setCustomRejectionReason('');
-    setCurrentView('review');
-  };
+  }, [currentView, selectedGym, handleBackToList]);
 
   const handleOpenDetails = (gym) => {
     setSelectedGym(gym);
@@ -580,7 +632,7 @@ export const GymsManagement = () => {
       subscriptionStatus: 'Active',
       status: 'Active',
       approvalStatus: 'Approved',
-      image: values.image || 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?q=80&w=400&auto=format&fit=crop',
+      image: values.image || undefined,
       facilities: ['AC Gym', 'Locker Facility', 'Shower Available', 'Free Wi-Fi'],
       amenities: ['RO Drinking Water', 'Towel Service', 'First Aid Kit', 'CCTV 24/7'],
       workouts: ['GYM', 'Cardio', 'HIIT', 'Yoga'],
@@ -603,7 +655,7 @@ export const GymsManagement = () => {
       <GymDetailsView
         gym={selectedGym}
         allGyms={reduxGyms}
-        onBack={() => setCurrentView('list')}
+        onBack={handleBackToList}
         onSelectGym={(g) => setSelectedGym(g)}
         onApprove={(g) => handleApproveAll(g)}
         onHold={(g, notes) => handleHold(g, notes)}
@@ -632,7 +684,7 @@ export const GymsManagement = () => {
           <Button
             type="link"
             icon={<ArrowLeftOutlined />}
-            onClick={() => setCurrentView('review')}
+            onClick={() => setCurrentView('details')}
             style={{ padding: 0, fontWeight: 600, color: 'var(--color-primary)' }}
           >
             Back to Gym Profile Changes
@@ -803,12 +855,12 @@ export const GymsManagement = () => {
           />
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-            <Button onClick={() => setCurrentView('review')}>Cancel</Button>
+            <Button onClick={() => setCurrentView('details')}>Cancel</Button>
             <Button
               type="primary"
               onClick={() => {
                 message.success('Timings modification note saved.');
-                setCurrentView('review');
+                setCurrentView('details');
               }}
               style={{ backgroundColor: '#4338ca', borderColor: '#4338ca', fontWeight: 600 }}
             >
@@ -821,1169 +873,9 @@ export const GymsManagement = () => {
   }
 
   // =========================================================================
-  // VIEW 2: REVIEW CHANGES – GYM PROFILE (SCREEN 2)
-  // =========================================================================
-  if (currentView === 'review') {
-    if (!selectedGym) {
-      return (
-        <div style={{ maxWidth: 800, margin: '60px auto', textAlign: 'center' }}>
-          <h2 style={{ fontSize: 20, fontWeight: 700, color: isDarkMode ? '#fff' : '#0f172a', marginBottom: 12 }}>
-            No Gym Selected
-          </h2>
-          <p style={{ color: '#64748b', marginBottom: 20 }}>
-            Please choose a gym from the fleet list to review its submitted details.
-          </p>
-          <Button type="primary" onClick={() => setCurrentView('list')} style={{ fontWeight: 600 }}>
-            Back to Gyms Directory
-          </Button>
-        </div>
-      );
-    }
-
-    return (
-      <div style={{ maxWidth: 1280, margin: '0 auto' }}>
-        {/* Gym Header & Action Buttons */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 20,
-            flexWrap: 'wrap',
-            gap: 16,
-          }}
-        >
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <h1 style={{ fontSize: 24, fontWeight: 800, margin: 0, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                {selectedGym?.name || 'Gym Partner'}
-              </h1>
-              {selectedGym?.partnerId && !/^[0-9a-fA-F]{24}$/.test(selectedGym.partnerId) && selectedGym.partnerId !== '-' ? (
-                <Tag color="blue" style={{ fontWeight: 700, fontSize: 13, padding: '2px 8px' }}>
-                  {selectedGym.partnerId}
-                </Tag>
-              ) : (
-                <Tag style={{ fontWeight: 600, fontSize: 13, padding: '2px 8px' }}>
-                  -
-                </Tag>
-              )}
-              <span
-                style={{
-                  padding: '3px 10px',
-                  borderRadius: 6,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  backgroundColor: isDarkMode ? 'rgba(245, 158, 11, 0.15)' : '#fef4e8',
-                  color: '#d97706',
-                  border: `1px solid ${isDarkMode ? 'rgba(245, 158, 11, 0.3)' : '#fed7aa'}`,
-                }}
-              >
-                {selectedGym?.approvalStatus || 'Pending Approval'}
-              </span>
-            </div>
-            <div style={{ fontSize: 13, color: isDarkMode ? '#888888' : '#64748b', marginTop: 4 }}>
-              Requested by <strong style={{ color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>{selectedGym?.requestedBy || selectedGym?.ownerName || 'Gym Partner'}</strong> on {selectedGym?.requestedOn || 'Recent'}
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: 12 }}>
-            <Button
-              danger
-              onClick={() => {
-                setRejectionReason(selectedGym?.remark || '');
-                setIsRejectModalOpen(true);
-              }}
-              style={{ borderRadius: 'var(--radius-base)', fontWeight: 600, height: 40, padding: '0 18px' }}
-            >
-              Reject Changes
-            </Button>
-            <Button
-              onClick={() => {
-                setHoldNotes(selectedGym?.remark || '');
-                setIsHoldModalOpen(true);
-              }}
-              style={{
-                borderRadius: 'var(--radius-base)',
-                fontWeight: 600,
-                height: 40,
-                padding: '0 18px',
-                borderColor: '#fa8c16',
-                color: '#fa8c16',
-              }}
-            >
-              Put on Hold
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => setIsApproveModalOpen(true)}
-              style={{
-                borderRadius: 'var(--radius-base)',
-                fontWeight: 700,
-                backgroundColor: '#16a34a',
-                borderColor: '#16a34a',
-                height: 40,
-                padding: '0 20px',
-              }}
-            >
-              Approve All Changes
-            </Button>
-          </div>
-        </div>
-
-        {/* 1. REJECTION / HOLD FEEDBACK BANNER */}
-        {Boolean(
-          selectedGym?.rejectionReason ||
-          selectedGym?.rejectionNote ||
-          selectedGym?.approvalStatus === 'Rejected' ||
-          selectedGym?.approvalStatus === 'On Hold' ||
-          (selectedGym?.remark && selectedGym?.remark !== 'Approved and published by Super Admin')
-        ) && (
-          <div
-            style={{
-              padding: '16px 20px',
-              borderRadius: 8,
-              backgroundColor: isDarkMode
-                ? (selectedGym?.approvalStatus === 'On Hold' ? 'rgba(245, 158, 11, 0.08)' : 'rgba(239, 68, 68, 0.08)')
-                : (selectedGym?.approvalStatus === 'On Hold' ? '#fffbe7' : '#fef2f2'),
-              border: `1px solid ${selectedGym?.approvalStatus === 'On Hold' ? '#fde68a' : '#fecaca'}`,
-              borderLeft: `5px solid ${selectedGym?.approvalStatus === 'On Hold' ? '#f59e0b' : '#ef4444'}`,
-              marginBottom: 20,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <ExclamationCircleOutlined style={{ fontSize: 18, color: selectedGym?.approvalStatus === 'On Hold' ? '#f59e0b' : '#ef4444' }} />
-                <span style={{ fontWeight: 700, fontSize: 14, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
-                  {selectedGym?.approvalStatus === 'On Hold' ? 'Application Put On Hold' : 'Rejection Feedback & Requirements'}
-                </span>
-                <Tag color={selectedGym?.approvalStatus === 'On Hold' ? 'warning' : 'error'} style={{ fontWeight: 700 }}>
-                  {selectedGym?.approvalStatus === 'On Hold' ? 'On Hold' : 'Rejected'}
-                </Tag>
-              </div>
-              {selectedGym?.rejectionReason && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>Reason:</span>
-                  <Tag color="volcano" style={{ fontWeight: 700, fontSize: 12 }}>
-                    {selectedGym.rejectionReason}
-                  </Tag>
-                </div>
-              )}
-            </div>
-            {(selectedGym?.rejectionNote || selectedGym?.remark) && (
-              <div
-                style={{
-                  fontSize: 13,
-                  color: isDarkMode ? '#cbd5e1' : '#334155',
-                  backgroundColor: isDarkMode ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.7)',
-                  padding: '10px 14px',
-                  borderRadius: 6,
-                  border: `1px dashed ${selectedGym?.approvalStatus === 'On Hold' ? '#fde68a' : '#fecaca'}`,
-                  lineHeight: 1.5,
-                }}
-              >
-                <strong style={{ color: selectedGym?.approvalStatus === 'On Hold' ? '#d97706' : '#dc2626' }}>
-                  Admin Rejection Note:
-                </strong>{' '}
-                {selectedGym.rejectionNote || selectedGym.remark}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* 2. PARTNER RESUBMISSION NOTES BANNER */}
-        {Boolean(selectedGym?.resubmissionNote) && (
-          <div
-            style={{
-              padding: '16px 20px',
-              borderRadius: 8,
-              backgroundColor: isDarkMode ? 'rgba(59, 130, 246, 0.08)' : '#eff6ff',
-              border: '1px solid #bfdbfe',
-              borderLeft: '5px solid #2563eb',
-              marginBottom: 20,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <CheckCircleOutlined style={{ fontSize: 18, color: '#2563eb' }} />
-                <span style={{ fontWeight: 700, fontSize: 14, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
-                  Owner Resubmission Description & Clarifications
-                </span>
-                <Tag color="processing" style={{ fontWeight: 700 }}>
-                  Resubmitted by Partner
-                </Tag>
-              </div>
-              {selectedGym?.resubmittedAt && (
-                <span style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Resubmitted on: {new Date(selectedGym.resubmittedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
-                </span>
-              )}
-            </div>
-            <div
-              style={{
-                fontSize: 13,
-                color: isDarkMode ? '#cbd5e1' : '#1e3a8a',
-                backgroundColor: isDarkMode ? 'rgba(0,0,0,0.25)' : '#ffffff',
-                padding: '12px 14px',
-                borderRadius: 6,
-                border: '1px solid #dbeafe',
-                lineHeight: 1.6,
-                fontWeight: 500,
-              }}
-            >
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#2563eb', marginBottom: 4 }}>
-                Changes & Corrections made by Gym Partner:
-              </div>
-              {selectedGym.resubmissionNote}
-            </div>
-          </div>
-        )}
-
-        {/* Dynamic Changes / Verification Container */}
-        {(() => {
-          const isEditRequest = Boolean(
-            selectedGym?.pendingChanges &&
-            typeof selectedGym.pendingChanges === 'object' &&
-            Object.keys(selectedGym.pendingChanges).length > 0
-          );
-
-          const latestAudit =
-            Array.isArray(selectedGym?.auditHistory) && selectedGym.auditHistory.length > 0
-              ? selectedGym.auditHistory[0]
-              : null;
-          const previousSnapshot = latestAudit?.previousSnapshot || selectedGym;
-
-          const ignoredKeys = new Set([
-            '_id',
-            'id',
-            '__v',
-            'key',
-            'updatedAt',
-            'createdAt',
-            'auditHistory',
-            'pendingChanges',
-            'approvalStatus',
-            'changesCount',
-            'customFacilities',
-          ]);
-
-          const gymDiffRows = isEditRequest
-            ? Object.entries(selectedGym.pendingChanges)
-                .filter(([k]) => !ignoredKeys.has(k))
-                .map(([k, newVal]) => {
-                  let oldVal = latestAudit?.editedFields?.[k]?.oldValue;
-                  if (oldVal === undefined) {
-                    oldVal = previousSnapshot?.[k];
-                  }
-                  if (oldVal === undefined) {
-                    oldVal = selectedGym[k];
-                  }
-
-                  const normalize = (v) => {
-                    if (v === null || v === undefined) return '';
-                    if (typeof v === 'object') return JSON.stringify(v);
-                    return String(v).trim();
-                  };
-
-                  const isIdentical =
-                    normalize(oldVal) === normalize(newVal) &&
-                    latestAudit?.editedFields?.[k] === undefined;
-
-                  return {
-                    fieldKey: k,
-                    fieldName: k.replace(/([A-Z])/g, ' $1').replace(/^./, (str) => str.toUpperCase()),
-                    oldVal,
-                    newVal,
-                    isIdentical,
-                  };
-                })
-                .filter((row) => !row.isIdentical)
-            : [];
-
-          const renderDiffValue = (val, fieldKey) => {
-            if (val === null || val === undefined || val === '') {
-              return <span style={{ color: isDarkMode ? '#666666' : '#94a3b8' }}>—</span>;
-            }
-            if (typeof val === 'boolean') {
-              return <span>{val ? 'Yes' : 'No'}</span>;
-            }
-            if (fieldKey === 'logo' || fieldKey === 'coverPhoto') {
-              const url = typeof val === 'object' && val.fileData ? val.fileData : val;
-              return (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <img
-                    src={url}
-                    alt={fieldKey}
-                    style={{ width: 80, height: 50, objectFit: 'cover', borderRadius: 6 }}
-                  />
-                  <span style={{ fontSize: 12, color: isDarkMode ? '#aaaaaa' : '#64748b' }}>
-                    {fieldKey === 'logo' ? 'Logo' : 'Cover Banner'}
-                  </span>
-                </div>
-              );
-            }
-            if (fieldKey === 'galleryPhotos' && Array.isArray(val)) {
-              return (
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {val.map((img, i) => {
-                    const src = typeof img === 'object' && img.fileData ? img.fileData : img;
-                    return (
-                      <img
-                        key={i}
-                        src={src}
-                        alt={`Photo ${i + 1}`}
-                        style={{ width: 50, height: 40, objectFit: 'cover', borderRadius: 4 }}
-                      />
-                    );
-                  })}
-                </div>
-              );
-            }
-            if ((fieldKey === 'pricingPlans' || fieldKey === 'customPricingPlans') && Array.isArray(val)) {
-              return (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {val.map((p, i) => (
-                    <div
-                      key={p.id || i}
-                      style={{
-                        fontSize: 12,
-                        padding: '6px 10px',
-                        borderRadius: 6,
-                        backgroundColor: isDarkMode ? 'rgba(255,255,255,0.04)' : '#f8fafc',
-                        border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.08)' : '#e2e8f0'}`,
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                        <span style={{ fontWeight: 700, color: '#3b82f6' }}>{p.name || p.badge || 'Plan'}</span>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ fontWeight: 800, color: isDarkMode ? '#10b981' : '#059669' }}>
-                            ₹{p.price} {p.duration ? `(${p.duration})` : ''}
-                          </span>
-                          {p.savingsText && (
-                            <Tag color="green" style={{ fontSize: 10, margin: 0, padding: '0 4px', lineHeight: '16px' }}>
-                              {p.savingsText}
-                            </Tag>
-                          )}
-                        </div>
-                      </div>
-                      {p.description && (
-                        <div style={{ fontSize: 11, color: isDarkMode ? '#94a3b8' : '#64748b', marginTop: 2 }}>
-                          {p.description}
-                        </div>
-                      )}
-                      {Array.isArray(p.features) && p.features.length > 0 && (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
-                          {p.features.map((feat, fIdx) => (
-                            <Tag key={fIdx} style={{ fontSize: 10, margin: 0 }}>
-                              {feat}
-                            </Tag>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              );
-            }
-            if (fieldKey === 'pricingPlans' && typeof val === 'object' && !Array.isArray(val)) {
-              return (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {Object.entries(val).map(([k, v]) => (
-                    <Tag key={k} color="blue" style={{ fontSize: 11, margin: 0 }}>
-                      <strong>{k.replace(/([A-Z])/g, ' $1')}:</strong> ₹{String(v)}
-                    </Tag>
-                  ))}
-                </div>
-              );
-            }
-            if ((fieldKey === 'facilities' || fieldKey === 'customFacilities') && Array.isArray(val)) {
-              return (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                  {val.map((f, i) => (
-                    <Tag key={i} color="blue" style={{ fontSize: 11, margin: 0 }}>
-                      {typeof f === 'string' ? f : `${f.name || f.title || 'Facility'}${f.count ? ` (${f.count})` : ''}`}
-                    </Tag>
-                  ))}
-                </div>
-              );
-            }
-            if (['workouts', 'amenities', 'rules', 'safetyMeasures', 'slotsMorning', 'slotsEvening'].includes(fieldKey) && Array.isArray(val)) {
-              return (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                  {val.map((item, i) => (
-                    <Tag key={i} color="geekblue" style={{ fontSize: 11, margin: 0 }}>
-                      {typeof item === 'string' ? item : JSON.stringify(item)}
-                    </Tag>
-                  ))}
-                </div>
-              );
-            }
-            if (fieldKey === 'openingHours' && typeof val === 'object') {
-              return (
-                <div style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <div><strong>Weekday:</strong> {val.weekdayOpen || '05:30 AM'} - {val.weekdayClose || '10:30 PM'}</div>
-                  <div><strong>Weekend:</strong> {val.weekendOpen || '06:00 AM'} - {val.weekendClose || '09:00 PM'}</div>
-                  {val.is24Hours && <div><Tag color="green">24 Hours Open</Tag></div>}
-                  {Array.isArray(val.holidays) && val.holidays.length > 0 && (
-                    <div style={{ marginTop: 4 }}>
-                      <span style={{ fontWeight: 600, color: isDarkMode ? '#cbd5e1' : '#475569' }}>Holidays / Exceptions:</span>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
-                        {val.holidays.map((h, i) => (
-                          <Tag key={h.id || i} color="volcano" style={{ fontSize: 11, margin: 0 }}>
-                            {h.title || h.date}: {h.hours || h.type}
-                          </Tag>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            }
-            if (fieldKey === 'bankDetails' && typeof val === 'object') {
-              return (
-                <div style={{ fontSize: 12 }}>
-                  <div><strong>{val.bankName || 'Bank'}</strong> - {val.accountNumber || '—'}</div>
-                  <div>IFSC: {val.ifscCode || '—'} | UPI: {val.upiId || '—'}</div>
-                  {val.accountHolderName && <div>Holder: {val.accountHolderName}</div>}
-                </div>
-              );
-            }
-            if (fieldKey === 'socialLinks' && typeof val === 'object') {
-              return (
-                <div style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  {val.instagramHandle && <div><strong>Instagram:</strong> {val.instagramHandle}</div>}
-                  {val.whatsapp && <div><strong>WhatsApp:</strong> {val.whatsapp}</div>}
-                  {val.website && <div><strong>Website:</strong> {val.website}</div>}
-                  {val.facebook && <div><strong>Facebook:</strong> {val.facebook}</div>}
-                </div>
-              );
-            }
-            if (fieldKey === 'systemSettings' && typeof val === 'object') {
-              return (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                  {Object.entries(val).map(([k, v]) => (
-                    <Tag key={k} style={{ fontSize: 11, margin: 0 }}>
-                      <strong>{k.replace(/([A-Z])/g, ' $1')}:</strong> {typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)}
-                    </Tag>
-                  ))}
-                </div>
-              );
-            }
-            if (Array.isArray(val)) {
-              return (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                  {val.map((item, i) => (
-                    <Tag key={i} style={{ fontSize: 11, margin: 0 }}>
-                      {typeof item === 'object' && item !== null
-                        ? item.name || item.title || item.label || JSON.stringify(item)
-                        : String(item)}
-                    </Tag>
-                  ))}
-                </div>
-              );
-            }
-            if (typeof val === 'object') {
-              return <span style={{ wordBreak: 'break-word', fontSize: 12 }}>{JSON.stringify(val)}</span>;
-            }
-            return <span style={{ wordBreak: 'break-word' }}>{String(val)}</span>;
-          };
-
-          return (
-            <div style={{ marginBottom: 30 }}>
-              {isEditRequest && gymDiffRows.length > 0 ? (
-                <div>
-                  <div
-                    style={{
-                      padding: '12px 16px',
-                      borderRadius: 8,
-                      backgroundColor: isDarkMode ? 'rgba(245, 158, 11, 0.1)' : '#fffbeb',
-                      border: '1px solid #fde68a',
-                      color: '#b45309',
-                      fontSize: 14,
-                      fontWeight: 600,
-                      marginBottom: 18,
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <span>
-                      Pending Profile Modifications ({gymDiffRows.length} field(s) changed)
-                    </span>
-                    <Tag color="warning" style={{ fontWeight: 700 }}>
-                      Pending Approval
-                    </Tag>
-                  </div>
-
-                  <div
-                    style={{
-                      borderRadius: 8,
-                      border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <table
-                      style={{
-                        width: '100%',
-                        borderCollapse: 'collapse',
-                        fontSize: 13,
-                        tableLayout: 'fixed',
-                      }}
-                    >
-                      <thead>
-                        <tr
-                          style={{
-                            backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
-                            borderBottom: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
-                          }}
-                        >
-                          <th
-                            style={{
-                              padding: '12px 16px',
-                              textAlign: 'left',
-                              fontWeight: 700,
-                              width: '26%',
-                            }}
-                          >
-                            Field Name
-                          </th>
-                          <th
-                            style={{
-                              padding: '12px 16px',
-                              textAlign: 'left',
-                              fontWeight: 700,
-                              width: '37%',
-                              color: '#ef4444',
-                            }}
-                          >
-                            Current Live Value
-                          </th>
-                          <th
-                            style={{
-                              padding: '12px 16px',
-                              textAlign: 'left',
-                              fontWeight: 700,
-                              width: '37%',
-                              color: '#16a34a',
-                            }}
-                          >
-                            Requested Value
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {gymDiffRows.map((row, idx) => (
-                          <tr
-                            key={row.fieldKey || idx}
-                            style={{
-                              borderBottom: `1px solid ${isDarkMode ? '#1e293b' : '#f1f5f9'}`,
-                              backgroundColor: idx % 2 === 0 ? 'transparent' : isDarkMode ? 'rgba(255,255,255,0.02)' : '#fafafa',
-                            }}
-                          >
-                            <td
-                              style={{
-                                padding: '12px 16px',
-                                fontWeight: 700,
-                                color: isDarkMode ? '#e2e8f0' : '#1e293b',
-                              }}
-                            >
-                              {row.fieldName}
-                            </td>
-                            <td
-                              style={{
-                                padding: '12px 16px',
-                                color: isDarkMode ? '#cbd5e1' : '#475569',
-                                backgroundColor: isDarkMode ? 'rgba(239, 68, 68, 0.05)' : '#fef2f2',
-                              }}
-                            >
-                              {renderDiffValue(row.oldVal, row.fieldKey)}
-                            </td>
-                            <td
-                              style={{
-                                padding: '12px 16px',
-                                color: isDarkMode ? '#ffffff' : '#0f172a',
-                                fontWeight: 600,
-                                backgroundColor: isDarkMode ? 'rgba(34, 197, 94, 0.08)' : '#f0fdf4',
-                              }}
-                            >
-                              {renderDiffValue(row.newVal, row.fieldKey)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              ) : (
-                /* New Onboard or Full Verification Card View (All DB Fields) */
-                (() => {
-                  const g = selectedGym || {};
-                  const op = g.openingHours || {};
-                  const timingMode = op.mode || (op.is24Hours ? '24_HOURS' : op.morningShift ? 'SPLIT_SHIFT' : 'REGULAR');
-                  const fullAddress = [g.address, g.area, g.city, g.state].filter(Boolean).join(', ') + (g.pincode ? ` - ${g.pincode}` : '');
-                  const coordsText =
-                    Array.isArray(g.location?.coordinates) &&
-                    g.location.coordinates.length >= 2 &&
-                    Number.isFinite(Number(g.location.coordinates[0])) &&
-                    Number.isFinite(Number(g.location.coordinates[1]))
-                      ? `${Number(g.location.coordinates[1]).toFixed(5)}, ${Number(g.location.coordinates[0]).toFixed(5)}`
-                      : null;
-
-                  const logoSrc = typeof g.logo === 'string' ? g.logo : g.logo?.fileData || '';
-                  const coverSrc = typeof g.coverPhoto === 'string' ? g.coverPhoto : g.coverPhoto?.fileData || '';
-                  const galleryList = Array.isArray(g.galleryPhotos)
-                    ? g.galleryPhotos
-                        .map((p) => (typeof p === 'string' ? p : p?.fileData || ''))
-                        .filter(Boolean)
-                    : [];
-
-                  const cardStyle = {
-                    backgroundColor: 'var(--bg-surface-elevated)',
-                    borderColor: 'var(--border-color)',
-                    borderRadius: 'var(--radius-base)',
-                    height: '100%',
-                  };
-                  const labelStyle = {
-                    fontSize: 11,
-                    color: isDarkMode ? '#94a3b8' : '#64748b',
-                    marginBottom: 2,
-                    fontWeight: 600,
-                  };
-                  const valStyle = {
-                    fontSize: 13,
-                    fontWeight: 600,
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    wordBreak: 'break-word',
-                  };
-
-                  return (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                      {/* 1. Gym Details & Business Profile */}
-                      <Card title={<span style={{ fontWeight: 700 }}>Gym & Business Details</span>} style={cardStyle}>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
-                          <div>
-                            <div style={labelStyle}>Gym Name</div>
-                            <div style={valStyle}>{g.name || '—'}</div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>Tagline</div>
-                            <div style={valStyle}>{g.tagline || '—'}</div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>Owner / Partner Name</div>
-                            <div style={valStyle}>{g.ownerName || '—'}</div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>Email</div>
-                            <div style={valStyle}>{g.email || '—'}</div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>Phone</div>
-                            <div style={valStyle}>{g.phone || '—'}</div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>Business Type</div>
-                            <div style={valStyle}>{g.businessType || '—'}</div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>Plan Model</div>
-                            <div style={valStyle}>{g.subscriptionType || '—'}</div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>GST Number</div>
-                            <div style={{ ...valStyle, fontFamily: 'monospace' }}>{g.gstNumber || '—'}</div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>PAN Number</div>
-                            <div style={{ ...valStyle, fontFamily: 'monospace' }}>{g.panNumber || '—'}</div>
-                          </div>
-                        </div>
-                        {Boolean(g.aboutText) && (
-                          <div style={{ marginTop: 16, paddingTop: 12, borderTop: `1px solid ${isDarkMode ? '#1e293b' : '#f1f5f9'}` }}>
-                            <div style={labelStyle}>About Facility</div>
-                            <div style={{ ...valStyle, fontWeight: 400, lineHeight: 1.5 }}>{g.aboutText}</div>
-                          </div>
-                        )}
-                      </Card>
-
-                      {/* 2. Location, Geolocation & Operating Schedule */}
-                      <Card title={<span style={{ fontWeight: 700 }}>Location & Operating Schedule</span>} style={cardStyle}>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
-                          <div style={{ gridColumn: '1 / -1' }}>
-                            <div style={labelStyle}>Address</div>
-                            <div style={valStyle}>
-                              <EnvironmentOutlined style={{ marginRight: 6, color: '#2563eb' }} />
-                              {fullAddress || g.fullAddress || '—'}
-                            </div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>Landmark</div>
-                            <div style={valStyle}>{g.landmark || '—'}</div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>GPS Coordinates</div>
-                            <div style={{ ...valStyle, fontFamily: 'monospace', fontSize: 12 }}>
-                              {coordsText || '—'}
-                              {Boolean(g.googleMapsUrl) && (
-                                <a
-                                  href={g.googleMapsUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  style={{ marginLeft: 8, fontFamily: 'sans-serif', fontSize: 12, color: '#2563eb' }}
-                                >
-                                  View Map
-                                </a>
-                              )}
-                            </div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>Floor Space & Max Capacity</div>
-                            <div style={valStyle}>
-                              {g.floorSpaceSqFt || g.maxFloorCapacity
-                                ? `${g.floorSpaceSqFt ?? '—'} sq.ft / ${g.maxFloorCapacity ?? '—'} persons`
-                                : '—'}
-                            </div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>Open on Public Holidays</div>
-                            <div style={valStyle}>{op.isOpenHolidays === false ? 'No' : 'Yes'}</div>
-                          </div>
-                          <div style={{ gridColumn: '1 / -1' }}>
-                            <div style={labelStyle}>Operating Hours & Timing Model</div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
-                              <Tag color={timingMode === '24_HOURS' ? 'green' : timingMode === 'SPLIT_SHIFT' ? 'purple' : 'blue'}>
-                                {timingMode === '24_HOURS' ? '24/7 Access' : timingMode === 'SPLIT_SHIFT' ? 'Split Shift' : 'Single Shift'}
-                              </Tag>
-                              {timingMode === '24_HOURS' ? (
-                                <span style={valStyle}>Open 24 Hours Round-the-Clock</span>
-                              ) : timingMode === 'SPLIT_SHIFT' ? (
-                                <span style={valStyle}>
-                                  Morning: {op.morningShift?.open || op.morningOpen || '—'} – {op.morningShift?.close || op.morningClose || '—'} | Evening: {op.eveningShift?.open || op.eveningOpen || '—'} – {op.eveningShift?.close || op.eveningClose || '—'}
-                                </span>
-                              ) : (
-                                <span style={valStyle}>
-                                  Weekdays: {op.weekdayOpen || '—'} – {op.weekdayClose || '—'} | Weekends: {op.weekendOpen || '—'} – {op.weekendClose || '—'}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </Card>
-
-                      {/* 3. Pricing & Passes */}
-                      <Card title={<span style={{ fontWeight: 700 }}>Pricing & Passes</span>} style={cardStyle}>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 16 }}>
-                          <div>
-                            <div style={labelStyle}>Single Session</div>
-                            <div style={{ ...valStyle, fontSize: 16, fontWeight: 800, color: '#16a34a' }}>
-                              {(g.singleSessionPrice ?? g.pricingPlans?.singleSession) != null
-                                ? `₹${g.singleSessionPrice ?? g.pricingPlans?.singleSession}`
-                                : '—'}
-                            </div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>Monthly Pass</div>
-                            <div style={{ ...valStyle, fontSize: 16, fontWeight: 700 }}>
-                              {g.pricingPlans?.monthly != null ? `₹${g.pricingPlans.monthly}` : '—'}
-                            </div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>Quarterly (3M)</div>
-                            <div style={{ ...valStyle, fontSize: 16, fontWeight: 700 }}>
-                              {g.pricingPlans?.quarterly != null ? `₹${g.pricingPlans.quarterly}` : '—'}
-                            </div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>Annual Pass</div>
-                            <div style={{ ...valStyle, fontSize: 16, fontWeight: 700 }}>
-                              {g.pricingPlans?.annual != null ? `₹${g.pricingPlans.annual}` : '—'}
-                            </div>
-                          </div>
-                        </div>
-                      </Card>
-
-                      {/* 4. Facilities, Amenities & Workout Disciplines */}
-                      <Card title={<span style={{ fontWeight: 700 }}>Facilities, Amenities & Workout Disciplines</span>} style={cardStyle}>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                          <div>
-                            <div style={{ ...labelStyle, textTransform: 'uppercase', marginBottom: 6 }}>
-                              Active Facilities ({Array.isArray(g.facilities) ? g.facilities.length : 0})
-                            </div>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                              {Array.isArray(g.facilities) && g.facilities.length > 0 ? (
-                                g.facilities.map((f, i) => (
-                                  <Tag key={i} color="blue" style={{ margin: 0 }}>
-                                    {typeof f === 'string' ? f : f?.name}
-                                  </Tag>
-                                ))
-                              ) : (
-                                <span style={{ fontSize: 12, color: '#94a3b8' }}>None listed</span>
-                              )}
-                            </div>
-                          </div>
-
-                          <div>
-                            <div style={{ ...labelStyle, textTransform: 'uppercase', marginBottom: 6 }}>
-                              Workout Disciplines ({Array.isArray(g.workouts) ? g.workouts.length : 0})
-                            </div>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                              {Array.isArray(g.workouts) && g.workouts.length > 0 ? (
-                                g.workouts.map((w, i) => (
-                                  <Tag key={i} color="purple" style={{ margin: 0 }}>
-                                    {typeof w === 'string' ? w : w?.name}
-                                  </Tag>
-                                ))
-                              ) : (
-                                <span style={{ fontSize: 12, color: '#94a3b8' }}>None listed</span>
-                              )}
-                            </div>
-                          </div>
-
-                          {Array.isArray(g.amenities) && g.amenities.length > 0 && (
-                            <div>
-                              <div style={{ ...labelStyle, textTransform: 'uppercase', marginBottom: 6 }}>
-                                Amenities ({g.amenities.length})
-                              </div>
-                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                                {g.amenities.map((a, i) => (
-                                  <Tag key={i} color="cyan" style={{ margin: 0 }}>
-                                    {typeof a === 'string' ? a : a?.name}
-                                  </Tag>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      </Card>
-
-                      {/* 5. Settlement Bank Account */}
-                      <Card title={<span style={{ fontWeight: 700 }}>Settlement Bank Account</span>} style={cardStyle}>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
-                          <div>
-                            <div style={labelStyle}>Account Holder</div>
-                            <div style={valStyle}>{g.bankDetails?.accountHolder || '—'}</div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>Bank Name</div>
-                            <div style={valStyle}>{g.bankDetails?.bankName || '—'}</div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>Account Number</div>
-                            <div style={{ ...valStyle, fontFamily: 'monospace' }}>
-                              {g.bankDetails?.accountNumber || '—'}
-                            </div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>IFSC Code</div>
-                            <div style={{ ...valStyle, fontFamily: 'monospace' }}>
-                              {g.bankDetails?.ifscCode || '—'}
-                            </div>
-                          </div>
-                          <div>
-                            <div style={labelStyle}>UPI ID</div>
-                            <div style={valStyle}>{g.bankDetails?.upiId || '—'}</div>
-                          </div>
-                        </div>
-                      </Card>
-
-                      {/* 6. Brand Media & Facility Photos */}
-                      {(logoSrc || coverSrc || galleryList.length > 0) && (
-                        <Card title={<span style={{ fontWeight: 700 }}>Brand Media & Facility Photos</span>} style={cardStyle}>
-                          <Image.PreviewGroup>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
-                              {logoSrc && (
-                                <div>
-                                  <div style={labelStyle}>Brand Logo</div>
-                                  <Image
-                                    src={logoSrc}
-                                    alt="Logo"
-                                    width={90}
-                                    height={90}
-                                    style={{ objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-color)' }}
-                                  />
-                                </div>
-                              )}
-                              {coverSrc && (
-                                <div>
-                                  <div style={labelStyle}>Cover Banner</div>
-                                  <Image
-                                    src={coverSrc}
-                                    alt="Cover"
-                                    width={160}
-                                    height={90}
-                                    style={{ objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-color)' }}
-                                  />
-                                </div>
-                              )}
-                              {galleryList.length > 0 && (
-                                <div style={{ flex: 1, minWidth: 220 }}>
-                                  <div style={labelStyle}>Facility Gallery ({galleryList.length})</div>
-                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                                    {galleryList.map((src, i) => (
-                                      <Image
-                                        key={i}
-                                        src={src}
-                                        alt={`Facility ${i + 1}`}
-                                        width={110}
-                                        height={80}
-                                        style={{ objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border-color)' }}
-                                      />
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          </Image.PreviewGroup>
-                        </Card>
-                      )}
-                    </div>
-                  );
-                })()
-              )}
-            </div>
-          );
-        })()}
-
-        {/* Screen 4: Confirmation Modal */}
-        <Modal
-          open={isApproveModalOpen}
-          onCancel={() => !isProcessingStatus && setIsApproveModalOpen(false)}
-          closable={!isProcessingStatus}
-          maskClosable={!isProcessingStatus}
-          footer={null}
-          centered
-          width={440}
-        >
-          <div style={{ textAlign: 'center', padding: '24px 12px 12px 12px' }}>
-            <div
-              style={{
-                width: 64,
-                height: 64,
-                borderRadius: '50%',
-                backgroundColor: '#eaf8ef',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginBottom: 16,
-              }}
-            >
-              <CheckCircleOutlined style={{ fontSize: 36, color: '#16a34a' }} />
-            </div>
-
-            <h3 style={{ fontSize: 20, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a', margin: '0 0 8px 0' }}>
-              Approve Changes?
-            </h3>
-
-            <p style={{ fontSize: 13, color: isDarkMode ? '#aaaaaa' : '#64748b', lineHeight: 1.5, marginBottom: 24 }}>
-              All approved changes will be published and reflected in the customer app immediately. Partner ID will be generated if not assigned yet.
-            </p>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <Button
-                disabled={isProcessingStatus}
-                onClick={() => setIsApproveModalOpen(false)}
-                style={{ height: 42, borderRadius: 'var(--radius-base)', fontWeight: 600 }}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="primary"
-                loading={isProcessingStatus}
-                disabled={isProcessingStatus}
-                onClick={() => handleApproveAll(selectedGym)}
-                style={{
-                  height: 42,
-                  borderRadius: 'var(--radius-base)',
-                  backgroundColor: '#16a34a',
-                  borderColor: '#16a34a',
-                  fontWeight: 700,
-                }}
-              >
-                Yes, Approve & Publish
-              </Button>
-            </div>
-          </div>
-        </Modal>
-
-        {/* Hold Modal */}
-        <Modal
-          title="Put Gym on Hold"
-          open={isHoldModalOpen}
-          onCancel={() => !isProcessingStatus && setIsHoldModalOpen(false)}
-          closable={!isProcessingStatus}
-          maskClosable={!isProcessingStatus}
-          footer={null}
-          centered
-          width={520}
-        >
-          <div style={{ padding: '12px 0' }}>
-            <p style={{ fontSize: 13, color: isDarkMode ? '#aaaaaa' : '#64748b', marginBottom: 14 }}>
-              Specify the hold reason and required updates for <strong>{selectedGym?.name || 'Selected Gym'}</strong>:
-            </p>
-            <div style={{ marginBottom: 14 }}>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-                Reason for Hold <span style={{ color: '#fa8c16' }}>*</span>
-              </label>
-              <Select
-                value={holdReason}
-                onChange={(val) => setHoldReason(val)}
-                style={{ width: '100%' }}
-                options={[
-                  { value: 'Document Verification Pending', label: 'Document Verification Pending with Authority' },
-                  { value: 'Field / Physical Inspection Scheduled', label: 'Field / Physical Inspection Scheduled' },
-                  { value: 'Clarification Needed from Partner', label: 'Clarification Needed from Gym Partner' },
-                  { value: 'Bank Settlement Mandate Incomplete', label: 'Bank Settlement Mandate Incomplete' },
-                  { value: 'Other', label: 'Other (Specify below)' },
-                ]}
-              />
-            </div>
-            {holdReason === 'Other' && (
-              <div style={{ marginBottom: 14 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-                  Custom Reason Title <span style={{ color: '#fa8c16' }}>*</span>
-                </label>
-                <Input
-                  disabled={isProcessingStatus}
-                  value={customHoldReason}
-                  onChange={(e) => setCustomHoldReason(e.target.value)}
-                  placeholder="e.g. Under review by regional compliance team"
-                />
-              </div>
-            )}
-            <div style={{ marginBottom: 18 }}>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-                Hold Instructions / Feedback <span style={{ color: '#fa8c16' }}>*</span>
-              </label>
-              <TextArea
-                rows={4}
-                disabled={isProcessingStatus}
-                value={holdNotes}
-                onChange={(e) => setHoldNotes(e.target.value)}
-                placeholder="e.g. Please upload trade license with clear stamp, update opening hours..."
-              />
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <Button disabled={isProcessingStatus} onClick={() => setIsHoldModalOpen(false)}>Cancel</Button>
-              <Button
-                type="primary"
-                loading={isProcessingStatus}
-                disabled={isProcessingStatus || (!holdNotes.trim() && !holdReason)}
-                onClick={() => handleHold(selectedGym, holdReason === 'Other' ? customHoldReason : holdReason, holdNotes)}
-                style={{ fontWeight: 600, backgroundColor: '#fa8c16', borderColor: '#fa8c16' }}
-              >
-                Confirm Hold
-              </Button>
-            </div>
-          </div>
-        </Modal>
-
-        {/* Rejection Modal */}
-        <Modal
-          title="Reject Gym Changes"
-          open={isRejectModalOpen}
-          onCancel={() => !isProcessingStatus && setIsRejectModalOpen(false)}
-          closable={!isProcessingStatus}
-          maskClosable={!isProcessingStatus}
-          footer={null}
-          centered
-          width={520}
-        >
-          <div style={{ padding: '12px 0' }}>
-            <p style={{ fontSize: 13, color: isDarkMode ? '#aaaaaa' : '#64748b', marginBottom: 14 }}>
-              Please specify the reason for rejecting changes submitted by <strong>{selectedGym?.requestedBy || selectedGym?.ownerName || 'Gym Partner'}</strong>:
-            </p>
-            <div style={{ marginBottom: 14 }}>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-                Reason for Rejection <span style={{ color: '#ef4444' }}>*</span>
-              </label>
-              <Select
-                value={rejectionReason}
-                onChange={(val) => setRejectionReason(val)}
-                style={{ width: '100%' }}
-                options={[
-                  { value: 'Incomplete / Blurred Documents', label: 'Incomplete / Blurred Documents (Trade License, PAN, GST)' },
-                  { value: 'Facility Photos Inadequate or Low Resolution', label: 'Facility Photos Inadequate or Low Resolution' },
-                  { value: 'Pricing & Package Discrepancy', label: 'Pricing & Package Discrepancy' },
-                  { value: 'Bank Account & Settlement Verification Failed', label: 'Bank Account & Settlement Verification Failed' },
-                  { value: 'Location / Geolocation Coordinates Mismatch', label: 'Location / Geolocation Coordinates Mismatch' },
-                  { value: 'Safety & Compliance Standards Not Met', label: 'Safety & Compliance Standards Not Met' },
-                  { value: 'Inaccurate Business Information', label: 'Inaccurate Business Information' },
-                  { value: 'Other', label: 'Other (Specify below)' },
-                ]}
-              />
-            </div>
-            {rejectionReason === 'Other' && (
-              <div style={{ marginBottom: 14 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-                  Custom Reason Title <span style={{ color: '#ef4444' }}>*</span>
-                </label>
-                <Input
-                  disabled={isProcessingStatus}
-                  value={customRejectionReason}
-                  onChange={(e) => setCustomRejectionReason(e.target.value)}
-                  placeholder="e.g. Missing fire clearance certificate"
-                />
-              </div>
-            )}
-            <div style={{ marginBottom: 18 }}>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-                Rejection Note / Feedback for Gym Partner <span style={{ color: '#ef4444' }}>*</span>
-              </label>
-              <TextArea
-                rows={4}
-                disabled={isProcessingStatus}
-                value={rejectionNote}
-                onChange={(e) => setRejectionNote(e.target.value)}
-                placeholder="e.g. Photo resolution too low, pricing does not adhere to platform standard..."
-              />
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <Button disabled={isProcessingStatus} onClick={() => setIsRejectModalOpen(false)}>Cancel</Button>
-              <Button
-                danger
-                type="primary"
-                loading={isProcessingStatus}
-                disabled={isProcessingStatus || (!rejectionNote.trim() && !rejectionReason)}
-                onClick={() => handleReject(selectedGym, rejectionReason === 'Other' ? customRejectionReason : rejectionReason, rejectionNote)}
-                style={{ fontWeight: 600 }}
-              >
-                Confirm Rejection
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      </div>
-    );
-  }
-
-  // =========================================================================
   // VIEW 1: MAIN LIST VIEW (SCREEN 1 & ALL GYMS)
   // =========================================================================
   const isPendingView = currentTab === 'pending';
-
-  const getHeaderBadge = () => {
-    switch (currentTab) {
-      case 'pending': {
-        const count = counts.pending ?? reduxGyms.filter((g) => g.approvalStatus === 'Pending Approval' || g.status === 'Pending' || g.approvalStatus === 'Pending').length;
-        return count > 0 ? <Badge count={count} style={{ backgroundColor: '#d97706', fontWeight: 800 }} /> : null;
-      }
-      case 'approved': {
-        const count = counts.approved ?? reduxGyms.filter((g) => g.approvalStatus === 'Approved' || g.status === 'Active').length;
-        return count > 0 ? <Badge count={count} overflowCount={9999} style={{ backgroundColor: '#16a34a', fontWeight: 800 }} /> : null;
-      }
-      case 'on_hold': {
-        const count = counts.on_hold ?? reduxGyms.filter((g) => g.approvalStatus === 'On Hold' || g.status === 'On Hold' || g.status === 'Inactive').length;
-        return count > 0 ? <Badge count={count} style={{ backgroundColor: '#3b82f6', fontWeight: 800 }} /> : null;
-      }
-      case 'rejected': {
-        const count = counts.rejected ?? reduxGyms.filter((g) => g.approvalStatus === 'Rejected' || g.status === 'Rejected').length;
-        return count > 0 ? <Badge count={count} style={{ backgroundColor: '#ef4444', fontWeight: 800 }} /> : null;
-      }
-      default: {
-        const count = counts.total ?? totalGyms;
-        return count > 0 ? <Badge count={count} overflowCount={9999} style={{ backgroundColor: '#4338ca', fontWeight: 800 }} /> : null;
-      }
-    }
-  };
 
   const getHeaderTitle = () => {
     switch (currentTab) {
@@ -2041,7 +933,6 @@ export const GymsManagement = () => {
             >
               {getHeaderTitle()}
             </h1>
-            {getHeaderBadge()}
           </div>
           <Text style={{ color: isDarkMode ? '#888888' : '#64748b', fontSize: 13 }}>
             {getHeaderSubtitle()}
@@ -2408,7 +1299,7 @@ export const GymsManagement = () => {
                 render: (_, record) => (
                   <Button
                     size="small"
-                    onClick={() => handleOpenReview(record)}
+                    onClick={() => handleOpenDetails(record)}
                     style={{
                       borderRadius: 6,
                       fontWeight: 700,

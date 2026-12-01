@@ -18,6 +18,7 @@ import {
   getDidYouMeanSuggestion,
   parseDateRangeFilter,
 } from '../utils/searchHelper.js';
+import { scoreBookingRelevance } from '../utils/fuzzySearchEngine.js';
 import { ApiError } from '../utils/apiError.js';
 import {
   formatAndCompressFile,
@@ -2639,7 +2640,7 @@ export const getGymOptions = asyncHandler(async (req, res) => {
  */
 export const getGymTransactions = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const { page, limit, search, paymentMode, status } = req.query;
+  const { page, limit, search, paymentMode, status, startDate, endDate } = req.query;
 
   let targetGym = null;
 
@@ -2672,6 +2673,8 @@ export const getGymTransactions = asyncHandler(async (req, res) => {
     search,
     paymentMode,
     status,
+    startDate,
+    endDate,
   });
 
   return res.status(200).json(
@@ -3088,6 +3091,159 @@ export const syncGuestBookmarks = asyncHandler(async (req, res) => {
         bookmarkedGymIds: user.bookmarks.map((b) => b.toString()),
       },
       'Guest bookmarks synced successfully'
+    )
+  );
+});
+
+/**
+ * GET /api/v1/gyms/:id/bookings
+ * Unified server-side paginated + typo-tolerant fuzzy-searched Customer Bookings
+ * (Sessions, Group Classes, and Memberships) for a specific gym.
+ */
+export const getGymUnifiedBookings = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const gym = await findGymByParam(id).select('_id name partnerId');
+  if (!gym) {
+    throw ApiError.notFound('Gym not found.');
+  }
+
+  const { page, limit, skip, isFetchAll } = parsePagination(req.query, 8, 100);
+  const category = String(req.query.category || 'ALL').toUpperCase().trim();
+  const statusFilter = String(req.query.status || 'All').trim();
+  const searchQuery = getSearchTerm(req.query);
+  const searchTokens = tokenizeAndNormalize(searchQuery);
+  const didYouMean = searchTokens.length > 0 ? getDidYouMeanSuggestion(searchQuery) : null;
+
+  const [rawBookings, rawMemberships] = await Promise.all([
+    Booking.find({ gymId: gym._id })
+      .populate('userId', 'fullName name phone email avatar profilePicture customerId')
+      .sort({ createdAt: -1 })
+      .lean(),
+    Membership.find({ gymId: gym._id })
+      .populate('userId', 'fullName name phone email avatar profilePicture customerId')
+      .sort({ createdAt: -1 })
+      .lean(),
+  ]);
+
+  const unified = [];
+
+  rawBookings.forEach((b) => {
+    const isGroupClass =
+      b.bookingType === 'GROUP_CLASS' ||
+      b.category === 'section' ||
+      b.category === 'group_class';
+    const customer = b.userId || {};
+    const passTypeLabel = isGroupClass
+      ? (b.title || 'Group Class Booking')
+      : (b.title || (b.sessionsCount > 1 ? `${b.sessionsCount}-Session Pass` : 'Single Session Pass'));
+
+    unified.push({
+      key: `b-${b._id || b.bookingId}`,
+      bookingId: b.bookingId || `BK-${String(b._id).slice(-6).toUpperCase()}`,
+      category: isGroupClass ? 'GROUP_CLASS' : 'GYM_SESSION',
+      customerName: customer.fullName || customer.name || b.walkInDetails?.name || 'Customer',
+      customerPhone: customer.phone || b.walkInDetails?.phone || '—',
+      customerAvatar: customer.avatar || customer.profilePicture || '',
+      type: passTypeLabel,
+      slotTime: b.timeSlot || (b.startTime && b.endTime ? `${b.startTime} - ${b.endTime}` : 'General Slot'),
+      createdAt: b.createdAt || null,
+      amount: b.pricing?.totalAmount ?? b.amount ?? 0,
+      paymentMode: b.payment?.method || 'UPI',
+      status: b.status || 'Active',
+      title: passTypeLabel,
+      userId: {
+        fullName: customer.fullName || customer.name || b.walkInDetails?.name || '',
+        phone: customer.phone || b.walkInDetails?.phone || '',
+        email: customer.email || '',
+        customerId: customer.customerId || '',
+      },
+    });
+  });
+
+  rawMemberships.forEach((m) => {
+    const customer = m.userId || {};
+    const passTypeLabel = `${m.membershipTier || 'Monthly'} Membership`;
+
+    unified.push({
+      key: `m-${m._id || m.membershipId}`,
+      bookingId: m.membershipId || `MEM-${String(m._id).slice(-6).toUpperCase()}`,
+      category: 'MEMBERSHIP',
+      customerName: customer.fullName || customer.name || m.walkInDetails?.name || 'Member',
+      customerPhone: customer.phone || m.walkInDetails?.phone || '—',
+      customerAvatar: customer.avatar || customer.profilePicture || '',
+      type: passTypeLabel,
+      slotTime: m.hasTrainer && m.trainerSlot ? `PT Slot: ${m.trainerSlot}` : 'All Day Facility Access',
+      createdAt: m.createdAt || null,
+      amount: m.pricing?.totalAmount ?? m.amount ?? 0,
+      paymentMode: m.payment?.method || 'UPI',
+      status: m.status || 'Active',
+      title: passTypeLabel,
+      userId: {
+        fullName: customer.fullName || customer.name || m.walkInDetails?.name || '',
+        phone: customer.phone || m.walkInDetails?.phone || '',
+        email: customer.email || '',
+        customerId: customer.customerId || '',
+      },
+    });
+  });
+
+  // Sort newest first across both bookings and memberships
+  unified.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+  const counts = {
+    total: unified.length,
+    memberships: unified.filter((i) => i.category === 'MEMBERSHIP').length,
+    sessions: unified.filter((i) => i.category === 'GYM_SESSION').length,
+    groupClasses: unified.filter((i) => i.category === 'GROUP_CLASS').length,
+  };
+
+  let filtered = unified.filter((item) => {
+    if (category !== 'ALL' && item.category !== category) {
+      return false;
+    }
+    if (statusFilter && statusFilter.toLowerCase() !== 'all') {
+      if (String(item.status || '').toLowerCase() !== statusFilter.toLowerCase()) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  if (searchTokens.length > 0) {
+    filtered = filtered
+      .map((item) => ({
+        ...item,
+        relevanceScore: scoreBookingRelevance(item, searchTokens),
+      }))
+      .filter((item) => item.relevanceScore > 0)
+      .sort(
+        (a, b) =>
+          b.relevanceScore - a.relevanceScore ||
+          new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+      );
+  }
+
+  const total = filtered.length;
+  const pages = isFetchAll || limit === 0 ? 1 : Math.max(1, Math.ceil(total / limit));
+  const paginatedItems = isFetchAll || limit === 0 ? filtered : filtered.slice(skip, skip + limit);
+
+  const sanitizedItems = paginatedItems.map(({ userId: _u, title: _t, relevanceScore: _r, ...rest }) => rest);
+
+  return res.status(200).json(
+    ApiResponse.success(
+      {
+        bookings: sanitizedItems,
+        counts,
+        didYouMean,
+        pagination: {
+          total,
+          page,
+          limit,
+          pages,
+          hasMore: page < pages,
+        },
+      },
+      'Gym bookings retrieved successfully'
     )
   );
 });

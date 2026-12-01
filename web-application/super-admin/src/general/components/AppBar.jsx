@@ -27,18 +27,57 @@ const { Header } = Layout;
 
 const ROUTE_NAMES = {
   '/admin/dashboard': 'Dashboard',
-  '/admin/banners': 'Promotional Banners & Ads',
-  '/admin/gyms': 'Gyms & Tenants',
-  '/admin/onboarding': 'Gym Onboarding Wizard',
-  '/admin/customers': 'Customers & Users',
-  '/admin/bookings': 'Bookings Management',
-  '/admin/payments': 'Transactions & Payments',
-  '/admin/transactions': 'Transactions & Payments',
-  '/admin/subscriptions': 'Billing & Plans',
-  '/admin/reports': 'Reports & Analytics',
-  '/admin/users': 'Platform Users',
-  '/admin/audit': 'Security & Audit Logs',
-  '/admin/settings': 'Global Settings',
+  '/admin/banners': 'Banners & Ads',
+  '/admin/ads': 'Banners & Ads',
+  '/admin/gyms': 'Gyms',
+  '/admin/onboarding': 'Gym Onboarding',
+  '/admin/customers': 'Customers',
+  '/admin/users': 'Customers',
+  '/admin/memberships': 'Memberships',
+  '/admin/membership': 'Memberships',
+  '/admin/bookings': 'Bookings',
+  '/admin/payments': 'Payments',
+  '/admin/transactions': 'Payments',
+  '/admin/subscriptions': 'Subscriptions',
+  '/admin/reports': 'Reports',
+  '/admin/audit': 'Audit Logs',
+  '/admin/settings': 'Settings',
+};
+
+const GYM_TAB_NAMES = {
+  approved: 'Approved',
+  pending: 'Requests',
+  on_hold: 'On Hold',
+  rejected: 'Rejected',
+};
+
+const MEMBERSHIP_TAB_NAMES = {
+  all: 'All Memberships',
+  active: 'Active Members',
+  expiring: 'Expiring Soon',
+  switched_cancelled: 'Switched / Cancelled',
+};
+
+const BOOKING_TYPE_NAMES = {
+  session: 'Session Bookings',
+  group_class: 'Group Classes',
+};
+
+const getTabBreadcrumb = (pathname, search) => {
+  const params = new URLSearchParams(search);
+  if (pathname === '/admin/gyms') {
+    const tab = params.get('tab') || 'approved';
+    return GYM_TAB_NAMES[tab] || 'Approved';
+  }
+  if (pathname === '/admin/memberships' || pathname === '/admin/membership') {
+    const tab = params.get('tab') || 'active';
+    return MEMBERSHIP_TAB_NAMES[tab] || 'Active Members';
+  }
+  if (pathname === '/admin/bookings') {
+    const type = params.get('type') || params.get('tab') || 'session';
+    return BOOKING_TYPE_NAMES[type] || 'Session Bookings';
+  }
+  return null;
 };
 
 export const AppBar = ({
@@ -55,6 +94,8 @@ export const AppBar = ({
   const currentUser = userProp || authUser || null;
   const [avatarLoadFailed, setAvatarLoadFailed] = React.useState(false);
   const [subBreadcrumb, setSubBreadcrumb] = React.useState(null);
+  const [originTrail, setOriginTrail] = React.useState(null);
+  const prevRouteRef = React.useRef(null);
 
   React.useEffect(() => {
     const handleSubBreadcrumb = (e) => {
@@ -64,15 +105,37 @@ export const AppBar = ({
     return () => window.removeEventListener('gymezy-breadcrumb-sub', handleSubBreadcrumb);
   }, []);
 
-  React.useEffect(() => {
-    setSubBreadcrumb(null);
-  }, [location.pathname]);
-
   const userAvatar = currentUser?.profilePicture || currentUser?.avatar;
   const hasPic = hasValidProfilePic(userAvatar);
   const showImage = hasPic && !avatarLoadFailed;
 
   const currentTitle = ROUTE_NAMES[location.pathname] || 'Dashboard';
+  const tabBreadcrumb = getTabBreadcrumb(location.pathname, location.search);
+
+  React.useEffect(() => {
+    setSubBreadcrumb(null);
+    const params = new URLSearchParams(location.search);
+    const isCrossPageDetail = Boolean(params.get('customerId') || params.get('gymId'));
+    const prev = prevRouteRef.current;
+
+    if (location.state?.fromTrail) {
+      setOriginTrail(location.state.fromTrail);
+    } else if (isCrossPageDetail && prev && prev.pathname !== location.pathname) {
+      setOriginTrail(prev.trail);
+    } else if (!isCrossPageDetail) {
+      setOriginTrail(null);
+    }
+
+    const currentTrail = [
+      { label: currentTitle, path: location.pathname },
+      ...(tabBreadcrumb ? [{ label: tabBreadcrumb, path: `${location.pathname}${location.search}` }] : []),
+    ];
+    prevRouteRef.current = {
+      pathname: location.pathname,
+      search: location.search,
+      trail: currentTrail,
+    };
+  }, [location.pathname, location.search, location.state, currentTitle, tabBreadcrumb]);
 
   const handleLogoutAction = async () => {
     if (onLogout) {
@@ -189,27 +252,77 @@ export const AppBar = ({
                 </span>
               ),
             },
-            {
-              title: (
-                <span
-                  style={{
-                    color: subBreadcrumb
-                      ? isDarkMode ? '#888888' : '#64748b'
-                      : isDarkMode ? '#ffffff' : '#0f172a',
-                    fontWeight: subBreadcrumb ? 500 : 700,
-                    fontSize: subBreadcrumb ? 13 : 14,
-                    cursor: subBreadcrumb ? 'pointer' : 'default',
-                  }}
-                  onClick={() => {
-                    if (subBreadcrumb?.onBack) {
-                      subBreadcrumb.onBack();
-                    }
-                  }}
-                >
-                  {currentTitle}
-                </span>
-              ),
-            },
+            ...(originTrail
+              ? originTrail.map((item, idx) => {
+                  const isLastOrigin = idx === originTrail.length - 1 && !subBreadcrumb;
+                  return {
+                    title: (
+                      <span
+                        style={{
+                          color: isLastOrigin
+                            ? isDarkMode ? '#ffffff' : '#0f172a'
+                            : isDarkMode ? '#888888' : '#64748b',
+                          fontWeight: isLastOrigin ? 600 : 500,
+                          fontSize: 13,
+                          cursor: 'pointer',
+                        }}
+                        onClick={() => navigate(item.path)}
+                      >
+                        {item.label}
+                      </span>
+                    ),
+                  };
+                })
+              : [
+                  {
+                    title: (
+                      <span
+                        style={{
+                          color: (tabBreadcrumb || subBreadcrumb)
+                            ? isDarkMode ? '#888888' : '#64748b'
+                            : isDarkMode ? '#ffffff' : '#0f172a',
+                          fontWeight: (tabBreadcrumb || subBreadcrumb) ? 500 : 600,
+                          fontSize: 13,
+                          cursor: (tabBreadcrumb || subBreadcrumb) ? 'pointer' : 'default',
+                        }}
+                        onClick={() => {
+                          if (subBreadcrumb?.onBack) {
+                            subBreadcrumb.onBack();
+                          } else if (tabBreadcrumb) {
+                            navigate(location.pathname);
+                          }
+                        }}
+                      >
+                        {currentTitle}
+                      </span>
+                    ),
+                  },
+                  ...(tabBreadcrumb
+                    ? [
+                        {
+                          title: (
+                            <span
+                              style={{
+                                color: subBreadcrumb
+                                  ? isDarkMode ? '#888888' : '#64748b'
+                                  : isDarkMode ? '#ffffff' : '#0f172a',
+                                fontWeight: subBreadcrumb ? 500 : 600,
+                                fontSize: 13,
+                                cursor: subBreadcrumb ? 'pointer' : 'default',
+                              }}
+                              onClick={() => {
+                                if (subBreadcrumb?.onBack) {
+                                  subBreadcrumb.onBack();
+                                }
+                              }}
+                            >
+                              {tabBreadcrumb}
+                            </span>
+                          ),
+                        },
+                      ]
+                    : []),
+                ]),
             ...(subBreadcrumb
               ? [
                   {
@@ -217,8 +330,8 @@ export const AppBar = ({
                       <span
                         style={{
                           color: isDarkMode ? '#ffffff' : '#0f172a',
-                          fontWeight: 700,
-                          fontSize: 14,
+                          fontWeight: 600,
+                          fontSize: 13,
                         }}
                       >
                         {subBreadcrumb.label}

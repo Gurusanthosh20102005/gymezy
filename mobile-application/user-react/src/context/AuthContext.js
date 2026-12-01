@@ -4,6 +4,7 @@ import { apiService } from '../services/apiService';
 import { biometricService } from '../services/biometricService';
 import { bookmarkService } from '../services/bookmarkService';
 import { signOutGoogle } from '../services/googleAuthService';
+import notificationService from '../services/notificationService';
 import { isJwtExpired, getJwtRemainingMs } from '../utils/jwtUtils';
 
 const TOKEN_KEY = '@gymezy_user_jwt_token';
@@ -33,6 +34,13 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
+  // Sync FCM device token whenever authenticated (non-guest)
+  useEffect(() => {
+    if (token && user && !isGuest) {
+      notificationService.syncDeviceToken();
+    }
+  }, [token, user, isGuest]);
+
   /**
    * User Logout Handler
    */
@@ -41,6 +49,7 @@ export const AuthProvider = ({ children }) => {
     setIsLoading(true);
 
     try {
+      await notificationService.unregisterDeviceToken();
       await apiService.logout();
       await signOutGoogle();
     } catch {

@@ -14,6 +14,7 @@ import {
   deleteGym,
   getGymTransactions,
   getGymDashboardStats,
+  getGymUnifiedBookings,
   toggleBookmarkGym,
   getMyBookmarkedGyms,
   syncGuestBookmarks,
@@ -73,6 +74,9 @@ router.get('/:id/payments', optionalAuthenticate, getGymTransactions);
 router.get('/:id/dashboard-stats', optionalAuthenticate, getGymDashboardStats);
 router.get('/:id/dashboard', optionalAuthenticate, getGymDashboardStats);
 router.get('/:id/overview', optionalAuthenticate, getGymDashboardStats);
+
+// Super Admin & Owner: Server-side paginated + fuzzy-searched Customer Bookings
+router.get('/:id/bookings', optionalAuthenticate, getGymUnifiedBookings);
 
 // ==================== BOOKMARK ROUTES ====================
 // Authenticated: Get my bookmarked gyms

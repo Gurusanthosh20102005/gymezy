@@ -437,6 +437,12 @@ const gymSchema = new mongoose.Schema(
       default: 'Hybrid',
       index: true,
     },
+    subscriptionPeriod: {
+      type: String,
+      enum: ['Monthly', 'Quarterly', 'Half Year', 'Annual'],
+      default: 'Monthly',
+      index: true,
+    },
     subscriptionPrice: { type: Number, default: null, min: 0 },
     subscriptionStatus: {
       type: String,

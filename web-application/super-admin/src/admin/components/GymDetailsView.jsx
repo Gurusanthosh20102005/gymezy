@@ -30,7 +30,6 @@ import {
   Empty,
 } from 'antd';
 import {
-  ArrowLeftOutlined,
   EnvironmentOutlined,
   PhoneOutlined,
   MailOutlined,
@@ -136,59 +135,6 @@ const getGymInitials = (name) => {
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return (words[0][0] + words[1][0]).toUpperCase();
 };
-
-const DEFAULT_RULES = [
-  'Carry clean indoor training shoes',
-  'Mandatory personal gym towel on workout benches',
-  'Re-rack dumbbells and plates after set completion',
-  'No outside food or beverages allowed on gym floor',
-];
-
-const DEFAULT_SAFETY = [
-  'Daily multi-session equipment sanitization',
-  'Certified First Aid & CPR staff available on floor',
-  '24/7 CCTV surveillance coverage',
-  'Automated External Defibrillator (AED) on premises',
-];
-
-const DEFAULT_WORKOUTS = [
-  'HIIT (High Intensity)',
-  'Yoga & Mobility',
-  'Zumba & Dance',
-  'Boxing & Kickboxing',
-  'CrossFit',
-  'Powerlifting',
-  'Bodybuilding',
-  'Calisthenics',
-  'MMA & Martial Arts',
-  'Aerobics',
-  'Pilates',
-  'Cardio Fitness',
-];
-
-const DEFAULT_AMENITIES = [
-  'Towel Service',
-  'Protein Shake Bar',
-  'Juice & Smoothie Bar',
-  'Personal Locker Rental',
-  'InBody BMI Scanner',
-  'Nutritionist Desk',
-  'Lounge / Rest Area',
-  'Free Sanitizer Stations',
-  'Locker Key Padlocks',
-];
-
-const DEFAULT_SESSION_CATEGORIES = [
-  'Gym Access',
-  'Group Classes',
-  'Yoga Classes',
-  'Zumba Sessions',
-  'HIIT',
-  'CrossFit',
-  'Pilates',
-  'Kickboxing',
-  'Dance Fitness',
-];
 
 const DAYS_OF_WEEK = [
   'Monday',
@@ -305,41 +251,178 @@ export const GymDetailsView = ({
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
-  // Live Activity: Bookings, Memberships, Created Sections, and Reviews
-  const [realBookings, setRealBookings] = useState([]);
-  const [realMemberships, setRealMemberships] = useState([]);
+  // Live Activity: Bookings, Created Sections, and Reviews
+  const [bookingsData, setBookingsData] = useState([]);
+  const [bookingsPagination, setBookingsPagination] = useState({ total: 0, page: 1, limit: 8, pages: 1 });
+  const [bookingCounts, setBookingCounts] = useState({ total: 0, memberships: 0, sessions: 0, groupClasses: 0 });
+  const [bookingDidYouMean, setBookingDidYouMean] = useState(null);
+  const [bookingsLoading, setBookingsLoading] = useState(false);
+  const [bookingPage, setBookingPage] = useState(1);
+  const [bookingPageSize, setBookingPageSize] = useState(8);
+  const [debouncedBookingSearch, setDebouncedBookingSearch] = useState('');
+
   const [createdSections, setCreatedSections] = useState([]);
+  const [sectionsPagination, setSectionsPagination] = useState({ total: 0, page: 1, limit: 8, totalPages: 1 });
+  const [sectionsSummary, setSectionsSummary] = useState({ totalClasses: 0, activeBatches: 0, totalEnrollments: 0, totalCapacity: 0 });
+  const [sectionsLoading, setSectionsLoading] = useState(false);
+  const [sectionPage, setSectionPage] = useState(1);
+  const [sectionPageSize, setSectionPageSize] = useState(8);
+  const [sectionSearch, setSectionSearch] = useState('');
+  const [debouncedSectionSearch, setDebouncedSectionSearch] = useState('');
+  const [sectionStatusFilter, setSectionStatusFilter] = useState('All');
+
   const [gymReviewsData, setGymReviewsData] = useState(null);
   const [isLoadingGymData, setIsLoadingGymData] = useState(false);
   const [bookingTypeFilter, setBookingTypeFilter] = useState('ALL'); // 'ALL' | 'MEMBERSHIP' | 'GYM_SESSION' | 'GROUP_CLASS'
   const [selectedSectionForModal, setSelectedSectionForModal] = useState(null);
   const [isSectionModalOpen, setIsSectionModalOpen] = useState(false);
 
+  // SaaS Subscription Governance State
+  const [subType, setSubType] = useState(gym?.subscriptionType || 'Hybrid');
+  const [subStatus, setSubStatus] = useState(gym?.subscriptionStatus || 'Active');
+  const [savingSubscription, setSavingSubscription] = useState(false);
+
+  useEffect(() => {
+    setSubType(gym?.subscriptionType || 'Hybrid');
+    setSubStatus(gym?.subscriptionStatus || 'Active');
+  }, [gym?._id, gym?.id, gym?.subscriptionType, gym?.subscriptionStatus]);
+
+  const handleSaveSubscriptionPlan = async () => {
+    const gymId = gym?._id || gym?.mongoId || gym?.id;
+    if (!gymId) return;
+    setSavingSubscription(true);
+    try {
+      await apiClient.patch(`/admin/subscriptions/${gymId}`, {
+        subscriptionType: subType,
+        subscriptionStatus: subStatus,
+      });
+      message.success(`Subscription updated to ${subType} (${subStatus})`);
+      if (onSelectGym) {
+        onSelectGym({
+          ...gym,
+          subscriptionType: subType,
+          subscriptionStatus: subStatus,
+        });
+      }
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Failed to update subscription plan');
+    } finally {
+      setSavingSubscription(false);
+    }
+  };
+
+  // Debounce search input before hitting backend fuzzy search
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedBookingSearch(bookingSearch.trim());
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [bookingSearch]);
+
+  // Debounce Group Classes search
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSectionSearch(sectionSearch.trim());
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [sectionSearch]);
+
+  // Reset to page 1 when filters/search/gym change
+  useEffect(() => {
+    setBookingPage(1);
+  }, [gym?._id, gym?.id, bookingTypeFilter, bookingStatusFilter, debouncedBookingSearch]);
+
+  useEffect(() => {
+    setSectionPage(1);
+  }, [gym?._id, gym?.id, sectionStatusFilter, debouncedSectionSearch]);
+
+  const loadGymBookings = async () => {
+    const gymId = gym?._id || gym?.id || gym?.mongoId;
+    if (!gymId) return;
+    setBookingsLoading(true);
+    try {
+      const res = await apiClient.get(`/gyms/${gymId}/bookings`, {
+        params: {
+          page: bookingPage,
+          limit: bookingPageSize,
+          category: bookingTypeFilter,
+          status: bookingStatusFilter !== 'All' ? bookingStatusFilter : undefined,
+          search: debouncedBookingSearch || undefined,
+        },
+      });
+      const payload = res.data?.data || {};
+      setBookingsData(Array.isArray(payload.bookings) ? payload.bookings : []);
+      if (payload.pagination) {
+        setBookingsPagination(payload.pagination);
+      }
+      if (payload.counts) {
+        setBookingCounts(payload.counts);
+      }
+      setBookingDidYouMean(payload.didYouMean || null);
+    } catch (err) {
+      console.error('Failed to load gym bookings:', err);
+      setBookingsData([]);
+    } finally {
+      setBookingsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadGymBookings();
+  }, [gym?._id, gym?.id, bookingPage, bookingPageSize, bookingTypeFilter, bookingStatusFilter, debouncedBookingSearch]);
+
+  const loadGymSections = async () => {
+    const gymId = gym?._id || gym?.id || gym?.mongoId;
+    if (!gymId) return;
+    setSectionsLoading(true);
+    try {
+      const res = await apiClient.get('/sections', {
+        params: {
+          gymId,
+          page: sectionPage,
+          limit: sectionPageSize,
+          search: debouncedSectionSearch || undefined,
+          isActive: sectionStatusFilter === 'All' ? undefined : sectionStatusFilter === 'Active' ? 'true' : 'false',
+        },
+      });
+      const sList = Array.isArray(res.data?.data) ? res.data.data : [];
+      const meta = res.data?.meta || {};
+      setCreatedSections(sList);
+      setSectionsPagination({
+        total: meta.total ?? sList.length,
+        page: meta.page ?? sectionPage,
+        limit: meta.limit ?? sectionPageSize,
+        totalPages: meta.totalPages ?? 1,
+      });
+      if (meta.summary) {
+        setSectionsSummary(meta.summary);
+      } else {
+        setSectionsSummary({
+          totalClasses: meta.total ?? sList.length,
+          activeBatches: sList.filter((s) => s.isActive !== false).length,
+          totalEnrollments: sList.reduce((sum, s) => sum + (s.enrolledCount || 0), 0),
+          totalCapacity: sList.reduce((sum, s) => sum + (s.maxCapacity || 0), 0),
+        });
+      }
+    } catch (err) {
+      console.error('Failed to load gym sections:', err);
+      setCreatedSections([]);
+    } finally {
+      setSectionsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadGymSections();
+  }, [gym?._id, gym?.id, sectionPage, sectionPageSize, sectionStatusFilter, debouncedSectionSearch]);
+
   const loadGymActivity = async () => {
     const gymId = gym?._id || gym?.id || gym?.mongoId;
     if (!gymId) return;
     setIsLoadingGymData(true);
     try {
-      const [bRes, mRes, sRes, rRes] = await Promise.all([
-        apiClient.get(`/bookings/gym/${gymId}?isFetchAll=true`).catch(() => ({ data: { data: [] } })),
-        apiClient.get(`/memberships/gym/${gymId}?isFetchAll=true`).catch(() => ({ data: { data: { memberships: [] } } })),
-        apiClient.get(`/sections?gymId=${gymId}`).catch(() => ({ data: { data: [] } })),
-        apiClient.get(`/gyms/${gymId}/reviews`).catch(() => ({ data: { data: null } })),
-      ]);
-
-      const bList = Array.isArray(bRes.data?.data) ? bRes.data.data : [];
-      const mList = Array.isArray(mRes.data?.data?.memberships)
-        ? mRes.data.data.memberships
-        : Array.isArray(mRes.data?.data)
-        ? mRes.data.data
-        : [];
-      const sList = Array.isArray(sRes.data?.data) ? sRes.data.data : [];
-      const rData = rRes.data?.data || null;
-
-      setRealBookings(bList);
-      setRealMemberships(mList);
-      setCreatedSections(sList);
-      setGymReviewsData(rData);
+      const rRes = await apiClient.get(`/gyms/${gymId}/reviews`).catch(() => ({ data: { data: null } }));
+      setGymReviewsData(rRes.data?.data || null);
     } catch (err) {
       console.error('Failed to load gym activity:', err);
     } finally {
@@ -350,90 +433,6 @@ export const GymDetailsView = ({
   useEffect(() => {
     loadGymActivity();
   }, [gym?._id, gym?.id]);
-
-  // Unified list of Bookings & Memberships
-  const unifiedBookings = useMemo(() => {
-    const list = [];
-
-    // 1. Process Bookings (Sessions & Group Classes)
-    realBookings.forEach((b) => {
-      const isGroupClass = b.bookingType === 'GROUP_CLASS' || b.category === 'section' || b.category === 'group_class';
-      const customer = b.userId || {};
-      const passTypeLabel = isGroupClass
-        ? (b.title || 'Group Class Booking')
-        : (b.title || (b.sessionsCount > 1 ? `${b.sessionsCount}-Session Pass` : 'Single Session Pass'));
-
-      list.push({
-        key: `b-${b._id || b.bookingId}`,
-        bookingId: b.bookingId || `BK-${String(b._id).slice(-6).toUpperCase()}`,
-        category: isGroupClass ? 'GROUP_CLASS' : 'GYM_SESSION',
-        customerName: customer.fullName || customer.name || b.walkInDetails?.name || 'Customer',
-        customerPhone: customer.phone || b.walkInDetails?.phone || '—',
-        customerAvatar: customer.avatar || customer.profilePicture || '',
-        type: passTypeLabel,
-        slotTime: b.timeSlot || (b.startTime && b.endTime ? `${b.startTime} - ${b.endTime}` : 'General Slot'),
-        bookingDate: b.createdAt
-          ? new Date(b.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-          : '—',
-        amount: b.pricing?.totalAmount ?? b.amount ?? 0,
-        paymentMode: b.payment?.method || 'UPI',
-        status: b.status || 'Active',
-        raw: b,
-      });
-    });
-
-    // 2. Process Memberships
-    realMemberships.forEach((m) => {
-      const customer = m.userId || {};
-      list.push({
-        key: `m-${m._id || m.membershipId}`,
-        bookingId: m.membershipId || `MEM-${String(m._id).slice(-6).toUpperCase()}`,
-        category: 'MEMBERSHIP',
-        customerName: customer.fullName || customer.name || m.walkInDetails?.name || 'Member',
-        customerPhone: customer.phone || m.walkInDetails?.phone || '—',
-        customerAvatar: customer.avatar || customer.profilePicture || '',
-        type: `${m.membershipTier || 'Monthly'} Membership`,
-        slotTime: m.hasTrainer && m.trainerSlot ? `PT Slot: ${m.trainerSlot}` : 'All Day Facility Access',
-        bookingDate: m.createdAt
-          ? new Date(m.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-          : '—',
-        amount: m.pricing?.totalAmount ?? m.amount ?? 0,
-        paymentMode: m.payment?.method || 'UPI',
-        status: m.status || 'Active',
-        raw: m,
-      });
-    });
-
-    return list;
-  }, [realBookings, realMemberships]);
-
-  const bookingCounts = useMemo(() => {
-    const total = unifiedBookings.length;
-    const memberships = unifiedBookings.filter((b) => b.category === 'MEMBERSHIP').length;
-    const sessions = unifiedBookings.filter((b) => b.category === 'GYM_SESSION').length;
-    const groupClasses = unifiedBookings.filter((b) => b.category === 'GROUP_CLASS').length;
-    return { total, memberships, sessions, groupClasses };
-  }, [unifiedBookings]);
-
-  const filteredBookings = useMemo(() => {
-    return unifiedBookings.filter((b) => {
-      if (bookingTypeFilter !== 'ALL' && b.category !== bookingTypeFilter) {
-        return false;
-      }
-      if (bookingStatusFilter !== 'All' && b.status !== bookingStatusFilter) {
-        return false;
-      }
-      if (bookingSearch) {
-        const q = bookingSearch.toLowerCase();
-        const matchName = b.customerName?.toLowerCase().includes(q);
-        const matchPhone = b.customerPhone?.includes(q);
-        const matchId = b.bookingId?.toLowerCase().includes(q);
-        const matchType = b.type?.toLowerCase().includes(q);
-        if (!matchName && !matchPhone && !matchId && !matchType) return false;
-      }
-      return true;
-    });
-  }, [unifiedBookings, bookingTypeFilter, bookingStatusFilter, bookingSearch]);
 
   const handleOpenEditModal = () => {
     if (!gym) return;
@@ -535,194 +534,52 @@ export const GymDetailsView = ({
 
   return (
     <div style={{ maxWidth: 1360, margin: '0 auto', paddingBottom: 40 }}>
-      {/* 1. TOP BREADCRUMB & GYM SWITCHER BAR */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: 20,
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <Button
-          type="link"
-          icon={<ArrowLeftOutlined />}
-          onClick={onBack}
-          style={{
-            padding: 0,
-            fontWeight: 700,
-            fontSize: 15,
-            color: 'var(--color-primary)',
-          }}
-        >
-          Back to Gyms Fleet
-        </Button>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 13, fontWeight: 700, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-            Switch Gym:
-          </span>
-          <Select
-            value={gym.id || gym._id}
-            onChange={(selectedId) => {
-              const target = allGyms.find((g) => (g.id || g._id) === selectedId);
-              if (target && onSelectGym) onSelectGym(target);
-            }}
-            style={{ width: 240 }}
-            showSearch
-            optionFilterProp="children"
-          >
-            {allGyms.map((g) => {
-              const isGen = Boolean(g.partnerId && !/^[0-9a-fA-F]{24}$/.test(g.partnerId) && g.partnerId !== '-');
-              return (
-                <Option key={g.id || g._id} value={g.id || g._id}>
-                  {g.name} {isGen ? `(${g.partnerId})` : '(-)'}
-                </Option>
-              );
-            })}
-          </Select>
-
-          {(gym.approvalStatus === 'Pending Approval' || gym.approvalStatus === 'On Hold' || gym.approvalStatus === 'Rejected' || Boolean(gym.pendingChanges && Object.keys(gym.pendingChanges).length > 0) || Boolean(gym.changesCount > 0)) ? (
-            <Space>
-              <Button
-                danger
-                disabled={isProcessingAction}
-                onClick={() => setIsRejectModalOpen(true)}
-                style={{ fontWeight: 600, borderRadius: 'var(--radius-base)' }}
-              >
-                Reject
-              </Button>
-              <Button
-                disabled={isProcessingAction}
-                onClick={() => setIsHoldModalOpen(true)}
-                style={{
-                  fontWeight: 600,
-                  borderRadius: 'var(--radius-base)',
-                  borderColor: '#fa8c16',
-                  color: '#fa8c16',
-                }}
-              >
-                Put on Hold
-              </Button>
-              <Button
-                type="primary"
-                loading={isProcessingAction}
-                disabled={isProcessingAction}
-                onClick={async () => {
-                  if (onApprove) {
-                    setIsProcessingAction(true);
-                    try {
-                      await onApprove(gym);
-                    } finally {
-                      setIsProcessingAction(false);
-                    }
-                  }
-                }}
-                style={{
-                  fontWeight: 700,
-                  backgroundColor: '#16a34a',
-                  borderColor: '#16a34a',
-                  borderRadius: 'var(--radius-base)',
-                }}
-              >
-                Approve & Publish
-              </Button>
-            </Space>
-          ) : (
-            <Dropdown
-              menu={{
-                items: [
-                  {
-                    key: 'active',
-                    label: 'Set Status: Active',
-                    onClick: () => onStatusChange && onStatusChange(gym.id || gym._id, 'Active'),
-                  },
-                  {
-                    key: 'inactive',
-                    label: 'Set Status: Inactive',
-                    onClick: () => onStatusChange && onStatusChange(gym.id || gym._id, 'Inactive'),
-                  },
-                  {
-                    key: 'suspended',
-                    label: 'Set Status: Suspended',
-                    danger: true,
-                    onClick: () => onStatusChange && onStatusChange(gym.id || gym._id, 'Suspended'),
-                  },
-                ],
-              }}
-            >
-              <Button style={{ fontWeight: 600, borderRadius: 'var(--radius-base)' }}>
-                Change Status: <strong style={{ marginLeft: 4 }}>{gym.status || 'Active'}</strong>
-              </Button>
-            </Dropdown>
-          )}
-
-          <Button
-            icon={<EditOutlined />}
-            onClick={handleOpenEditModal}
-            style={{ borderRadius: 'var(--radius-base)', fontWeight: 600, borderColor: '#2563eb', color: '#2563eb' }}
-          >
-            Edit Gym
-          </Button>
-        </div>
-      </div>
-
       {/* REJECTION / HOLD FEEDBACK BANNER */}
-      {Boolean(
-        gym?.rejectionReason ||
-        gym?.rejectionNote ||
-        gym?.approvalStatus === 'Rejected' ||
-        gym?.approvalStatus === 'On Hold' ||
-        (gym?.remark && gym?.remark !== 'Approved and published by Super Admin')
-      ) && (
+      {(gym?.approvalStatus === 'Rejected' || gym?.approvalStatus === 'On Hold') && (
         <div
           style={{
-            padding: '16px 20px',
-            borderRadius: 8,
-            backgroundColor: isDarkMode
-              ? (gym?.approvalStatus === 'On Hold' ? 'rgba(245, 158, 11, 0.08)' : 'rgba(239, 68, 68, 0.08)')
-              : (gym?.approvalStatus === 'On Hold' ? '#fffbe7' : '#fef2f2'),
-            border: `1px solid ${gym?.approvalStatus === 'On Hold' ? '#fde68a' : '#fecaca'}`,
-            borderLeft: `5px solid ${gym?.approvalStatus === 'On Hold' ? '#f59e0b' : '#ef4444'}`,
+            padding: '14px 18px',
+            borderRadius: 10,
+            backgroundColor: 'var(--bg-surface-elevated)',
+            border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}`,
+            borderLeft: `3px solid ${gym?.approvalStatus === 'On Hold' ? '#d97706' : '#dc2626'}`,
             marginBottom: 20,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <ExclamationCircleOutlined style={{ fontSize: 18, color: gym?.approvalStatus === 'On Hold' ? '#f59e0b' : '#ef4444' }} />
-              <span style={{ fontWeight: 700, fontSize: 14, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: (gym?.rejectionNote || gym?.remark) ? 6 : 0, flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ExclamationCircleOutlined style={{ fontSize: 15, color: gym?.approvalStatus === 'On Hold' ? '#d97706' : '#dc2626' }} />
+              <span style={{ fontWeight: 600, fontSize: 13.5, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
                 {gym?.approvalStatus === 'On Hold' ? 'Application Put On Hold' : 'Rejection Feedback & Requirements'}
               </span>
-              <Tag color={gym?.approvalStatus === 'On Hold' ? 'warning' : 'error'} style={{ fontWeight: 700 }}>
-                {gym?.approvalStatus === 'On Hold' ? 'On Hold' : 'Rejected'}
-              </Tag>
+              <span
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 500,
+                  color: gym?.approvalStatus === 'On Hold' ? '#d97706' : '#dc2626',
+                }}
+              >
+                · {gym?.approvalStatus === 'On Hold' ? 'On Hold' : 'Rejected'}
+              </span>
             </div>
             {gym?.rejectionReason && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>Reason:</span>
-                <Tag color="volcano" style={{ fontWeight: 700, fontSize: 12 }}>
-                  {gym.rejectionReason}
-                </Tag>
-              </div>
+              <span style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                Reason: <span style={{ fontWeight: 500, color: isDarkMode ? '#e2e8f0' : '#0f172a' }}>{gym.rejectionReason}</span>
+              </span>
             )}
           </div>
           {(gym?.rejectionNote || gym?.remark) && (
             <div
               style={{
                 fontSize: 13,
-                color: isDarkMode ? '#cbd5e1' : '#334155',
-                backgroundColor: isDarkMode ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.7)',
-                padding: '10px 14px',
-                borderRadius: 6,
-                border: `1px dashed ${gym?.approvalStatus === 'On Hold' ? '#fde68a' : '#fecaca'}`,
+                color: isDarkMode ? '#94a3b8' : '#475569',
                 lineHeight: 1.5,
+                paddingLeft: 23,
               }}
             >
-              <strong style={{ color: gym?.approvalStatus === 'On Hold' ? '#d97706' : '#dc2626' }}>
-                Admin Rejection Note:
-              </strong>{' '}
+              <span style={{ fontWeight: 500, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
+                {gym?.approvalStatus === 'On Hold' ? 'Hold Note:' : 'Admin Note:'}
+              </span>{' '}
               {gym.rejectionNote || gym.remark}
             </div>
           )}
@@ -821,141 +678,248 @@ export const GymDetailsView = ({
 
           {/* Core Info Details */}
           <div style={{ flex: 1, minWidth: 280 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
-              <h1 style={{ fontSize: 24, fontWeight: 900, margin: 0, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                {gym.name}
-              </h1>
-              {gym.partnerId && !/^[0-9a-fA-F]{24}$/.test(gym.partnerId) && gym.partnerId !== '-' ? (
-                <Tag color="blue" style={{ fontWeight: 800, fontSize: 13, padding: '2px 10px', borderRadius: 6 }}>
-                  {gym.partnerId}
-                </Tag>
-              ) : (
-                <Tag style={{ fontWeight: 700, fontSize: 13, padding: '2px 10px', borderRadius: 6 }}>
-                  -
-                </Tag>
-              )}
-              <Tag
-                color={
-                  gym.approvalStatus === 'Approved' || gym.status === 'Active'
-                    ? 'success'
-                    : gym.approvalStatus === 'Pending Approval'
-                    ? 'warning'
-                    : 'error'
-                }
-                style={{ fontWeight: 700, fontSize: 12, padding: '2px 8px', borderRadius: 6 }}
-              >
-                {gym.approvalStatus || gym.status || 'Active'}
-              </Tag>
-              <Tag color="purple" style={{ fontWeight: 700, fontSize: 12, padding: '2px 8px', borderRadius: 6 }}>
-                {gym.subscriptionType || 'Listing Only Tier'}
-              </Tag>
-            </div>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+              {/* Left: Name, Tags, Rating & Address */}
+              <div style={{ flex: '1 1 360px', minWidth: 260 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                  <h1 style={{ fontSize: 22, fontWeight: 600, margin: 0, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                    {gym.name}
+                  </h1>
+                  {gym.partnerId && !/^[0-9a-fA-F]{24}$/.test(gym.partnerId) && gym.partnerId !== '-' ? (
+                    <Tag
+                      style={{
+                        fontWeight: 600,
+                        fontSize: 12,
+                        padding: '2px 8px',
+                        borderRadius: 6,
+                        margin: 0,
+                        border: 'none',
+                        backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                        color: isDarkMode ? '#cbd5e1' : '#475569',
+                      }}
+                    >
+                      {gym.partnerId}
+                    </Tag>
+                  ) : (
+                    <Tag style={{ fontWeight: 500, fontSize: 12, padding: '2px 8px', borderRadius: 6, margin: 0 }}>
+                      -
+                    </Tag>
+                  )}
+                  <Tag
+                    color={
+                      gym.approvalStatus === 'Approved' || gym.status === 'Active'
+                        ? 'success'
+                        : gym.approvalStatus === 'Pending Approval'
+                        ? 'warning'
+                        : 'error'
+                    }
+                    style={{ fontWeight: 500, fontSize: 12, padding: '2px 8px', borderRadius: 6, margin: 0 }}
+                  >
+                    {gym.approvalStatus || gym.status || 'Active'}
+                  </Tag>
+                  <Tag
+                    style={{
+                      fontWeight: 500,
+                      fontSize: 12,
+                      padding: '2px 8px',
+                      borderRadius: 6,
+                      margin: 0,
+                      backgroundColor: 'transparent',
+                      border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
+                      color: isDarkMode ? '#94a3b8' : '#64748b',
+                    }}
+                  >
+                    {gym.subscriptionType || 'Listing Only Tier'}
+                  </Tag>
+                </div>
 
-            <div
-              style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, cursor: 'pointer' }}
-              onClick={() => setActiveTab('reviews')}
-              title="Click to view all reviews and ratings"
-            >
-              <Rate
-                disabled
-                allowHalf
-                value={Number(gymReviewsData?.rating ?? gym.rating ?? 0)}
-                style={{ fontSize: 15 }}
-              />
-              <strong style={{ fontSize: 13, color: isDarkMode ? '#f1f5f9' : '#0f172a' }}>
-                {Number(gymReviewsData?.rating ?? gym.rating ?? 0).toFixed(1)}
-              </strong>
-              <span style={{ fontSize: 12, color: '#64748b' }}>
-                ({gymReviewsData?.reviewsCount ?? gym.reviewsCount ?? (Array.isArray(gym.ratings) ? gym.ratings.length : 0)} customer reviews)
-              </span>
-            </div>
+                <div
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, cursor: 'pointer' }}
+                  onClick={() => setActiveTab('reviews')}
+                  title="Click to view all reviews and ratings"
+                >
+                  <Rate
+                    disabled
+                    allowHalf
+                    value={Number(gymReviewsData?.rating ?? gym.rating ?? 0)}
+                    style={{ fontSize: 14 }}
+                  />
+                  <span style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#f1f5f9' : '#0f172a' }}>
+                    {Number(gymReviewsData?.rating ?? gym.rating ?? 0).toFixed(1)}
+                  </span>
+                  <span style={{ fontSize: 12, color: '#64748b' }}>
+                    ({gymReviewsData?.reviewsCount ?? gym.reviewsCount ?? (Array.isArray(gym.ratings) ? gym.ratings.length : 0)} customer reviews)
+                  </span>
+                </div>
 
-            <div style={{ color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: 13, marginBottom: 6 }}>
-              <EnvironmentOutlined style={{ marginRight: 6, color: 'var(--color-primary)' }} />
-              {locationStr}
-            </div>
-
-            <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', fontSize: 13, color: isDarkMode ? '#cbd5e1' : '#475569' }}>
-              <span>
-                <PhoneOutlined style={{ marginRight: 6, color: '#16a34a' }} />
-                {gym.phone || '—'}
-              </span>
-              <span>
-                <MailOutlined style={{ marginRight: 6, color: '#2563eb' }} />
-                {gym.email || '—'}
-              </span>
-              <span>
-                <UserOutlined style={{ marginRight: 6, color: '#9333ea' }} />
-                Partner: <strong>{gym.ownerName || gym.fullName || 'Gym Partner'}</strong>
-              </span>
-            </div>
-
-            {gym.remark && !(gym.approvalStatus === 'Approved' && gym.remark === 'Verification On Hold') && (
-              <div
-                style={{
-                  marginTop: 12,
-                  padding: '8px 14px',
-                  borderRadius: 6,
-                  backgroundColor: isDarkMode ? '#1e293b' : '#f0f7ff',
-                  borderLeft: '3px solid #1677ff',
-                  fontSize: 13,
-                  color: isDarkMode ? '#e2e8f0' : '#1e3a8a',
-                }}
-              >
-                <strong>Admin Remark:</strong> {gym.remark}
+                <div style={{ color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: 13 }}>
+                  <EnvironmentOutlined style={{ marginRight: 6, color: isDarkMode ? '#64748b' : '#94a3b8' }} />
+                  {locationStr}
+                </div>
               </div>
-            )}
+
+              {/* Right: Actions & Contact Info below Edit */}
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  {(gym.approvalStatus === 'Pending Approval' || gym.approvalStatus === 'On Hold' || gym.approvalStatus === 'Rejected' || Boolean(gym.pendingChanges && Object.keys(gym.pendingChanges).length > 0) || Boolean(gym.changesCount > 0)) ? (
+                    <Space size={8}>
+                      <Button
+                        danger
+                        size="small"
+                        disabled={isProcessingAction}
+                        onClick={() => setIsRejectModalOpen(true)}
+                        style={{ fontWeight: 500, borderRadius: 'var(--radius-base)', height: 32, padding: '0 12px' }}
+                      >
+                        Reject
+                      </Button>
+                      <Button
+                        size="small"
+                        disabled={isProcessingAction}
+                        onClick={() => setIsHoldModalOpen(true)}
+                        style={{
+                          fontWeight: 500,
+                          borderRadius: 'var(--radius-base)',
+                          borderColor: '#fa8c16',
+                          color: '#fa8c16',
+                          height: 32,
+                          padding: '0 12px',
+                        }}
+                      >
+                        Put on Hold
+                      </Button>
+                      <Button
+                        type="primary"
+                        size="small"
+                        loading={isProcessingAction}
+                        disabled={isProcessingAction}
+                        onClick={async () => {
+                          if (onApprove) {
+                            setIsProcessingAction(true);
+                            try {
+                              await onApprove(gym);
+                            } finally {
+                              setIsProcessingAction(false);
+                            }
+                          }
+                        }}
+                        style={{
+                          fontWeight: 600,
+                          backgroundColor: '#16a34a',
+                          borderColor: '#16a34a',
+                          borderRadius: 'var(--radius-base)',
+                          height: 32,
+                          padding: '0 12px',
+                        }}
+                      >
+                        Approve & Publish
+                      </Button>
+                    </Space>
+                  ) : (
+                    <Dropdown
+                      menu={{
+                        items: [
+                          {
+                            key: 'active',
+                            label: 'Set Status: Active',
+                            onClick: () => onStatusChange && onStatusChange(gym.id || gym._id, 'Active'),
+                          },
+                          {
+                            key: 'inactive',
+                            label: 'Set Status: Inactive',
+                            onClick: () => onStatusChange && onStatusChange(gym.id || gym._id, 'Inactive'),
+                          },
+                          {
+                            key: 'suspended',
+                            label: 'Set Status: Suspended',
+                            danger: true,
+                            onClick: () => onStatusChange && onStatusChange(gym.id || gym._id, 'Suspended'),
+                          },
+                        ],
+                      }}
+                    >
+                      <Button size="small" style={{ fontWeight: 500, borderRadius: 'var(--radius-base)', height: 32, padding: '0 12px' }}>
+                        Change Status: <span style={{ fontWeight: 600, marginLeft: 4 }}>{gym.status || 'Active'}</span>
+                      </Button>
+                    </Dropdown>
+                  )}
+
+                  <Button
+                    size="small"
+                    icon={<EditOutlined />}
+                    onClick={handleOpenEditModal}
+                    style={{ borderRadius: 'var(--radius-base)', fontWeight: 500, borderColor: '#2563eb', color: '#2563eb', height: 32, padding: '0 12px' }}
+                  >
+                    Edit Gym
+                  </Button>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, fontSize: 12.5, color: isDarkMode ? '#cbd5e1' : '#475569' }}>
+                  <span>
+                    <PhoneOutlined style={{ marginRight: 5, color: isDarkMode ? '#64748b' : '#94a3b8' }} />
+                    {gym.phone || '—'}
+                  </span>
+                  <span>
+                    <MailOutlined style={{ marginRight: 5, color: isDarkMode ? '#64748b' : '#94a3b8' }} />
+                    {gym.email || '—'}
+                  </span>
+                  <span>
+                    <UserOutlined style={{ marginRight: 5, color: isDarkMode ? '#64748b' : '#94a3b8' }} />
+                    Partner: <span style={{ fontWeight: 600, color: isDarkMode ? '#f1f5f9' : '#0f172a' }}>{gym.ownerName || gym.fullName || 'Gym Partner'}</span>
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
         <Divider style={{ margin: '20px 0 16px 0' }} />
 
         {/* High Impact Key Metrics Row */}
-        <Row gutter={[16, 16]}>
+        <Row gutter={[12, 12]}>
           <Col xs={12} sm={8} md={4}>
-            <div style={{ padding: '12px 16px', borderRadius: 10, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
-              <Text type="secondary" style={{ fontSize: 11, fontWeight: 700 }}>ACTIVE MEMBERS</Text>
-              <div style={{ fontSize: 20, fontWeight: 900, color: '#2563eb', marginTop: 4 }}>
+            <div style={{ padding: '12px 14px', borderRadius: 8, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
+              <Text type="secondary" style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.02em' }}>ACTIVE MEMBERS</Text>
+              <div style={{ fontSize: 18, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', marginTop: 4 }}>
                 {gym.membersCount ?? gym.activeMembers ?? 0}
               </div>
             </div>
           </Col>
           <Col xs={12} sm={8} md={4}>
-            <div style={{ padding: '12px 16px', borderRadius: 10, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
-              <Text type="secondary" style={{ fontSize: 11, fontWeight: 700 }}>MONTHLY GMV</Text>
-              <div style={{ fontSize: 20, fontWeight: 900, color: '#16a34a', marginTop: 4 }}>
+            <div style={{ padding: '12px 14px', borderRadius: 8, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
+              <Text type="secondary" style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.02em' }}>MONTHLY GMV</Text>
+              <div style={{ fontSize: 18, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', marginTop: 4 }}>
                 ₹{(gym.monthlyRevenue ?? gym.monthlyGmv ?? 0).toLocaleString('en-IN')}
               </div>
             </div>
           </Col>
           <Col xs={12} sm={8} md={4}>
-            <div style={{ padding: '12px 16px', borderRadius: 10, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
-              <Text type="secondary" style={{ fontSize: 11, fontWeight: 700 }}>TOTAL BOOKINGS</Text>
-              <div style={{ fontSize: 20, fontWeight: 900, color: '#9333ea', marginTop: 4 }}>
-                {unifiedBookings.length || gym.totalBookings || gym.bookingsCount || 0}
+            <div style={{ padding: '12px 14px', borderRadius: 8, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
+              <Text type="secondary" style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.02em' }}>TOTAL BOOKINGS</Text>
+              <div style={{ fontSize: 18, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', marginTop: 4 }}>
+                {bookingCounts.total || gym.totalBookings || gym.bookingsCount || 0}
               </div>
             </div>
           </Col>
           <Col xs={12} sm={8} md={4}>
-            <div style={{ padding: '12px 16px', borderRadius: 10, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
-              <Text type="secondary" style={{ fontSize: 11, fontWeight: 700 }}>SINGLE SESSION</Text>
-              <div style={{ fontSize: 20, fontWeight: 900, color: '#f59e0b', marginTop: 4 }}>
+            <div style={{ padding: '12px 14px', borderRadius: 8, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
+              <Text type="secondary" style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.02em' }}>SINGLE SESSION</Text>
+              <div style={{ fontSize: 18, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', marginTop: 4 }}>
                 ₹{gym.singleSessionPrice ?? gym.pricingPlans?.singleSession ?? (gym.customPricingPlans && gym.customPricingPlans.length > 0 ? gym.customPricingPlans[0].price : 0)}
               </div>
             </div>
           </Col>
           <Col xs={12} sm={8} md={4}>
-            <div style={{ padding: '12px 16px', borderRadius: 10, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
-              <Text type="secondary" style={{ fontSize: 11, fontWeight: 700 }}>COMMISSION RATE</Text>
-              <div style={{ fontSize: 20, fontWeight: 900, color: '#06b6d4', marginTop: 4 }}>
+            <div style={{ padding: '12px 14px', borderRadius: 8, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
+              <Text type="secondary" style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.02em' }}>COMMISSION RATE</Text>
+              <div style={{ fontSize: 18, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', marginTop: 4 }}>
                 {gym.commissionRate ?? gym.platformCommission ?? 10}%
               </div>
             </div>
           </Col>
           <Col xs={12} sm={8} md={4}>
-            <div style={{ padding: '12px 16px', borderRadius: 10, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
-              <Text type="secondary" style={{ fontSize: 11, fontWeight: 700 }}>SETTLEMENT</Text>
-              <div style={{ fontSize: 20, fontWeight: 900, color: '#10b981', marginTop: 4 }}>
+            <div style={{ padding: '12px 14px', borderRadius: 8, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
+              <Text type="secondary" style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.02em' }}>SETTLEMENT</Text>
+              <div style={{ fontSize: 18, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', marginTop: 4 }}>
                 {gym.settlementCycle || gym.bankDetails?.payoutSchedule || 'Daily (T+1)'}
               </div>
             </div>
@@ -978,18 +942,14 @@ export const GymDetailsView = ({
             ),
             children: (() => {
               const weekSchedule = getDayByDaySchedule(gym);
-              const gymWorkoutsList = Array.isArray(gym.workouts) && gym.workouts.length > 0 ? gym.workouts : DEFAULT_WORKOUTS;
+              const gymWorkoutsList = Array.isArray(gym.workouts) ? gym.workouts.filter(Boolean) : [];
               const gymAmenitiesList = Array.isArray(gym.amenities) && gym.amenities.length > 0
-                ? gym.amenities
+                ? gym.amenities.filter(Boolean)
                 : Array.isArray(gym.facilities) && gym.facilities.length > 0
                 ? gym.facilities.map((f) => (typeof f === 'string' ? f : f?.name || String(f))).filter(Boolean)
-                : DEFAULT_AMENITIES;
-              const gymRulesList = Array.isArray(gym.rules) && gym.rules.length > 0 ? gym.rules : DEFAULT_RULES;
-              const gymSafetyList = Array.isArray(gym.safetyMeasures) && gym.safetyMeasures.length > 0 ? gym.safetyMeasures : DEFAULT_SAFETY;
-              const sessionCategories = Array.isArray(gym.enabledSessionCategories) && gym.enabledSessionCategories.length > 0
-                ? gym.enabledSessionCategories
-                : DEFAULT_SESSION_CATEGORIES;
-              const sessionPrice = Number(gym.singleSessionPrice ?? gym.pricingPlans?.singleSession ?? (gym.customPricingPlans && gym.customPricingPlans.length > 0 ? gym.customPricingPlans[0].price : 199));
+                : [];
+              const gymRulesList = Array.isArray(gym.rules) ? gym.rules.filter(Boolean) : [];
+              const gymSafetyList = Array.isArray(gym.safetyMeasures) ? gym.safetyMeasures.filter(Boolean) : [];
               const bank = gym.bankDetails || {};
               const social = gym.socialLinks || {};
 
@@ -1020,10 +980,19 @@ export const GymDetailsView = ({
                         </Descriptions.Item>
                         <Descriptions.Item label="Operating Model" span={2}>
                           <Space align="center" wrap>
-                            <Tag color={gym.openingHours?.mode === '24_HOURS' ? 'green' : (gym.openingHours?.mode === 'SPLIT_SHIFT' ? 'purple' : 'blue')}>
+                            <span
+                              style={{
+                                fontSize: 12,
+                                fontWeight: 500,
+                                padding: '2px 8px',
+                                borderRadius: 6,
+                                backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                                color: isDarkMode ? '#cbd5e1' : '#475569',
+                              }}
+                            >
                               {gym.openingHours?.mode === '24_HOURS' ? '24/7 Facility' : (gym.openingHours?.mode === 'SPLIT_SHIFT' ? 'Split Shift' : 'Regular Single Shift')}
-                            </Tag>
-                            <span style={{ fontWeight: 600 }}>
+                            </span>
+                            <span style={{ fontWeight: 500 }}>
                               {gym.openingHours?.displayText || `${gym.openingHours?.weekdayOpen || '05:30 AM'} - ${gym.openingHours?.weekdayClose || '10:30 PM'}`}
                             </span>
                           </Space>
@@ -1032,7 +1001,7 @@ export const GymDetailsView = ({
                           {locationStr}
                         </Descriptions.Item>
                         <Descriptions.Item label="About Facility" span={2}>
-                          {gym.about || gym.description || 'Premium fitness facility offering specialized workout sections, modern strength gear, cardio equipment, and certified personal coaching.'}
+                          {gym.about || gym.description || 'No description provided.'}
                         </Descriptions.Item>
                       </Descriptions>
                     </Card>
@@ -1040,10 +1009,9 @@ export const GymDetailsView = ({
                     {/* 2. Workout Disciplines Offered */}
                     <Card
                       title={
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <FireOutlined style={{ color: '#ec4899' }} />
-                          <span>Workout Disciplines Offered ({gymWorkoutsList.length})</span>
-                        </div>
+                        <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                          Workout Disciplines Offered ({gymWorkoutsList.length})
+                        </span>
                       }
                       style={{
                         borderRadius: 14,
@@ -1059,15 +1027,15 @@ export const GymDetailsView = ({
                         {gymWorkoutsList.map((w, i) => (
                           <Tag
                             key={i}
-                            color="blue"
                             style={{
-                              fontSize: 13,
-                              padding: '5px 12px',
-                              borderRadius: 16,
-                              fontWeight: 600,
-                              backgroundColor: isDarkMode ? '#1e293b' : '#eff6ff',
-                              borderColor: isDarkMode ? '#3b82f6' : '#bfdbfe',
-                              color: isDarkMode ? '#93c5fd' : '#1d4ed8',
+                              fontSize: 12.5,
+                              padding: '4px 10px',
+                              borderRadius: 6,
+                              fontWeight: 500,
+                              margin: 0,
+                              backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
+                              borderColor: isDarkMode ? '#334155' : '#e2e8f0',
+                              color: isDarkMode ? '#e2e8f0' : '#334155',
                             }}
                           >
                             {w}
@@ -1079,10 +1047,9 @@ export const GymDetailsView = ({
                     {/* 3. Amenities & Member Perks */}
                     <Card
                       title={
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <StarFilled style={{ color: '#f59e0b' }} />
-                          <span>Amenities & Member Perks ({gymAmenitiesList.length})</span>
-                        </div>
+                        <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                          Amenities & Member Perks ({gymAmenitiesList.length})
+                        </span>
                       }
                       style={{
                         borderRadius: 14,
@@ -1099,16 +1066,16 @@ export const GymDetailsView = ({
                           <Tag
                             key={i}
                             style={{
-                              fontSize: 13,
-                              padding: '5px 12px',
-                              borderRadius: 16,
-                              fontWeight: 600,
-                              backgroundColor: isDarkMode ? '#143026' : '#f0fdf4',
-                              borderColor: isDarkMode ? '#15803d' : '#bbf7d0',
-                              color: isDarkMode ? '#86efac' : '#15803d',
+                              fontSize: 12.5,
+                              padding: '4px 10px',
+                              borderRadius: 6,
+                              fontWeight: 500,
+                              margin: 0,
+                              backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
+                              borderColor: isDarkMode ? '#334155' : '#e2e8f0',
+                              color: isDarkMode ? '#e2e8f0' : '#334155',
                             }}
                           >
-                            <CheckCircleFilled style={{ marginRight: 6, color: '#10b981' }} />
                             {a}
                           </Tag>
                         ))}
@@ -1116,14 +1083,13 @@ export const GymDetailsView = ({
                     </Card>
 
                     {/* 4. Gym Rules & Safety Measures (Side by side) */}
-                    <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
+                    <Row gutter={[16, 16]}>
                       <Col xs={24} md={12}>
                         <Card
                           title={
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <FileTextOutlined style={{ color: '#6366f1' }} />
-                              <span style={{ fontSize: 14 }}>Gym Rules & Member Guidelines</span>
-                            </div>
+                            <span style={{ fontSize: 14, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                              Gym Rules & Member Guidelines
+                            </span>
                           }
                           style={{
                             borderRadius: 14,
@@ -1132,7 +1098,7 @@ export const GymDetailsView = ({
                             height: '100%',
                           }}
                         >
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          <div style={{ display: 'flex', flexDirection: 'column' }}>
                             {gymRulesList.map((rule, idx) => (
                               <div
                                 key={idx}
@@ -1140,14 +1106,15 @@ export const GymDetailsView = ({
                                   display: 'flex',
                                   alignItems: 'flex-start',
                                   gap: 8,
-                                  padding: '8px 12px',
-                                  borderRadius: 8,
-                                  backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
-                                  border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
+                                  padding: '8px 2px',
+                                  borderBottom:
+                                    idx < gymRulesList.length - 1
+                                      ? `1px solid ${isDarkMode ? '#1e293b' : '#f1f5f9'}`
+                                      : 'none',
                                 }}
                               >
-                                <CheckOutlined style={{ color: '#6366f1', fontSize: 12, marginTop: 3, flexShrink: 0 }} />
-                                <span style={{ fontSize: 12.5, color: isDarkMode ? '#e2e8f0' : '#334155', lineHeight: 1.4 }}>
+                                <CheckOutlined style={{ color: isDarkMode ? '#64748b' : '#94a3b8', fontSize: 11, marginTop: 4, flexShrink: 0 }} />
+                                <span style={{ fontSize: 12.5, color: isDarkMode ? '#cbd5e1' : '#334155', lineHeight: 1.45 }}>
                                   {rule}
                                 </span>
                               </div>
@@ -1159,10 +1126,9 @@ export const GymDetailsView = ({
                       <Col xs={24} md={12}>
                         <Card
                           title={
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <SafetyCertificateOutlined style={{ color: '#10b981' }} />
-                              <span style={{ fontSize: 14 }}>Safety Measures & Protocols</span>
-                            </div>
+                            <span style={{ fontSize: 14, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                              Safety Measures & Protocols
+                            </span>
                           }
                           style={{
                             borderRadius: 14,
@@ -1171,7 +1137,7 @@ export const GymDetailsView = ({
                             height: '100%',
                           }}
                         >
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          <div style={{ display: 'flex', flexDirection: 'column' }}>
                             {gymSafetyList.map((measure, idx) => (
                               <div
                                 key={idx}
@@ -1179,14 +1145,15 @@ export const GymDetailsView = ({
                                   display: 'flex',
                                   alignItems: 'flex-start',
                                   gap: 8,
-                                  padding: '8px 12px',
-                                  borderRadius: 8,
-                                  backgroundColor: isDarkMode ? '#1e293b' : '#f0fdf4',
-                                  border: `1px solid ${isDarkMode ? '#334155' : '#bbf7d0'}`,
+                                  padding: '8px 2px',
+                                  borderBottom:
+                                    idx < gymSafetyList.length - 1
+                                      ? `1px solid ${isDarkMode ? '#1e293b' : '#f1f5f9'}`
+                                      : 'none',
                                 }}
                               >
-                                <CheckCircleFilled style={{ color: '#10b981', fontSize: 12, marginTop: 3, flexShrink: 0 }} />
-                                <span style={{ fontSize: 12.5, color: isDarkMode ? '#e2e8f0' : '#166534', lineHeight: 1.4 }}>
+                                <CheckOutlined style={{ color: isDarkMode ? '#64748b' : '#94a3b8', fontSize: 11, marginTop: 4, flexShrink: 0 }} />
+                                <span style={{ fontSize: 12.5, color: isDarkMode ? '#cbd5e1' : '#334155', lineHeight: 1.45 }}>
                                   {measure}
                                 </span>
                               </div>
@@ -1195,64 +1162,6 @@ export const GymDetailsView = ({
                         </Card>
                       </Col>
                     </Row>
-
-                    {/* 5. Per-Session / Day Pass Pricing */}
-                    <Card
-                      title={
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <DollarOutlined style={{ color: '#16a34a' }} />
-                            <span>Per-Session / Day Pass Pricing</span>
-                          </div>
-                          <Tag color="success" style={{ fontWeight: 700, borderRadius: 6 }}>
-                            Day Pass Booking Enabled
-                          </Tag>
-                        </div>
-                      }
-                      style={{
-                        borderRadius: 14,
-                        backgroundColor: 'var(--bg-surface-elevated)',
-                        borderColor: 'var(--border-color)',
-                        marginBottom: 20,
-                      }}
-                    >
-                      <Row gutter={[16, 16]} align="middle">
-                        <Col xs={24} sm={10}>
-                          <div
-                            style={{
-                              padding: '16px 20px',
-                              borderRadius: 10,
-                              backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
-                              border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
-                              textAlign: 'center',
-                            }}
-                          >
-                            <Text type="secondary" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase' }}>
-                              Single Session Pass Base Rate
-                            </Text>
-                            <div style={{ fontSize: 28, fontWeight: 900, color: '#16a34a', marginTop: 4 }}>
-                              ₹{sessionPrice.toLocaleString('en-IN')}
-                              <span style={{ fontSize: 13, color: '#64748b', fontWeight: 500 }}> / visit</span>
-                            </div>
-                            <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-                              Includes full gym floor & locker access
-                            </div>
-                          </div>
-                        </Col>
-                        <Col xs={24} sm={14}>
-                          <Text strong style={{ fontSize: 12.5, display: 'block', marginBottom: 8 }}>
-                            Active Day Pass Booking Categories:
-                          </Text>
-                          <Space wrap size={[6, 6]}>
-                            {sessionCategories.map((cat, idx) => (
-                              <Tag key={idx} color="cyan" style={{ borderRadius: 6, fontWeight: 600, fontSize: 12, padding: '3px 8px' }}>
-                                ✓ {cat}
-                              </Tag>
-                            ))}
-                          </Space>
-                        </Col>
-                      </Row>
-                    </Card>
                   </Col>
 
                   {/* Right Column: Day-by-Day Hours, Bank Details & Direct Settlements, Social Media & Digital Brand Presence */}
@@ -1261,13 +1170,16 @@ export const GymDetailsView = ({
                     <Card
                       title={
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <ClockCircleOutlined style={{ color: '#2563eb' }} />
-                            <span>Day-by-Day Working Hours</span>
-                          </div>
-                          <Tag color={gym.openingHours?.mode === '24_HOURS' ? 'green' : (gym.openingHours?.mode === 'SPLIT_SHIFT' ? 'purple' : 'blue')}>
-                            {gym.openingHours?.mode === '24_HOURS' ? '24/7 Facility' : (gym.openingHours?.mode === 'SPLIT_SHIFT' ? 'Split Shifts' : 'Regular Hours')}
-                          </Tag>
+                          <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                            Working Hours
+                          </span>
+                          <span style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                            {gym.openingHours?.mode === '24_HOURS' || gym.openingHours?.is24Hours
+                              ? '24/7 Facility'
+                              : gym.openingHours?.mode === 'SPLIT_SHIFT' || gym.openingHours?.isSplitShift
+                              ? 'Split Shifts'
+                              : 'Regular Hours'}
+                          </span>
                         </div>
                       }
                       style={{
@@ -1277,46 +1189,45 @@ export const GymDetailsView = ({
                         marginBottom: 20,
                       }}
                     >
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        {weekSchedule.map((item) => (
+                      <div style={{ display: 'flex', flexDirection: 'column' }}>
+                        {weekSchedule.map((item, idx) => (
                           <div
                             key={item.day}
                             style={{
                               display: 'flex',
                               justifyContent: 'space-between',
-                              alignItems: 'center',
+                              alignItems: item.mode === 'SPLIT_SHIFT' ? 'flex-start' : 'center',
                               fontSize: 13,
-                              padding: '8px 12px',
-                              borderRadius: 8,
-                              backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
-                              border: `1px solid ${isDarkMode ? '#334155' : '#f1f5f9'}`,
+                              padding: '9px 2px',
+                              borderBottom:
+                                idx < weekSchedule.length - 1
+                                  ? `1px solid ${isDarkMode ? '#1e293b' : '#f1f5f9'}`
+                                  : 'none',
                             }}
                           >
-                            <span style={{ fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a', width: 95 }}>
+                            <span style={{ fontWeight: 500, color: isDarkMode ? '#e2e8f0' : '#0f172a', width: 96 }}>
                               {item.day}
                             </span>
-                            <div style={{ flex: 1, textAlign: 'right', paddingRight: 10 }}>
+                            <div style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                               {item.isOpen ? (
                                 item.mode === 'SPLIT_SHIFT' ? (
-                                  <div style={{ fontSize: 11, fontFamily: 'monospace', color: '#2563eb', fontWeight: 600 }}>
-                                    <div>M: {item.morning}</div>
-                                    <div>E: {item.evening}</div>
+                                  <div style={{ fontSize: 12.5, color: isDarkMode ? '#cbd5e1' : '#334155', fontWeight: 500, lineHeight: 1.5 }}>
+                                    <div>{item.morning}</div>
+                                    <div>{item.evening}</div>
                                   </div>
+                                ) : item.mode === '24_HOURS' ? (
+                                  <span style={{ color: '#16a34a', fontWeight: 500 }}>
+                                    24 Hours
+                                  </span>
                                 ) : (
-                                  <span style={{ fontFamily: 'monospace', color: '#2563eb', fontWeight: 700 }}>
+                                  <span style={{ color: isDarkMode ? '#cbd5e1' : '#334155', fontWeight: 500 }}>
                                     {item.text}
                                   </span>
                                 )
                               ) : (
-                                <span style={{ color: '#ef4444', fontWeight: 600 }}>Closed</span>
+                                <span style={{ color: '#dc2626', fontWeight: 500 }}>Closed</span>
                               )}
                             </div>
-                            <Tag
-                              color={item.isOpen ? 'success' : 'error'}
-                              style={{ margin: 0, borderRadius: 4, fontWeight: 700, fontSize: 11 }}
-                            >
-                              {item.isOpen ? 'Open' : 'Closed'}
-                            </Tag>
                           </div>
                         ))}
                       </div>
@@ -1325,10 +1236,9 @@ export const GymDetailsView = ({
                     {/* 7. Bank Details & Direct Settlements */}
                     <Card
                       title={
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <BankOutlined style={{ color: '#0284c7' }} />
-                          <span>Bank Details & Direct Settlements</span>
-                        </div>
+                        <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                          Bank Details & Direct Settlements
+                        </span>
                       }
                       style={{
                         borderRadius: 14,
@@ -1339,41 +1249,41 @@ export const GymDetailsView = ({
                     >
                       <Descriptions column={1} bordered size="small">
                         <Descriptions.Item label="Account Holder">
-                          <strong>{bank.accountHolder || gym.accountHolderName || gym.name || 'Gym Enterprise'}</strong>
+                          <span style={{ fontWeight: 600 }}>{bank.accountHolder || gym.accountHolderName || '—'}</span>
                         </Descriptions.Item>
                         <Descriptions.Item label="Bank Name">
-                          {bank.bankName || gym.bankName || 'HDFC Bank Ltd'}
+                          {bank.bankName || gym.bankName || '—'}
                         </Descriptions.Item>
                         <Descriptions.Item label="Account Number">
-                          <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>
-                            {bank.accountNumber || gym.accountNumber ? `•••• •••• ${String(bank.accountNumber || gym.accountNumber).slice(-4)}` : '•••• •••• 8842'}
+                          <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 500 }}>
+                            {bank.accountNumber || gym.accountNumber ? `•••• •••• ${String(bank.accountNumber || gym.accountNumber).slice(-4)}` : '—'}
                           </span>
                         </Descriptions.Item>
                         <Descriptions.Item label="IFSC Code">
-                          <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#2563eb' }}>
-                            {bank.ifscCode || gym.ifscCode || 'HDFC0001234'}
+                          <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 500 }}>
+                            {bank.ifscCode || gym.ifscCode || '—'}
                           </span>
                         </Descriptions.Item>
                         <Descriptions.Item label="Settlement UPI ID">
-                          <span style={{ fontFamily: 'monospace', color: '#16a34a', fontWeight: 600 }}>
-                            {bank.upiId || gym.upiId || `${(gym.slug || 'gymezy').replace(/-/g, '')}@upi`}
+                          <span style={{ fontWeight: 500 }}>
+                            {bank.upiId || gym.upiId || '—'}
                           </span>
                         </Descriptions.Item>
                         <Descriptions.Item label="Account Type">
-                          {bank.accountType || 'Current Account'}
+                          {bank.accountType || '—'}
                         </Descriptions.Item>
                         <Descriptions.Item label="Branch Location">
-                          {bank.branch || gym.area || 'Chennai Main Branch'}
+                          {bank.branch || '—'}
                         </Descriptions.Item>
                         <Descriptions.Item label="Settlement Schedule">
-                          <Badge status="processing" text={gym.settlementCycle || 'Daily Automated (T+1 Settlement)'} />
+                          {gym.settlementCycle || bank.payoutSchedule || '—'}
                         </Descriptions.Item>
                         <Descriptions.Item label="Platform Commission">
-                          <strong style={{ color: '#0284c7' }}>{gym.commissionRate ?? 10}%</strong> on app bookings
+                          <span style={{ fontWeight: 600 }}>{gym.commissionRate ?? gym.platformCommission ?? 10}%</span> on app bookings
                         </Descriptions.Item>
                         <Descriptions.Item label="GST Registration">
-                          <span style={{ fontFamily: 'monospace' }}>
-                            {gym.gstNumber || '33AAAAA0000A1Z5 (Verified)'}
+                          <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+                            {gym.gstNumber || '—'}
                           </span>
                         </Descriptions.Item>
                       </Descriptions>
@@ -1382,10 +1292,9 @@ export const GymDetailsView = ({
                     {/* 8. Social Media & Digital Brand Presence */}
                     <Card
                       title={
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <GlobalOutlined style={{ color: '#8b5cf6' }} />
-                          <span>Social Media & Digital Brand Presence</span>
-                        </div>
+                        <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                          Social Media & Digital Brand Presence
+                        </span>
                       }
                       style={{
                         borderRadius: 14,
@@ -1397,10 +1306,10 @@ export const GymDetailsView = ({
                         {/* Instagram */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
                           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <InstagramOutlined style={{ color: '#e1306c', fontSize: 16 }} />
-                            <strong style={{ color: 'var(--text-color)' }}>Instagram</strong>
+                            <InstagramOutlined style={{ color: isDarkMode ? '#64748b' : '#94a3b8', fontSize: 15 }} />
+                            <span style={{ fontWeight: 500, color: 'var(--text-color)' }}>Instagram</span>
                           </span>
-                          <span style={{ color: social.instagramHandle || social.instagram ? '#2563eb' : '#64748b', fontWeight: 600 }}>
+                          <span style={{ color: social.instagramHandle || social.instagram ? (isDarkMode ? '#cbd5e1' : '#0f172a') : '#64748b', fontWeight: 500 }}>
                             {social.instagramHandle || (social.instagram ? `@${social.instagram.split('/').filter(Boolean).pop()}` : 'Not Connected')}
                           </span>
                         </div>
@@ -1408,10 +1317,10 @@ export const GymDetailsView = ({
                         {/* WhatsApp */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
                           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <WhatsAppOutlined style={{ color: '#25d366', fontSize: 16 }} />
-                            <strong style={{ color: 'var(--text-color)' }}>WhatsApp Channel</strong>
+                            <WhatsAppOutlined style={{ color: isDarkMode ? '#64748b' : '#94a3b8', fontSize: 15 }} />
+                            <span style={{ fontWeight: 500, color: 'var(--text-color)' }}>WhatsApp Channel</span>
                           </span>
-                          <span style={{ color: social.whatsapp ? (isDarkMode ? '#cbd5e1' : '#334155') : '#64748b', fontWeight: 600 }}>
+                          <span style={{ color: social.whatsapp ? (isDarkMode ? '#cbd5e1' : '#0f172a') : '#64748b', fontWeight: 500 }}>
                             {social.whatsapp || 'Not Connected'}
                           </span>
                         </div>
@@ -1419,10 +1328,10 @@ export const GymDetailsView = ({
                         {/* Official Website */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
                           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <GlobalOutlined style={{ color: '#0284c7', fontSize: 16 }} />
-                            <strong style={{ color: 'var(--text-color)' }}>Official Website</strong>
+                            <GlobalOutlined style={{ color: isDarkMode ? '#64748b' : '#94a3b8', fontSize: 15 }} />
+                            <span style={{ fontWeight: 500, color: 'var(--text-color)' }}>Official Website</span>
                           </span>
-                          <span style={{ color: social.website ? '#2563eb' : '#64748b', fontWeight: 600, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <span style={{ color: social.website ? (isDarkMode ? '#cbd5e1' : '#0f172a') : '#64748b', fontWeight: 500, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {social.website || 'Not Configured'}
                           </span>
                         </div>
@@ -1430,10 +1339,10 @@ export const GymDetailsView = ({
                         {/* Facebook / YouTube */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
                           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <LinkOutlined style={{ color: '#6366f1', fontSize: 16 }} />
-                            <strong style={{ color: 'var(--text-color)' }}>Facebook / YouTube</strong>
+                            <LinkOutlined style={{ color: isDarkMode ? '#64748b' : '#94a3b8', fontSize: 15 }} />
+                            <span style={{ fontWeight: 500, color: 'var(--text-color)' }}>Facebook / YouTube</span>
                           </span>
-                          <span style={{ color: '#64748b' }}>
+                          <span style={{ color: '#64748b', fontWeight: 500 }}>
                             {social.facebook || social.youtube ? 'Connected' : 'Not Connected'}
                           </span>
                         </div>
@@ -1478,38 +1387,29 @@ export const GymDetailsView = ({
             key: 'bookings',
             label: (
               <span>
-                <CalendarOutlined /> Bookings ({unifiedBookings.length})
+                <CalendarOutlined /> Bookings ({bookingCounts.total})
               </span>
             ),
             children: (
               <Card
                 title={
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-                    <div>
-                      <span style={{ fontSize: 16, fontWeight: 700 }}>Customer Bookings for {gym.name}</span>
-                      <Button
-                        size="small"
-                        type="link"
-                        icon={<TeamOutlined style={{ color: '#ea580c' }} />}
-                        onClick={() => setActiveTab('classes')}
-                        style={{ marginLeft: 8, fontWeight: 600, color: '#ea580c' }}
-                      >
-                        View Created Group Classes ({createdSections.length}) ➔
-                      </Button>
-                    </div>
+                    <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                      Customer Bookings
+                    </span>
                     <Space wrap>
                       <Input
                         placeholder="Search Customer or Booking ID..."
                         prefix={<SearchOutlined />}
                         value={bookingSearch}
                         onChange={(e) => setBookingSearch(e.target.value)}
-                        style={{ width: 250, borderRadius: 'var(--radius-base)' }}
+                        style={{ width: 240, borderRadius: 'var(--radius-base)' }}
                         allowClear
                       />
                       <Select
                         value={bookingStatusFilter}
                         onChange={setBookingStatusFilter}
-                        style={{ width: 140 }}
+                        style={{ width: 135 }}
                       >
                         <Option value="All">All Status</Option>
                         <Option value="Active">Active</Option>
@@ -1534,67 +1434,32 @@ export const GymDetailsView = ({
                     options={[
                       {
                         label: (
-                          <span style={{ padding: '4px 8px', fontWeight: 600 }}>
-                            All Bookings{' '}
-                            <Badge
-                              count={bookingCounts.total}
-                              overflowCount={999}
-                              style={{
-                                backgroundColor: bookingTypeFilter === 'ALL' ? '#4f46e5' : '#94a3b8',
-                                marginLeft: 6,
-                              }}
-                            />
+                          <span style={{ padding: '2px 6px', fontWeight: 500, fontSize: 13 }}>
+                            All Bookings <span style={{ color: '#64748b', marginLeft: 4 }}>({bookingCounts.total})</span>
                           </span>
                         ),
                         value: 'ALL',
                       },
                       {
                         label: (
-                          <span style={{ padding: '4px 8px', fontWeight: 600 }}>
-                            <IdcardOutlined style={{ marginRight: 6, color: '#9333ea' }} />
-                            Memberships{' '}
-                            <Badge
-                              count={bookingCounts.memberships}
-                              overflowCount={999}
-                              style={{
-                                backgroundColor: bookingTypeFilter === 'MEMBERSHIP' ? '#9333ea' : '#94a3b8',
-                                marginLeft: 6,
-                              }}
-                            />
+                          <span style={{ padding: '2px 6px', fontWeight: 500, fontSize: 13 }}>
+                            Memberships <span style={{ color: '#64748b', marginLeft: 4 }}>({bookingCounts.memberships})</span>
                           </span>
                         ),
                         value: 'MEMBERSHIP',
                       },
                       {
                         label: (
-                          <span style={{ padding: '4px 8px', fontWeight: 600 }}>
-                            <ClockCircleOutlined style={{ marginRight: 6, color: '#2563eb' }} />
-                            Single Sessions{' '}
-                            <Badge
-                              count={bookingCounts.sessions}
-                              overflowCount={999}
-                              style={{
-                                backgroundColor: bookingTypeFilter === 'GYM_SESSION' ? '#2563eb' : '#94a3b8',
-                                marginLeft: 6,
-                              }}
-                            />
+                          <span style={{ padding: '2px 6px', fontWeight: 500, fontSize: 13 }}>
+                            Single Sessions <span style={{ color: '#64748b', marginLeft: 4 }}>({bookingCounts.sessions})</span>
                           </span>
                         ),
                         value: 'GYM_SESSION',
                       },
                       {
                         label: (
-                          <span style={{ padding: '4px 8px', fontWeight: 600 }}>
-                            <TeamOutlined style={{ marginRight: 6, color: '#ea580c' }} />
-                            Group Classes{' '}
-                            <Badge
-                              count={bookingCounts.groupClasses}
-                              overflowCount={999}
-                              style={{
-                                backgroundColor: bookingTypeFilter === 'GROUP_CLASS' ? '#ea580c' : '#94a3b8',
-                                marginLeft: 6,
-                              }}
-                            />
+                          <span style={{ padding: '2px 6px', fontWeight: 500, fontSize: 13 }}>
+                            Group Classes <span style={{ color: '#64748b', marginLeft: 4 }}>({bookingCounts.groupClasses})</span>
                           </span>
                         ),
                         value: 'GROUP_CLASS',
@@ -1603,17 +1468,54 @@ export const GymDetailsView = ({
                   />
                 </div>
 
+                {bookingDidYouMean && bookingDidYouMean.toLowerCase() !== debouncedBookingSearch.toLowerCase() && (
+                  <div style={{ marginBottom: 12, fontSize: 12.5, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                    Did you mean{' '}
+                    <button
+                      type="button"
+                      onClick={() => setBookingSearch(bookingDidYouMean)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        color: 'var(--color-primary)',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        textDecoration: 'underline',
+                      }}
+                    >
+                      {bookingDidYouMean}
+                    </button>
+                    ?
+                  </div>
+                )}
+
                 <Table
-                  dataSource={filteredBookings}
-                  loading={isLoadingGymData}
-                  pagination={{ pageSize: 8, showTotal: (total) => `Total ${total} bookings` }}
+                  dataSource={bookingsData}
+                  loading={bookingsLoading}
+                  pagination={{
+                    current: bookingPage,
+                    pageSize: bookingPageSize,
+                    total: bookingsPagination.total,
+                    showSizeChanger: true,
+                    pageSizeOptions: ['8', '15', '30', '50'],
+                    showTotal: (total) => `Total ${total} bookings`,
+                    onChange: (page, size) => {
+                      setBookingPage(page);
+                      setBookingPageSize(size);
+                    },
+                  }}
                   rowKey="key"
                   columns={[
                     {
                       title: 'Booking ID',
                       dataIndex: 'bookingId',
                       key: 'bookingId',
-                      render: (text) => <strong style={{ color: 'var(--color-primary)', fontFamily: 'monospace' }}>{text}</strong>,
+                      render: (text) => (
+                        <span style={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                          {text}
+                        </span>
+                      ),
                     },
                     {
                       title: 'Customer',
@@ -1621,13 +1523,17 @@ export const GymDetailsView = ({
                       render: (_, record) => (
                         <Space orientation="horizontal" size={10}>
                           <Avatar
-                            size={36}
+                            size={34}
                             src={hasValidProfilePic(record.customerAvatar) ? record.customerAvatar : undefined}
                             icon={<UserOutlined />}
-                            style={{ backgroundColor: '#e0e7ff', color: '#4f46e5', flexShrink: 0 }}
+                            style={{
+                              backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                              color: isDarkMode ? '#94a3b8' : '#64748b',
+                              flexShrink: 0,
+                            }}
                           />
                           <div>
-                            <div style={{ fontWeight: 700, color: 'var(--text-color)' }}>{record.customerName}</div>
+                            <div style={{ fontWeight: 600, color: 'var(--text-color)' }}>{record.customerName}</div>
                             <div style={{ fontSize: 12, color: '#64748b' }}>{record.customerPhone}</div>
                           </div>
                         </Space>
@@ -1637,30 +1543,28 @@ export const GymDetailsView = ({
                       title: 'Pass Type',
                       key: 'type',
                       render: (_, record) => {
-                        let catTag = null;
-                        if (record.category === 'MEMBERSHIP') {
-                          catTag = (
-                            <Tag color="purple" style={{ borderRadius: 6, fontWeight: 600, fontSize: 11 }}>
-                              <IdcardOutlined style={{ marginRight: 4 }} /> Membership
-                            </Tag>
-                          );
-                        } else if (record.category === 'GROUP_CLASS') {
-                          catTag = (
-                            <Tag color="volcano" style={{ borderRadius: 6, fontWeight: 600, fontSize: 11 }}>
-                              <TeamOutlined style={{ marginRight: 4 }} /> Group Class
-                            </Tag>
-                          );
-                        } else {
-                          catTag = (
-                            <Tag color="blue" style={{ borderRadius: 6, fontWeight: 600, fontSize: 11 }}>
-                              <ClockCircleOutlined style={{ marginRight: 4 }} /> Session
-                            </Tag>
-                          );
-                        }
+                        const typeLabel =
+                          record.category === 'MEMBERSHIP'
+                            ? 'Membership'
+                            : record.category === 'GROUP_CLASS'
+                            ? 'Group Class'
+                            : 'Session';
                         return (
                           <div>
-                            <div>{catTag}</div>
-                            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-color)', marginTop: 2 }}>
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                fontSize: 11,
+                                fontWeight: 500,
+                                padding: '1px 7px',
+                                borderRadius: 5,
+                                backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                                color: isDarkMode ? '#cbd5e1' : '#475569',
+                              }}
+                            >
+                              {typeLabel}
+                            </span>
+                            <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-color)', marginTop: 3 }}>
                               {record.type}
                             </div>
                           </div>
@@ -1671,13 +1575,24 @@ export const GymDetailsView = ({
                       title: 'Slot Time',
                       dataIndex: 'slotTime',
                       key: 'slotTime',
-                      render: (text) => <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{text}</span>,
+                      render: (text) => <span style={{ fontSize: 12.5, color: isDarkMode ? '#cbd5e1' : '#475569' }}>{text}</span>,
                     },
                     {
                       title: 'Date',
-                      dataIndex: 'bookingDate',
+                      dataIndex: 'createdAt',
                       key: 'bookingDate',
-                      render: (text) => <span style={{ fontSize: 13 }}>{text}</span>,
+                      render: (val, record) => (
+                        <span style={{ fontSize: 13 }}>
+                          {record.bookingDate ||
+                            (val
+                              ? new Date(val).toLocaleDateString('en-GB', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })
+                              : '—')}
+                        </span>
+                      ),
                     },
                     {
                       title: 'Amount Paid',
@@ -1685,7 +1600,9 @@ export const GymDetailsView = ({
                       key: 'amount',
                       render: (amount, record) => (
                         <div>
-                          <strong style={{ color: '#16a34a', fontSize: 13 }}>₹{Number(amount || 0).toLocaleString('en-IN')}</strong>
+                          <div style={{ fontWeight: 600, fontSize: 13, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                            ₹{Number(amount || 0).toLocaleString('en-IN')}
+                          </div>
                           <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase' }}>{record.paymentMode}</div>
                         </div>
                       ),
@@ -1709,29 +1626,35 @@ export const GymDetailsView = ({
             key: 'classes',
             label: (
               <span>
-                <TeamOutlined /> Group Classes ({createdSections.length})
+                <TeamOutlined /> Group Classes ({sectionsSummary.totalClasses})
               </span>
             ),
             children: (
               <Card
                 title={
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-                    <div>
-                      <span style={{ fontSize: 16, fontWeight: 700 }}>Created Group Classes & Batches for {gym.name}</span>
-                      <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                        All workout sessions, batches, and group fitness classes configured for this gym.
-                      </div>
-                    </div>
-                    <Button
-                      type="default"
-                      icon={<CalendarOutlined />}
-                      onClick={() => {
-                        setBookingTypeFilter('GROUP_CLASS');
-                        setActiveTab('bookings');
-                      }}
-                    >
-                      View Group Class Bookings ({bookingCounts.groupClasses}) ➔
-                    </Button>
+                    <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                      Group Classes & Batches
+                    </span>
+                    <Space wrap>
+                      <Input
+                        placeholder="Search class, category, or trainer..."
+                        prefix={<SearchOutlined />}
+                        value={sectionSearch}
+                        onChange={(e) => setSectionSearch(e.target.value)}
+                        style={{ width: 250, borderRadius: 'var(--radius-base)' }}
+                        allowClear
+                      />
+                      <Select
+                        value={sectionStatusFilter}
+                        onChange={setSectionStatusFilter}
+                        style={{ width: 130 }}
+                      >
+                        <Option value="All">All Status</Option>
+                        <Option value="Active">Active</Option>
+                        <Option value="Inactive">Inactive</Option>
+                      </Select>
+                    </Space>
                   </div>
                 }
                 style={{
@@ -1741,36 +1664,36 @@ export const GymDetailsView = ({
                 }}
               >
                 {/* Stats Summary Cards */}
-                <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
+                <Row gutter={[12, 12]} style={{ marginBottom: 20 }}>
                   <Col xs={12} sm={6}>
-                    <div style={{ padding: '12px 16px', borderRadius: 10, backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc', border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}` }}>
-                      <Text type="secondary" style={{ fontSize: 11, fontWeight: 700 }}>TOTAL CLASSES</Text>
-                      <div style={{ fontSize: 20, fontWeight: 800, color: '#ea580c', marginTop: 4 }}>
-                        {createdSections.length}
+                    <div style={{ padding: '12px 14px', borderRadius: 8, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
+                      <Text type="secondary" style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.02em' }}>TOTAL CLASSES</Text>
+                      <div style={{ fontSize: 18, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', marginTop: 4 }}>
+                        {sectionsSummary.totalClasses}
                       </div>
                     </div>
                   </Col>
                   <Col xs={12} sm={6}>
-                    <div style={{ padding: '12px 16px', borderRadius: 10, backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc', border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}` }}>
-                      <Text type="secondary" style={{ fontSize: 11, fontWeight: 700 }}>ACTIVE BATCHES</Text>
-                      <div style={{ fontSize: 20, fontWeight: 800, color: '#16a34a', marginTop: 4 }}>
-                        {createdSections.filter((s) => s.isActive !== false).length}
+                    <div style={{ padding: '12px 14px', borderRadius: 8, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
+                      <Text type="secondary" style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.02em' }}>ACTIVE BATCHES</Text>
+                      <div style={{ fontSize: 18, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', marginTop: 4 }}>
+                        {sectionsSummary.activeBatches}
                       </div>
                     </div>
                   </Col>
                   <Col xs={12} sm={6}>
-                    <div style={{ padding: '12px 16px', borderRadius: 10, backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc', border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}` }}>
-                      <Text type="secondary" style={{ fontSize: 11, fontWeight: 700 }}>TOTAL ENROLLMENTS</Text>
-                      <div style={{ fontSize: 20, fontWeight: 800, color: '#2563eb', marginTop: 4 }}>
-                        {createdSections.reduce((sum, s) => sum + (s.enrolledCount || 0), 0)}
+                    <div style={{ padding: '12px 14px', borderRadius: 8, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
+                      <Text type="secondary" style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.02em' }}>TOTAL ENROLLMENTS</Text>
+                      <div style={{ fontSize: 18, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', marginTop: 4 }}>
+                        {sectionsSummary.totalEnrollments}
                       </div>
                     </div>
                   </Col>
                   <Col xs={12} sm={6}>
-                    <div style={{ padding: '12px 16px', borderRadius: 10, backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc', border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}` }}>
-                      <Text type="secondary" style={{ fontSize: 11, fontWeight: 700 }}>TOTAL CAPACITY</Text>
-                      <div style={{ fontSize: 20, fontWeight: 800, color: '#9333ea', marginTop: 4 }}>
-                        {createdSections.reduce((sum, s) => sum + (s.maxCapacity || 0), 0)} Seats
+                    <div style={{ padding: '12px 14px', borderRadius: 8, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
+                      <Text type="secondary" style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.02em' }}>TOTAL CAPACITY</Text>
+                      <div style={{ fontSize: 18, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', marginTop: 4 }}>
+                        {sectionsSummary.totalCapacity} Seats
                       </div>
                     </div>
                   </Col>
@@ -1778,38 +1701,52 @@ export const GymDetailsView = ({
 
                 <Table
                   dataSource={createdSections}
-                  loading={isLoadingGymData}
+                  loading={sectionsLoading}
                   rowKey={(record) => record._id || record.id || record.title}
-                  pagination={{ pageSize: 6 }}
+                  pagination={{
+                    current: sectionPage,
+                    pageSize: sectionPageSize,
+                    total: sectionsPagination.total,
+                    showSizeChanger: true,
+                    pageSizeOptions: ['8', '15', '30'],
+                    showTotal: (total) => `Total ${total} classes`,
+                    onChange: (page, size) => {
+                      setSectionPage(page);
+                      setSectionPageSize(size);
+                    },
+                  }}
                   columns={[
                     {
                       title: 'Class Name & Category',
                       key: 'title',
-                      render: (_, record) => {
-                        const cat = (record.category || 'general').toLowerCase();
-                        let tagColor = 'blue';
-                        if (cat.includes('yoga')) tagColor = 'purple';
-                        else if (cat.includes('hiit')) tagColor = 'volcano';
-                        else if (cat.includes('zumba')) tagColor = 'magenta';
-                        else if (cat.includes('crossfit')) tagColor = 'orange';
-                        else if (cat.includes('boxing')) tagColor = 'red';
-
-                        return (
-                          <div>
-                            <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-color)' }}>
-                              {record.title || record.name || 'Untitled Class'}
-                            </div>
-                            <Space size={4} style={{ marginTop: 4 }}>
-                              <Tag color={tagColor} style={{ borderRadius: 6, textTransform: 'capitalize', fontWeight: 600 }}>
-                                {record.category || 'Group Class'}
-                              </Tag>
-                              {record.durationDays ? (
-                                <Tag style={{ borderRadius: 6 }}>{record.durationDays} Days Plan</Tag>
-                              ) : null}
-                            </Space>
+                      render: (_, record) => (
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--text-color)' }}>
+                            {record.title || record.name || 'Untitled Class'}
                           </div>
-                        );
-                      },
+                          <Space size={6} style={{ marginTop: 4 }}>
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                fontSize: 11,
+                                fontWeight: 500,
+                                padding: '1px 7px',
+                                borderRadius: 5,
+                                textTransform: 'capitalize',
+                                backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                                color: isDarkMode ? '#cbd5e1' : '#475569',
+                              }}
+                            >
+                              {record.category || 'Group Class'}
+                            </span>
+                            {record.durationDays ? (
+                              <span style={{ fontSize: 11.5, color: '#64748b' }}>
+                                {record.durationDays} Days Plan
+                              </span>
+                            ) : null}
+                          </Space>
+                        </div>
+                      ),
                     },
                     {
                       title: 'Trainer',
@@ -1818,7 +1755,7 @@ export const GymDetailsView = ({
                         const trainerName =
                           typeof record.trainerId === 'object' && record.trainerId?.name
                             ? record.trainerId.name
-                            : record.trainerName || 'Assigned Instructor';
+                            : record.trainerName || 'Unassigned';
                         const trainerPhone =
                           typeof record.trainerId === 'object' && record.trainerId?.phone
                             ? record.trainerId.phone
@@ -1843,18 +1780,24 @@ export const GymDetailsView = ({
                             <Avatar
                               size={34}
                               icon={<UserOutlined />}
-                              style={{ backgroundColor: '#fef3c7', color: '#d97706', flexShrink: 0 }}
+                              style={{
+                                backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                                color: isDarkMode ? '#94a3b8' : '#64748b',
+                                flexShrink: 0,
+                              }}
                             />
                             <div>
                               <div style={{ fontWeight: 600, fontSize: 13 }}>{trainerName}</div>
-                              <div style={{ fontSize: 11, color: '#64748b' }}>
-                                {specialization || trainerPhone || 'Lead Coach'}
-                              </div>
+                              {(specialization || trainerPhone) && (
+                                <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                                  {specialization || trainerPhone}
+                                </div>
+                              )}
                               {trainerRating > 0 && (
-                                <div style={{ fontSize: 11, color: '#d97706', display: 'flex', alignItems: 'center', gap: 3, marginTop: 2 }}>
+                                <div style={{ fontSize: 11, color: '#64748b', display: 'flex', alignItems: 'center', gap: 3, marginTop: 2 }}>
                                   <StarFilled style={{ fontSize: 10, color: '#f59e0b' }} />
-                                  <strong>{trainerRating.toFixed(1)}</strong>
-                                  {trainerReviews > 0 ? <span style={{ color: '#64748b' }}>({trainerReviews})</span> : null}
+                                  <span style={{ fontWeight: 500, color: isDarkMode ? '#e2e8f0' : '#334155' }}>{trainerRating.toFixed(1)}</span>
+                                  {trainerReviews > 0 ? <span>({trainerReviews})</span> : null}
                                 </div>
                               )}
                             </div>
@@ -1868,29 +1811,39 @@ export const GymDetailsView = ({
                       render: (_, record) => {
                         const days = Array.isArray(record.activeDays) && record.activeDays.length > 0
                           ? record.activeDays
-                          : ['Mon', 'Wed', 'Fri'];
+                          : [];
                         const timeSlot = record.startTime && record.endTime
-                          ? `${record.startTime} - ${record.endTime}`
-                          : record.timeSlot || 'Batch Time TBA';
+                          ? `${record.startTime} – ${record.endTime}`
+                          : record.timeSlot || '—';
 
                         return (
                           <div>
-                            <div style={{ fontFamily: 'monospace', fontWeight: 600, fontSize: 12, color: 'var(--text-color)' }}>
-                              <ClockCircleOutlined style={{ marginRight: 4, color: '#2563eb' }} />
+                            <div style={{ fontWeight: 500, fontSize: 12.5, fontVariantNumeric: 'tabular-nums', color: 'var(--text-color)' }}>
                               {timeSlot}
                             </div>
-                            <div style={{ marginTop: 4, display: 'flex', gap: 3, flexWrap: 'wrap' }}>
-                              {days.slice(0, 4).map((d) => (
-                                <Tag key={d} style={{ fontSize: 10, margin: 0, padding: '0 4px', borderRadius: 4 }}>
-                                  {String(d).slice(0, 3)}
-                                </Tag>
-                              ))}
-                              {days.length > 4 ? (
-                                <Tag key="more" style={{ fontSize: 10, margin: 0, padding: '0 4px', borderRadius: 4 }}>
-                                  +{days.length - 4}
-                                </Tag>
-                              ) : null}
-                            </div>
+                            {days.length > 0 && (
+                              <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                                {days.slice(0, 4).map((d) => (
+                                  <span
+                                    key={d}
+                                    style={{
+                                      fontSize: 10.5,
+                                      padding: '1px 5px',
+                                      borderRadius: 4,
+                                      backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                                      color: isDarkMode ? '#94a3b8' : '#64748b',
+                                    }}
+                                  >
+                                    {String(d).slice(0, 3)}
+                                  </span>
+                                ))}
+                                {days.length > 4 ? (
+                                  <span style={{ fontSize: 10.5, color: '#64748b' }}>
+                                    +{days.length - 4}
+                                  </span>
+                                ) : null}
+                              </div>
+                            )}
                           </div>
                         );
                       },
@@ -1898,22 +1851,22 @@ export const GymDetailsView = ({
                     {
                       title: 'Capacity & Enrolled',
                       key: 'capacity',
-                      width: 180,
+                      width: 170,
                       render: (_, record) => {
                         const enrolled = Number(record.enrolledCount || 0);
-                        const capacity = Number(record.maxCapacity || 20);
-                        const percent = Math.min(100, Math.round((enrolled / capacity) * 100));
+                        const capacity = Number(record.maxCapacity || 0);
+                        const percent = capacity > 0 ? Math.min(100, Math.round((enrolled / capacity) * 100)) : 0;
                         return (
                           <div>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 4 }}>
-                              <span style={{ fontWeight: 600 }}>{enrolled} Enrolled</span>
-                              <span style={{ color: '#64748b' }}>Max {capacity}</span>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 4 }}>
+                              <span style={{ fontWeight: 500 }}>{enrolled} Enrolled</span>
+                              <span style={{ color: '#64748b' }}>{capacity > 0 ? `Max ${capacity}` : '—'}</span>
                             </div>
                             <Progress
                               percent={percent}
                               size="small"
-                              status={percent >= 90 ? 'exception' : 'active'}
-                              strokeColor={percent >= 90 ? '#ef4444' : percent >= 60 ? '#f59e0b' : '#10b981'}
+                              showInfo={false}
+                              strokeColor={percent >= 90 ? '#ef4444' : '#475569'}
                             />
                           </div>
                         );
@@ -1924,9 +1877,9 @@ export const GymDetailsView = ({
                       dataIndex: 'cost',
                       key: 'cost',
                       render: (cost) => (
-                        <strong style={{ color: '#16a34a', fontSize: 14 }}>
+                        <span style={{ fontWeight: 600, fontSize: 13.5, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
                           ₹{Number(cost || 0).toLocaleString('en-IN')}
-                        </strong>
+                        </span>
                       ),
                     },
                     {
@@ -1934,11 +1887,7 @@ export const GymDetailsView = ({
                       key: 'status',
                       render: (_, record) => {
                         const active = record.isActive !== false;
-                        return (
-                          <Tag color={active ? 'success' : 'default'} style={{ borderRadius: 6, fontWeight: 600 }}>
-                            {active ? 'Active' : 'Inactive'}
-                          </Tag>
-                        );
+                        return <Badge status={active ? 'success' : 'default'} text={active ? 'Active' : 'Inactive'} />;
                       },
                     },
                     {
@@ -1948,7 +1897,7 @@ export const GymDetailsView = ({
                         <Button
                           type="link"
                           size="small"
-                          icon={<EyeOutlined />}
+                          style={{ padding: 0, fontWeight: 500 }}
                           onClick={() => {
                             setSelectedSectionForModal(record);
                             setIsSectionModalOpen(true);
@@ -1971,14 +1920,31 @@ export const GymDetailsView = ({
               </span>
             ),
             children: (() => {
+              const standardPlans = [];
+              if (gym.pricingPlans?.monthly) {
+                standardPlans.push({ name: 'Monthly Plan', badge: 'Monthly', duration: '30 Days', price: gym.pricingPlans.monthly });
+              }
+              if (gym.pricingPlans?.quarterly) {
+                standardPlans.push({ name: 'Quarterly Plan', badge: 'Quarterly', duration: '90 Days', price: gym.pricingPlans.quarterly });
+              }
+              if (gym.pricingPlans?.halfYearly) {
+                standardPlans.push({ name: 'Half Yearly Plan', badge: 'Half Yearly', duration: '180 Days', price: gym.pricingPlans.halfYearly });
+              }
+              if (gym.pricingPlans?.annual) {
+                standardPlans.push({ name: 'Annual Plan', badge: 'Annual', duration: '365 Days', price: gym.pricingPlans.annual });
+              }
+
               const plans = (Array.isArray(gym.customPricingPlans) && gym.customPricingPlans.length > 0)
                 ? gym.customPricingPlans
-                : [
-                    { name: 'Monthly Plan', badge: 'Monthly', duration: '30 Days', price: gym.pricingPlans?.monthly || 1299, description: 'Standard 30-day recurring membership.', features: ['Access to all gym facilities', 'Free group workout classes', 'Locker and shower facility', 'Trainer guidance on floor'] },
-                    { name: 'Quarterly Plan', badge: 'Quarterly', duration: '90 Days', price: gym.pricingPlans?.quarterly || 3299, savingsText: gym.pricingPlans?.monthly ? `Save ₹${Math.max(0, (gym.pricingPlans.monthly * 3 - (gym.pricingPlans?.quarterly || 3299))).toLocaleString('en-IN')}` : '', description: '3-month structured fitness package.', features: ['Access to all gym facilities', 'Free group workout classes', 'Locker and shower facility', '1 Guest pass per month', '2 Complimentary PT Sessions'] },
-                    { name: 'Half Yearly Plan', badge: 'Half Yearly', duration: '180 Days', price: gym.pricingPlans?.halfYearly || 5999, savingsText: gym.pricingPlans?.monthly ? `Save ₹${Math.max(0, (gym.pricingPlans.monthly * 6 - (gym.pricingPlans?.halfYearly || 5999))).toLocaleString('en-IN')}` : '', description: '6-month transformation package.', features: ['Access to all gym facilities', 'Free group workout classes', 'Locker and shower facility', '1 Guest pass per month', 'Personalized nutrition guidance', '4 Complimentary PT Sessions'] },
-                    { name: 'Annual Plan', badge: 'Annual', duration: '365 Days', price: gym.pricingPlans?.annual || 11999, savingsText: gym.pricingPlans?.monthly ? `Save ₹${Math.max(0, (gym.pricingPlans.monthly * 12 - (gym.pricingPlans?.annual || 11999))).toLocaleString('en-IN')}` : '', description: 'All-inclusive annual membership with priority perks.', features: ['Access to all gym facilities', 'Free group workout classes', 'Locker and shower facility', '2 Guest passes per month', 'Personalized nutrition guidance', 'Free steam & sauna access'] },
-                  ];
+                : standardPlans;
+
+              if (plans.length === 0) {
+                return (
+                  <Card style={{ borderRadius: 14, backgroundColor: 'var(--bg-surface-elevated)', borderColor: 'var(--border-color)' }}>
+                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No membership plans configured" />
+                  </Card>
+                );
+              }
 
               return (
                 <Row gutter={[20, 20]}>
@@ -2037,6 +2003,145 @@ export const GymDetailsView = ({
             })(),
           },
           {
+            key: 'subscription',
+            label: (
+              <span>
+                <SafetyCertificateOutlined /> Subscription
+              </span>
+            ),
+            children: (
+              <Row gutter={[20, 20]}>
+                <Col xs={24} lg={15}>
+                  <Card
+                    title={
+                      <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                        SaaS Subscription Tier
+                      </span>
+                    }
+                    style={{
+                      borderRadius: 14,
+                      backgroundColor: 'var(--bg-surface-elevated)',
+                      borderColor: 'var(--border-color)',
+                    }}
+                  >
+                    <div style={{ fontSize: 13, color: '#64748b', marginBottom: 14 }}>
+                      Select the platform tier for <strong style={{ color: isDarkMode ? '#f8fafc' : '#0f172a', fontWeight: 600 }}>{gym.name}</strong>:
+                    </div>
+                    <Radio.Group
+                      value={subType}
+                      onChange={(e) => setSubType(e.target.value)}
+                      style={{ width: '100%' }}
+                    >
+                      <Space direction="vertical" style={{ width: '100%' }} size={10}>
+                        {[
+                          {
+                            value: 'Hybrid',
+                            title: 'Hybrid Tier (₹4,999/mo)',
+                            desc: 'Full GMS ERP + GYMEZY App Marketplace Listing',
+                          },
+                          {
+                            value: 'App Only',
+                            title: 'App Only (₹2,999/mo)',
+                            desc: 'Discovery Marketplace & App Walk-In Bookings',
+                          },
+                          {
+                            value: 'GMS',
+                            title: 'GMS Software (₹2,499/mo)',
+                            desc: 'Standalone Gym Management Software (Members, Attendance, Billing)',
+                          },
+                          {
+                            value: 'Listing Only',
+                            title: 'Listing Only (₹999/mo)',
+                            desc: 'Basic directory presence on GYMEZY discovery',
+                          },
+                        ].map((tier) => (
+                          <div
+                            key={tier.value}
+                            onClick={() => setSubType(tier.value)}
+                            style={{
+                              padding: '12px 14px',
+                              borderRadius: 8,
+                              border: `1px solid ${
+                                subType === tier.value
+                                  ? 'var(--color-primary)'
+                                  : isDarkMode ? '#1e293b' : '#e2e8f0'
+                              }`,
+                              backgroundColor:
+                                subType === tier.value
+                                  ? isDarkMode ? 'rgba(22, 119, 255, 0.08)' : '#f8fafc'
+                                  : 'transparent',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Radio value={tier.value} style={{ fontWeight: 600, fontSize: 13.5 }}>
+                              {tier.title}
+                            </Radio>
+                            <div style={{ fontSize: 12, color: '#64748b', paddingLeft: 24, marginTop: 2 }}>
+                              {tier.desc}
+                            </div>
+                          </div>
+                        ))}
+                      </Space>
+                    </Radio.Group>
+                  </Card>
+                </Col>
+
+                <Col xs={24} lg={9}>
+                  <Card
+                    title={
+                      <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                        Billing & Status Governance
+                      </span>
+                    }
+                    style={{
+                      borderRadius: 14,
+                      backgroundColor: 'var(--bg-surface-elevated)',
+                      borderColor: 'var(--border-color)',
+                    }}
+                  >
+                    <Descriptions column={1} size="small" style={{ marginBottom: 16 }}>
+                      <Descriptions.Item label="Current Tier">
+                        <span style={{ fontWeight: 600 }}>{gym.subscriptionType || 'Hybrid'}</span>
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Commission Rate">
+                        <span style={{ fontWeight: 600 }}>{gym.commissionRate ?? gym.platformCommission ?? 10}%</span>
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Settlement">
+                        <span>{gym.settlementCycle || gym.bankDetails?.payoutSchedule || 'Daily (T+1)'}</span>
+                      </Descriptions.Item>
+                    </Descriptions>
+
+                    <div style={{ marginBottom: 16 }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 500, color: isDarkMode ? '#cbd5e1' : '#334155', marginBottom: 6 }}>
+                        Subscription Status
+                      </div>
+                      <Select
+                        value={subStatus}
+                        onChange={setSubStatus}
+                        style={{ width: '100%' }}
+                      >
+                        <Option value="Active">Active</Option>
+                        <Option value="Expiring Soon">Expiring Soon</Option>
+                        <Option value="On Hold">On Hold</Option>
+                        <Option value="Cancelled">Cancelled</Option>
+                      </Select>
+                    </div>
+
+                    <Button
+                      type="primary"
+                      block
+                      loading={savingSubscription}
+                      onClick={handleSaveSubscriptionPlan}
+                      style={{ fontWeight: 500, borderRadius: 'var(--radius-base)', height: 38 }}
+                    >
+                      Save Subscription Changes
+                    </Button>
+                  </Card>
+                </Col>
+              </Row>
+            ),
+          },
+          {
             key: 'gallery',
             label: (
               <span>
@@ -2082,6 +2187,8 @@ export const GymDetailsView = ({
                           ? gym.galleryPhotos
                           : Array.isArray(gym.images) && gym.images.length > 0
                           ? gym.images
+                          : Array.isArray(gym.photos) && gym.photos.length > 0
+                          ? gym.photos
                           : []
                       )
                         .map((item) => {
@@ -2093,19 +2200,34 @@ export const GymDetailsView = ({
                         })
                         .filter(Boolean);
 
-                      const displayPhotos =
-                        uploadedPhotos.length > 0
-                          ? uploadedPhotos
-                          : [
-                              'https://images.unsplash.com/photo-1540497077202-7c8a3999166f?q=80&w=400&auto=format&fit=crop',
-                              'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?q=80&w=400&auto=format&fit=crop',
-                              'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?q=80&w=400&auto=format&fit=crop',
-                              'https://images.unsplash.com/photo-1517838277536-f5f99be501cd?q=80&w=400&auto=format&fit=crop',
-                            ];
+                      if (uploadedPhotos.length === 0) {
+                        return (
+                          <div
+                            style={{
+                              height: 200,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
+                              borderRadius: 10,
+                              border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
+                            }}
+                          >
+                            <Empty
+                              image={Empty.PRESENTED_IMAGE_SIMPLE}
+                              description={
+                                <span style={{ color: '#64748b', fontSize: 13 }}>
+                                  No facility photos uploaded
+                                </span>
+                              }
+                            />
+                          </div>
+                        );
+                      }
 
                       return (
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14 }}>
-                          {displayPhotos.map((imgUrl, i) => (
+                          {uploadedPhotos.map((imgUrl, i) => (
                             <Image
                               key={i}
                               src={imgUrl}
@@ -2127,7 +2249,7 @@ export const GymDetailsView = ({
               const count = gymReviewsData?.reviewsCount ?? gym.reviewsCount ?? (Array.isArray(gym.ratings) ? gym.ratings.length : 0);
               return (
                 <span>
-                  <StarFilled style={{ color: '#f59e0b' }} /> Reviews & Ratings ({count})
+                  <StarFilled /> Reviews & Ratings ({count})
                 </span>
               );
             })(),
