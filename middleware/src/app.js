@@ -90,6 +90,40 @@ app.get('/', (_req, res) => {
   });
 });
 
+// Deep-link redirect page for shared gym URLs (clickable HTTPS -> opens GYMEZY app)
+app.get('/api/v1/share/gym/:gymId', (req, res) => {
+  const safeId = String(req.params.gymId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const deepLink = safeId ? `gymezy://gym/${safeId}` : 'gymezy://home';
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"
+  );
+  res.status(200).send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="refresh" content="0;url=${deepLink}" />
+  <title>Open in GYMEZY</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; background: #0f172a; color: #f8fafc; text-align: center; padding: 24px; }
+    .card { max-width: 360px; background: #1e293b; border-radius: 16px; padding: 28px 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p { font-size: 14px; color: #94a3b8; margin: 0 0 20px; }
+    a.btn { display: inline-block; background: #003882; color: #ffffff; text-decoration: none; font-weight: 700; padding: 12px 24px; border-radius: 10px; font-size: 15px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Opening GYMEZY...</h1>
+    <p>Tap below if the GYMEZY app does not open automatically.</p>
+    <a class="btn" href="${deepLink}">Open in GYMEZY App</a>
+  </div>
+  <script>window.location.replace("${deepLink}");</script>
+</body>
+</html>`);
+});
+
 // Mount API v1 Routes
 app.use('/api/v1', apiRouter);
 

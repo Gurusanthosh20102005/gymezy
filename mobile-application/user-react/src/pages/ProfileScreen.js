@@ -153,7 +153,7 @@ const TERMS_SECTIONS = [
   },
 ];
 
-export const ProfileScreen = ({ navigation, onNavigateToBookings, onNavigateToMemberships }) => {
+export const ProfileScreen = ({ navigation, onNavigateToExplore, onNavigateToBookings, onNavigateToMemberships }) => {
   const { isDark, colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { bookings, memberships } = useBookingRepository();
@@ -162,11 +162,17 @@ export const ProfileScreen = ({ navigation, onNavigateToBookings, onNavigateToMe
 
   // User Profile State
   const [userName, setUserName] = useState(user?.fullName || 'Alex Morgan');
-  const [userEmail, setUserEmail] = useState(user?.email || 'alex.morgan@fitness.io');
-  const [userPhone, setUserPhone] = useState(user?.phone || '+91 98765 43210');
-  const [userGender, setUserGender] = useState(user?.gender === 'FEMALE' ? 'Female' : 'Male');
+  const [userEmail, setUserEmail] = useState(user?.email || '');
+  const [userPhone, setUserPhone] = useState(user?.phone || '');
+  const [userGender, setUserGender] = useState(
+    user?.gender === 'FEMALE' || user?.gender === 'Female'
+      ? 'Female'
+      : user?.gender === 'OTHER' || user?.gender === 'Other'
+      ? 'Other'
+      : 'Male'
+  );
   const [userEmergencyContact, setUserEmergencyContact] = useState(
-    user?.emergencyContact || '+91 98123 45678 (Spouse)'
+    user?.emergencyContact || ''
   );
   const avatarUrl = getSafeImageUri(user?.avatar) || DEFAULT_AVATAR;
 
@@ -1786,6 +1792,12 @@ export const ProfileScreen = ({ navigation, onNavigateToBookings, onNavigateToMe
                 })}
               </View>
 
+              {!!editProfileError && (
+                <Text style={{ color: '#EF4444', fontSize: 12.5, fontWeight: '600', marginBottom: 10, textAlign: 'center' }}>
+                  {editProfileError}
+                </Text>
+              )}
+
               {/* Save Button */}
               <TouchableOpacity
                 activeOpacity={0.85}
@@ -2585,6 +2597,7 @@ export const ProfileScreen = ({ navigation, onNavigateToBookings, onNavigateToMe
       <BookmarkedGymsModal
         visible={showBookmarksModal}
         onClose={() => setShowBookmarksModal(false)}
+        onExploreGyms={onNavigateToExplore}
         navigation={navigation}
       />
     </View>

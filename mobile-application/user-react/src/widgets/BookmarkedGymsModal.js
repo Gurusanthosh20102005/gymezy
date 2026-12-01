@@ -22,6 +22,7 @@ const SCREEN_HEIGHT = Dimensions.get('window').height;
 export const BookmarkedGymsModal = ({
   visible,
   onClose,
+  onExploreGyms,
   navigation,
   userLocation,
 }) => {
@@ -133,7 +134,14 @@ export const BookmarkedGymsModal = ({
                   Tap the bookmark icon on any gym card while exploring to save your favorite fitness centers here.
                 </Text>
                 <TouchableOpacity
-                  onPress={onClose}
+                  onPress={() => {
+                    onClose?.();
+                    if (onExploreGyms) {
+                      onExploreGyms();
+                    } else {
+                      navigation?.navigate?.('HomeTabs');
+                    }
+                  }}
                   style={[styles.exploreBtn, { backgroundColor: AppColors.primaryColor }]}
                   activeOpacity={0.8}
                 >

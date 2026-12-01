@@ -857,9 +857,6 @@ export const CheckInScreen = ({ navigation, route }) => {
               <Text style={[styles.resultsTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
                 Recent Members
               </Text>
-              <TouchableOpacity onPress={() => setSearchQuery('Arun')}>
-                <Text style={styles.clearSearchLink}>View All</Text>
-              </TouchableOpacity>
             </View>
 
             {liveMembers.slice(0, 10).map((m) => {

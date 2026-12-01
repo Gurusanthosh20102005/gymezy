@@ -161,7 +161,7 @@ const buildGymPlans = (gym) => {
     .forEach((p, idx) => {
       const paidM = Math.max(1, Number(p.paidMonths || p.months || 1));
       const freeM = Math.max(0, Number(p.freeMonths || 0));
-      const dDays = Math.max(1, Number(p.durationDays) || (paidM + freeM) * 30);
+      const dDays = Math.max(1, Number(p.durationDays) || parseInt(p.duration, 10) || (paidM + freeM) * 30);
       const price = Number(p.price || 0);
       const key = p.id || `custom_${idx}`;
       plansObj[key] = {
@@ -172,6 +172,7 @@ const buildGymPlans = (gym) => {
         freeMonths: freeM,
         name: p.name || `${paidM}${freeM > 0 ? `+${freeM}` : ''} Months Plan`,
         price,
+        durationDays: dDays,
         duration: p.duration || `${dDays} Days`,
         label: `₹${price.toLocaleString('en-IN')} / ${paidM}${freeM > 0 ? `+${freeM}` : ''} mo`,
         sublabel: freeM > 0 ? `${paidM} Paid + ${freeM} Free (${dDays} days)` : `Valid for ${dDays} days`,
@@ -486,7 +487,15 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
 
   const totalAmount = planPrice + actualTrainerFee;
 
+  const selectedPlanName = plans[selectedPlan]?.isCustom
+    ? (plans[selectedPlan]?.name || 'Custom Plan')
+    : selectedPlan;
+
   const getDurationDays = useCallback(() => {
+    const planObj = plans[selectedPlan];
+    if (planObj?.isCustom) {
+      return Math.max(1, Number(planObj.durationDays) || parseInt(planObj.duration, 10) || ((Number(planObj.paidMonths || 1) + Number(planObj.freeMonths || 0)) * 30));
+    }
     return selectedPlan === 'Monthly'
       ? 30
       : selectedPlan === 'Quarterly'
@@ -494,7 +503,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
       : selectedPlan === 'Half Yearly'
       ? 180
       : 365;
-  }, [selectedPlan]);
+  }, [plans, selectedPlan]);
 
   const endDate = useMemo(() => {
     const validStart = startDate instanceof Date && !Number.isNaN(startDate.getTime()) ? startDate : new Date();
@@ -552,6 +561,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
       const selectedDayStart = new Date(validStartDate.getFullYear(), validStartDate.getMonth(), validStartDate.getDate());
       const expectedStatus = selectedDayStart > todayStart ? 'Upcoming' : 'Active';
 
+      const currentPlan = plans[selectedPlan];
       const payload = {
         gymId: gym?._id || gym?.id || gym?.partnerId,
         membershipTier: currentPlan?.isCustom ? 'Custom' : selectedPlan,
@@ -568,7 +578,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
       const result = await paymentService.payWithRazorpay({
         flowType: 'MEMBERSHIP_PURCHASE',
         payload,
-        description: `${selectedPlan} Membership - ${gym.name}`,
+        description: `${selectedPlanName} Membership - ${gym.name}`,
         prefill: {
           name: user?.fullName || user?.name || '',
           email: user?.email || '',
@@ -584,18 +594,22 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
         membershipId: generatedId,
         _id: uniqueDocId,
         customerId: customerDisplayName,
+        gymId: result?.gymId?._id || result?.gymId || gym?._id || gym?.id || gym?.partnerId,
+        gym: gym || result?.gymId || null,
         gymName: gym.name,
         gymLocation: gym.location,
         gymImageUrl: gym.imageUrl,
-        planName: `${selectedPlan} Membership`,
+        membershipTier: currentPlan?.isCustom ? 'Custom' : selectedPlan,
+        planName: result?.planName || (currentPlan?.isCustom ? selectedPlanName : `${selectedPlanName} Membership`),
         durationDays: plans[selectedPlan]?.duration,
         amountPaid: result?.pricing?.totalAmount || totalAmount,
         startDate: formatDate(validStartDate),
-        endDate: formatDate(endDate),
+        endDate: result?.endDate ? formatDate(new Date(result.endDate)) : formatDate(endDate),
         rawStartDate: result?.startDate || startDateIso,
         paymentMode: 'Razorpay',
         status: result?.status || expectedStatus,
         hasPersonalTrainer: isSelectedWithTrainer,
+        trainerId: resolvedTrainerId,
         trainerName: isSelectedWithTrainer ? selectedTrainer : null,
         trainerSchedule: isSelectedWithTrainer ? trainerSchedule : null,
         trainerFee: actualTrainerFee,
@@ -665,7 +679,9 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
 
             <View style={styles.receiptRow}>
               <Text style={[styles.receiptLabel, { color: subtitleColor }]}>Membership Plan</Text>
-              <Text style={[styles.receiptValue, { color: textColor }]}>{confirmedMembership.planName}</Text>
+              <Text style={[styles.receiptValue, { color: textColor, flex: 1, textAlign: 'right', marginLeft: 12 }]} numberOfLines={2}>
+                {confirmedMembership.planName}
+              </Text>
             </View>
             <View style={[styles.receiptDivider, { backgroundColor: borderColor }]} />
 
@@ -967,7 +983,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
                 }}
               >
                 <Text style={{ fontSize: 12, color: primaryAccent, fontWeight: '600' }}>
-                  Showing {trainersList.filter((t) => t.name !== 'No Personal Trainer').length} personal trainer(s) assigned to {selectedPlan} Plan
+                  Showing {trainersList.filter((t) => t.name !== 'No Personal Trainer').length} personal trainer(s) assigned to {selectedPlanName} Plan
                 </Text>
               </View>
             )}
@@ -1025,7 +1041,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
                         <Text style={[styles.trainerRatingScore, { color: textColor }]}>
                           {t.rating} ({t.reviews})
                         </Text>
-                        <Text style={styles.trainerPriceText}>₹{Math.round(tFee)} / {selectedPlan}</Text>
+                        <Text style={styles.trainerPriceText}>₹{Math.round(tFee)} / {selectedPlanName}</Text>
                       </View>
                     )}
                     {!isNone && t.type && t.type !== 'Full-Time' && (
@@ -1190,7 +1206,9 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
             {!hasRealTrainer ? (
               <View>
                 <Text style={[styles.labelSmall, { color: subtitleColor }]}>Membership Plan</Text>
-                <Text style={[styles.planBigTitle, { color: textColor }]}>{selectedPlan} Plan</Text>
+                <Text style={[styles.planBigTitle, { color: textColor }]}>
+                  {plans[selectedPlan]?.isCustom ? selectedPlanName : `${selectedPlanName} Plan`}
+                </Text>
                 <Text style={styles.planBigPrice}>₹{Math.round(planPrice)}</Text>
                 <Text style={[styles.planBigDuration, { color: subtitleColor }]}>
                   Valid for {plans[selectedPlan]?.duration}
@@ -1202,7 +1220,9 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
                 <View style={[styles.receiptCard, { backgroundColor: cardColor, borderColor: borderColor, marginTop: 10 }]}>
                   <View style={styles.receiptRow}>
                     <Text style={[styles.receiptLabel, { color: subtitleColor }]}>Plan</Text>
-                    <Text style={[styles.receiptValue, { color: textColor }]}>{selectedPlan} Plan</Text>
+                    <Text style={[styles.receiptValue, { color: textColor }]}>
+                      {plans[selectedPlan]?.isCustom ? selectedPlanName : `${selectedPlanName} Plan`}
+                    </Text>
                   </View>
                   <View style={[styles.receiptDivider, { backgroundColor: borderColor }]} />
                   <View style={styles.receiptRow}>
@@ -1232,7 +1252,9 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
                 {/* Plan Card */}
                 <View style={[styles.reviewMiniCard, { backgroundColor: cardColor, borderColor: borderColor, marginTop: 14 }]}>
                   <View>
-                    <Text style={[styles.receiptValue, { color: textColor }]}>{selectedPlan} Membership</Text>
+                    <Text style={[styles.receiptValue, { color: textColor }]}>
+                      {plans[selectedPlan]?.isCustom ? selectedPlanName : `${selectedPlanName} Membership`}
+                    </Text>
                     <Text style={[styles.receiptLabel, { color: subtitleColor, marginTop: 2 }]}>
                       {plans[selectedPlan]?.duration}
                     </Text>
@@ -1329,7 +1351,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
             </Text>
             <View style={[styles.receiptCard, { backgroundColor: cardColor, borderColor: borderColor, marginTop: 10 }]}>
               <View style={styles.receiptRow}>
-                <Text style={[styles.receiptLabel, { color: subtitleColor }]}>Membership ({selectedPlan})</Text>
+                <Text style={[styles.receiptLabel, { color: subtitleColor }]}>Membership ({selectedPlanName})</Text>
                 <Text style={[styles.receiptValue, { color: textColor }]}>₹{Math.round(planPrice)}</Text>
               </View>
               {actualTrainerFee > 0 && (
@@ -1337,7 +1359,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
                   <View style={[styles.receiptDivider, { backgroundColor: borderColor }]} />
                   <View style={styles.receiptRow}>
                     <Text style={[styles.receiptLabel, { color: subtitleColor }]}>
-                      Personal Trainer ({selectedTrainer} • {selectedPlan})
+                      Personal Trainer ({selectedTrainer} • {selectedPlanName})
                     </Text>
                     <Text style={[styles.receiptValue, { color: textColor }]}>₹{Math.round(actualTrainerFee)}</Text>
                   </View>

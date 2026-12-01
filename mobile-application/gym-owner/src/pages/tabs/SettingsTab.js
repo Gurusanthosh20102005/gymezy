@@ -17,6 +17,7 @@ import {
   Linking,
   Dimensions,
   AppState,
+  BackHandler,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -113,72 +114,154 @@ const DEFAULT_WEEKLY_SCHEDULE = [
 
 const getNormalizedPricingPlans = (data) => {
   if (!data) return [];
-  if (Array.isArray(data.customPricingPlans) && data.customPricingPlans.length > 0) {
-    return data.customPricingPlans;
+  const p = data.pricingPlans && typeof data.pricingPlans === 'object' && !Array.isArray(data.pricingPlans)
+    ? data.pricingPlans
+    : {};
+  const customPlans = Array.isArray(data.customPricingPlans)
+    ? data.customPricingPlans
+    : (Array.isArray(data.pricingPlans) ? data.pricingPlans : []);
+
+  const monthlyPrice = Number(p.monthly || 1299);
+  const quarterlyPrice = Number(p.quarterly || 3299);
+  const halfYearlyPrice = Number(p.halfYearly || 5999);
+  const annualPrice = Number(p.annual || 11999);
+
+  const planMap = {};
+  const extraCustomPlans = [];
+  const STANDARD_TIER_IDS = new Set(['monthly', 'quarterly', 'half_yearly', 'halfYearly', 'annual']);
+
+  if (Array.isArray(customPlans)) {
+    customPlans.forEach((plan) => {
+      if (!plan) return;
+      const isExplicitCustom = Boolean(plan.isCustom) || String(plan.tierId || '').toLowerCase() === 'custom';
+      const tId = isExplicitCustom
+        ? null
+        : (plan.tierId || (
+          plan.badge?.toLowerCase().includes('month') || plan.duration?.includes('30') ? 'monthly' :
+            plan.badge?.toLowerCase().includes('quarter') || plan.duration?.includes('90') ? 'quarterly' :
+              plan.badge?.toLowerCase().includes('half') || plan.duration?.includes('180') ? 'half_yearly' :
+                plan.badge?.toLowerCase().includes('annual') || plan.badge?.toLowerCase().includes('year') || plan.duration?.includes('365') ? 'annual' : null
+        ));
+      if (tId && STANDARD_TIER_IDS.has(tId) && !isExplicitCustom) {
+        planMap[tId] = plan;
+      } else {
+        const paidM = Math.max(1, Number(plan.paidMonths || plan.months || 1));
+        const freeM = Math.max(0, Number(plan.freeMonths || 0));
+        const totalM = paidM + freeM;
+        const dDays = Math.max(1, Number(plan.durationDays) || parseInt(plan.duration, 10) || totalM * 30);
+        extraCustomPlans.push({
+          ...plan,
+          id: plan.id || `plan-custom-${extraCustomPlans.length + 1}`,
+          tierId: 'custom',
+          isCustom: true,
+          paidMonths: paidM,
+          freeMonths: freeM,
+          months: totalM,
+          durationDays: dDays,
+          duration: plan.duration || `${dDays} Days`,
+          badge: plan.badge || (freeM > 0 ? `${freeM} Month${freeM > 1 ? 's' : ''} Free` : 'Custom'),
+          savingsText: plan.savingsText || (freeM > 0 ? `${freeM} Month${freeM > 1 ? 's' : ''} Free` : ''),
+        });
+      }
+    });
   }
-  if (Array.isArray(data.pricingPlans) && data.pricingPlans.length > 0) {
-    return data.pricingPlans;
-  }
-  if (data.pricingPlans && typeof data.pricingPlans === 'object') {
-    const p = data.pricingPlans;
-    const plansList = [];
-    if (p.singleSession !== undefined) {
-      plansList.push({
-        id: 'plan-single',
-        name: 'Walk-In Day Pass',
-        badge: 'Walk-In',
-        price: Number(p.singleSession) || 0,
-        duration: '1 Day',
-      });
-    }
-    if (p.weeklyPass !== undefined) {
-      plansList.push({
-        id: 'plan-weekly',
-        name: 'Weekly Workout Pass',
-        badge: 'Weekly',
-        price: Number(p.weeklyPass) || 0,
-        duration: '7 Days',
-      });
-    }
-    if (p.monthly !== undefined) {
-      plansList.push({
-        id: 'plan-monthly',
-        name: '1-Month Membership',
-        badge: 'Monthly',
-        price: Number(p.monthly) || 0,
-        duration: '30 Days',
-      });
-    }
-    if (p.quarterly !== undefined) {
-      plansList.push({
-        id: 'plan-quarterly',
-        name: '3-Month Membership',
-        badge: 'Quarterly',
-        price: Number(p.quarterly) || 0,
-        duration: '90 Days',
-      });
-    }
-    if (p.halfYearly !== undefined) {
-      plansList.push({
-        id: 'plan-halfYearly',
-        name: '6-Month Membership',
-        badge: 'Half-Yearly',
-        price: Number(p.halfYearly) || 0,
-        duration: '180 Days',
-      });
-    }
-    if (p.annual !== undefined) {
-      plansList.push({
-        id: 'plan-annual',
-        name: '1-Year Annual Pass',
-        badge: 'Annual',
-        price: Number(p.annual) || 0,
-        duration: '365 Days',
-      });
-    }
-    return plansList;
-  }
-  return [];
+
+  const baseMonthly = planMap.monthly?.price !== undefined ? Number(planMap.monthly.price) : monthlyPrice;
+  const qPrice = planMap.quarterly?.price !== undefined ? Number(planMap.quarterly.price) : quarterlyPrice;
+  const hPrice = planMap.half_yearly?.price !== undefined ? Number(planMap.half_yearly.price) : (planMap.halfYearly?.price !== undefined ? Number(planMap.halfYearly.price) : halfYearlyPrice);
+  const aPrice = planMap.annual?.price !== undefined ? Number(planMap.annual.price) : annualPrice;
+
+  const hOverride = planMap.half_yearly || planMap.halfYearly;
+
+  return [
+    {
+      id: 'plan-monthly',
+      tierId: 'monthly',
+      isCustom: false,
+      name: planMap.monthly?.name || 'Monthly Plan',
+      badge: 'Monthly',
+      price: baseMonthly,
+      paidMonths: 1,
+      freeMonths: 0,
+      durationDays: 30,
+      duration: planMap.monthly?.duration || '30 Days',
+      description: planMap.monthly?.description || 'Standard 30-day recurring membership.',
+      features: planMap.monthly?.features || [
+        'Access to all gym facilities',
+        'Free group workout classes',
+        'Locker and shower facility',
+        'Trainer guidance on floor',
+      ],
+      popular: Boolean(planMap.monthly?.popular),
+    },
+    {
+      id: 'plan-quarterly',
+      tierId: 'quarterly',
+      isCustom: false,
+      name: planMap.quarterly?.name || 'Quarterly Plan',
+      badge: 'Quarterly',
+      price: qPrice,
+      paidMonths: 3,
+      freeMonths: 0,
+      durationDays: 90,
+      duration: planMap.quarterly?.duration || '90 Days',
+      description: planMap.quarterly?.description || '3-month structured fitness package.',
+      features: planMap.quarterly?.features || [
+        'Access to all gym facilities',
+        'Free group workout classes',
+        'Locker and shower facility',
+        '1 Guest pass per month',
+        '2 Complimentary PT Sessions',
+      ],
+      popular: planMap.quarterly?.popular !== undefined ? Boolean(planMap.quarterly.popular) : true,
+    },
+    {
+      id: 'plan-half-yearly',
+      tierId: 'half_yearly',
+      isCustom: false,
+      name: hOverride?.name || 'Half Yearly Plan',
+      badge: 'Half Yearly',
+      price: hPrice,
+      paidMonths: 6,
+      freeMonths: 0,
+      durationDays: 180,
+      duration: hOverride?.duration || '180 Days',
+      description: hOverride?.description || '6-month transformation package.',
+      features: hOverride?.features || [
+        'Access to all gym facilities',
+        'Free group workout classes',
+        'Locker and shower facility',
+        '1 Guest pass per month',
+        'Personalized nutrition guidance',
+        '4 Complimentary PT Sessions',
+      ],
+      popular: hOverride?.popular !== undefined ? Boolean(hOverride.popular) : true,
+    },
+    {
+      id: 'plan-annual',
+      tierId: 'annual',
+      isCustom: false,
+      name: planMap.annual?.name || 'Annual VIP Plan',
+      badge: 'Annual',
+      price: aPrice,
+      paidMonths: 12,
+      freeMonths: 0,
+      durationDays: 365,
+      duration: planMap.annual?.duration || '365 Days',
+      description: planMap.annual?.description || 'All-inclusive annual membership with priority perks.',
+      features: planMap.annual?.features || [
+        'Access to all gym facilities',
+        'Free group workout classes',
+        'Locker and shower facility',
+        '2 Guest passes per month',
+        'Personalized nutrition guidance',
+        'VIP Locker & Towel Service',
+        'Unlimited Steam & Sauna',
+      ],
+      popular: planMap.annual?.popular !== undefined ? Boolean(planMap.annual.popular) : true,
+    },
+    ...extraCustomPlans,
+  ];
 };
 
 export const SettingsTab = ({ topInset, navigation, onBack }) => {
@@ -193,6 +276,18 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
   // Active subview navigation:
   // 'MAIN' | 'GYM_PROFILE' | 'BASIC_PROFILE' | 'BANK_DETAILS' | 'TRAINER_PROFILE' | 'ADD_TRAINER' | 'EMPLOYEES' | 'ADD_EMPLOYEE'
   const [activeSection, setActiveSection] = useState('MAIN');
+
+  useEffect(() => {
+    const onHardwareBack = () => {
+      if (activeSection !== 'MAIN') {
+        setActiveSection('MAIN');
+        return true;
+      }
+      return false;
+    };
+    const subscription = BackHandler.addEventListener('hardwareBackPress', onHardwareBack);
+    return () => subscription.remove();
+  }, [activeSection]);
 
   // Backend Gym Data State
   const [gymData, setGymData] = useState(gym || null);
@@ -373,6 +468,20 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
   const [newRuleText, setNewRuleText] = useState('');
   const [newSafetyText, setNewSafetyText] = useState('');
 
+  // Gym System & Turnstile Configurations
+  const [turnstileTimeout, setTurnstileTimeout] = useState(5);
+  const [renewalGracePeriod, setRenewalGracePeriod] = useState(3);
+  const [isSavingSystemSettings, setIsSavingSystemSettings] = useState(false);
+
+  // Special Holidays & Planned Closures
+  const [holidayExceptions, setHolidayExceptions] = useState([]);
+  const [showAddHolidayModal, setShowAddHolidayModal] = useState(false);
+  const [holidayTitle, setHolidayTitle] = useState('');
+  const [holidayDate, setHolidayDate] = useState('');
+  const [holidayType, setHolidayType] = useState('Closed');
+  const [holidayHours, setHolidayHours] = useState('');
+  const [holidayNotes, setHolidayNotes] = useState('');
+
   // =========================================================================
   // ADD TRAINER / ADD EMPLOYEE MODAL STATE (REUSABLE COMPONENT)
   // =========================================================================
@@ -449,6 +558,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
           const mode = oh.mode || (oh.is24Hours ? '24_HOURS' : (oh.isSplitShift || oh.morningShift || oh.morningOpen ? 'SPLIT_SHIFT' : 'REGULAR'));
           setTimingMode(mode);
           setIsOpenHolidays(oh.isOpenHolidays !== false);
+          setHolidayExceptions(Array.isArray(oh.holidays) ? oh.holidays : []);
           setWeekdayOpen(oh.weekdayOpen || '');
           setWeekdayClose(oh.weekdayClose || '');
           setWeekendOpen(oh.weekendOpen || '');
@@ -495,6 +605,11 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
               })
             );
           }
+        }
+
+        if (data.systemSettings) {
+          setTurnstileTimeout(Number(data.systemSettings.turnstileTimeout ?? 5));
+          setRenewalGracePeriod(Number(data.systemSettings.renewalGracePeriod ?? 3));
         }
 
         if (data.bankDetails) {
@@ -618,7 +733,24 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         })),
       };
 
-      await apiService.updateTrainerPricing(targetGymId, payload);
+      const res = await apiService.updateTrainerPricing(targetGymId, payload);
+      if (Array.isArray(res?.trainers)) {
+        setGymTrainersPricing(
+          res.trainers.map((t) => ({
+            employeeId: t.employeeId || t.id || t._id,
+            name: t.name || t.fullName,
+            specialty: t.specialty,
+            imageUrl: t.imageUrl || t.image?.fileData,
+            trainerPricing: {
+              monthly: String(t.trainerPricing?.monthly || t.monthlyFee || 0),
+              quarterly: String(t.trainerPricing?.quarterly || 0),
+              halfYearly: String(t.trainerPricing?.halfYearly || 0),
+              annual: String(t.trainerPricing?.annual || 0),
+              singleSession: String(t.trainerPricing?.singleSession || 0),
+            },
+          }))
+        );
+      }
       showToast({ message: 'Trainer Membership Tier Pricing updated successfully!', isSuccess: true });
       fetchGymProfileData();
     } catch (err) {
@@ -763,13 +895,18 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
       showToast({ message: 'Gym name is required', isError: true });
       return;
     }
+    const cleanPhone = String(basicPhone || '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      showToast({ message: 'Please enter a valid 10-digit phone number starting with 6–9.', isError: true });
+      return;
+    }
     setIsSavingBasic(true);
     try {
       const payload = {
         name: basicName.trim(),
         tagline: basicTagline.trim(),
         ownerName: basicOwnerName.trim(),
-        phone: basicPhone.trim(),
+        phone: cleanPhone,
         email: basicEmail.trim(),
         businessType: basicBusinessType,
         address: basicAddress.trim(),
@@ -820,11 +957,78 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         eveningOpen: mon.eveningShift?.openTime || eveningOpen,
         eveningClose: mon.eveningShift?.closeTime || eveningClose,
         schedule: weeklySchedule.map((d) => ({ ...d, mode: timingMode })),
+        holidays: holidayExceptions,
         displayText,
       },
     };
     await handleSaveGymUpdate(payload, 'Operating hours and weekly schedule saved!');
     setShowEditTimingsModal(false);
+  };
+
+  const handleAddHoliday = async () => {
+    if (!holidayTitle.trim()) {
+      showToast({ message: 'Please enter occasion / holiday title.', isError: true });
+      return;
+    }
+    if (!holidayDate.trim()) {
+      showToast({ message: 'Please enter the holiday date (e.g. 26 Jan 2027).', isError: true });
+      return;
+    }
+    if (holidayType !== 'Closed' && !holidayHours.trim()) {
+      showToast({ message: 'Please specify modified operating hours.', isError: true });
+      return;
+    }
+
+    const newEx = {
+      id: `hol-${Date.now()}`,
+      date: holidayDate.trim(),
+      title: holidayTitle.trim(),
+      type: holidayType || 'Closed',
+      hours: holidayType === 'Closed' ? 'Full Day Closed' : holidayHours.trim(),
+      notes: holidayNotes.trim() || 'Special holiday schedule rule',
+    };
+
+    const updatedHolidays = [newEx, ...holidayExceptions];
+    setHolidayExceptions(updatedHolidays);
+    setShowAddHolidayModal(false);
+    setHolidayTitle('');
+    setHolidayDate('');
+    setHolidayType('Closed');
+    setHolidayHours('');
+    setHolidayNotes('');
+
+    await handleSaveGymUpdate(
+      {
+        openingHours: {
+          ...(gymData?.openingHours || {}),
+          holidays: updatedHolidays,
+        },
+      },
+      `Special holiday rule "${newEx.title}" added!`
+    );
+  };
+
+  const handleDeleteHoliday = (holidayId, title) => {
+    Alert.alert('Remove Holiday Exception', `Remove holiday rule for "${title}"?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          const updated = holidayExceptions.filter((h) => h.id !== holidayId);
+          setHolidayExceptions(updated);
+          await handleSaveGymUpdate(
+            {
+              openingHours: {
+                ...(gymData?.openingHours || {}),
+                holidays: updated,
+              },
+            },
+            'Holiday exception rule removed.'
+          );
+        },
+      },
+    ]);
   };
 
   const bankErrors = useMemo(() => {
@@ -911,6 +1115,26 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
       showToast({ message: err.message || 'Failed to update SSO setting.', isError: true });
     } finally {
       setIsTogglingSso(false);
+    }
+  };
+
+  const handleUpdateSystemSettings = async (patch) => {
+    const nextSettings = {
+      ...(gymData?.systemSettings || {}),
+      turnstileTimeout,
+      renewalGracePeriod,
+      ...patch,
+    };
+    if (patch.turnstileTimeout !== undefined) setTurnstileTimeout(patch.turnstileTimeout);
+    if (patch.renewalGracePeriod !== undefined) setRenewalGracePeriod(patch.renewalGracePeriod);
+    setIsSavingSystemSettings(true);
+    try {
+      await handleSaveGymUpdate(
+        { systemSettings: nextSettings },
+        'Turnstile and system preferences saved!'
+      );
+    } finally {
+      setIsSavingSystemSettings(false);
     }
   };
 
@@ -1072,8 +1296,22 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
       updatedPlans = [...currentPlans, newPlanObj];
     }
 
+    const standardPricingUpdate = {
+      ...(gymData?.pricingPlans && typeof gymData.pricingPlans === 'object' && !Array.isArray(gymData.pricingPlans)
+        ? gymData.pricingPlans
+        : {}),
+    };
+    updatedPlans.forEach((pl) => {
+      if (!pl.isCustom) {
+        if (pl.tierId === 'monthly') standardPricingUpdate.monthly = Number(pl.price || 0);
+        if (pl.tierId === 'quarterly') standardPricingUpdate.quarterly = Number(pl.price || 0);
+        if (pl.tierId === 'half_yearly' || pl.tierId === 'halfYearly') standardPricingUpdate.halfYearly = Number(pl.price || 0);
+        if (pl.tierId === 'annual') standardPricingUpdate.annual = Number(pl.price || 0);
+      }
+    });
+
     await handleSaveGymUpdate(
-      { customPricingPlans: updatedPlans },
+      { customPricingPlans: updatedPlans, pricingPlans: standardPricingUpdate },
       editingPlan ? `Plan "${planName.trim()}" updated successfully!` : `Plan "${planName.trim()}" created successfully!`
     );
     setShowAddPlanModal(false);
@@ -1559,6 +1797,138 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             />
           </View>
 
+          <View
+            style={{
+              height: 1,
+              backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9',
+              marginHorizontal: 16,
+            }}
+          />
+
+          {/* Turnstile Auto-Lock Duration */}
+          <View style={[styles.menuItemRow, { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View style={styles.menuIconBox}>
+                <MaterialIcons name="lock-clock" size={20} color="#0EA5E9" />
+              </View>
+              <View style={styles.menuTextBox}>
+                <Text style={[styles.menuTitleText, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                  Turnstile Auto-Lock Duration
+                </Text>
+                <Text style={[styles.menuSubText, { color: isDark ? 'rgba(255,255,255,0.55)' : '#64748B' }]}>
+                  Seconds gate stays open after valid QR scan
+                </Text>
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8, paddingLeft: 44 }}>
+              {[3, 5, 8].map((sec) => {
+                const active = turnstileTimeout === sec;
+                return (
+                  <TouchableOpacity
+                    key={sec}
+                    disabled={isSavingSystemSettings}
+                    onPress={() => handleUpdateSystemSettings({ turnstileTimeout: sec })}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 8,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      alignItems: 'center',
+                      backgroundColor: active
+                        ? AppColors.primaryColor
+                        : isDark
+                        ? 'rgba(255,255,255,0.05)'
+                        : '#F8FAFC',
+                      borderColor: active
+                        ? AppColors.primaryColor
+                        : isDark
+                        ? AppColors.darkBorder
+                        : '#E2E8F0',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: active ? '700' : '600',
+                        color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#334155',
+                      }}
+                    >
+                      {sec} Seconds
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          <View
+            style={{
+              height: 1,
+              backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9',
+              marginHorizontal: 16,
+            }}
+          />
+
+          {/* Membership Renewal Grace Period */}
+          <View style={[styles.menuItemRow, { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View style={styles.menuIconBox}>
+                <MaterialIcons name="event-available" size={20} color="#10B981" />
+              </View>
+              <View style={styles.menuTextBox}>
+                <Text style={[styles.menuTitleText, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                  Membership Renewal Grace Period
+                </Text>
+                <Text style={[styles.menuSubText, { color: isDark ? 'rgba(255,255,255,0.55)' : '#64748B' }]}>
+                  Allow check-in for N days post-expiry before denying entry
+                </Text>
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8, paddingLeft: 44 }}>
+              {[
+                { val: 0, label: '0 Days (Strict)' },
+                { val: 3, label: '3 Days' },
+                { val: 7, label: '7 Days' },
+              ].map((opt) => {
+                const active = renewalGracePeriod === opt.val;
+                return (
+                  <TouchableOpacity
+                    key={opt.val}
+                    disabled={isSavingSystemSettings}
+                    onPress={() => handleUpdateSystemSettings({ renewalGracePeriod: opt.val })}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 8,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      alignItems: 'center',
+                      backgroundColor: active
+                        ? AppColors.primaryColor
+                        : isDark
+                        ? 'rgba(255,255,255,0.05)'
+                        : '#F8FAFC',
+                      borderColor: active
+                        ? AppColors.primaryColor
+                        : isDark
+                        ? AppColors.darkBorder
+                        : '#E2E8F0',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: active ? '700' : '600',
+                        color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#334155',
+                      }}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
         </View>
       </View>
 
@@ -1792,6 +2162,76 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
               ))}
             </View>
           )}
+          {/* Special Holidays & Planned Closures */}
+          <View
+            style={{
+              marginTop: 14,
+              paddingTop: 12,
+              borderTopWidth: 1,
+              borderTopColor: isDark ? 'rgba(255,255,255,0.08)' : '#F1F5F9',
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <MaterialIcons name="event-busy" size={16} color={AppColors.primaryColor} />
+                <Text style={{ fontSize: 13, fontWeight: '700', color: isDark ? '#FFFFFF' : '#0F172A' }}>
+                  Special Holidays ({holidayExceptions.length})
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setShowAddHolidayModal(true)}
+                style={{
+                  backgroundColor: isDark ? 'rgba(59,130,246,0.16)' : '#EFF6FF',
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                  borderRadius: 8,
+                }}
+              >
+                <Text style={{ fontSize: 11.5, fontWeight: '700', color: AppColors.primaryColor }}>
+                  + Add Holiday
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {holidayExceptions.length === 0 ? (
+              <Text style={{ fontSize: 12, color: '#94A3B8' }}>
+                No holiday exception rules added yet.
+              </Text>
+            ) : (
+              <View style={{ gap: 8 }}>
+                {holidayExceptions.map((hol) => (
+                  <View
+                    key={hol.id}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: 10,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                      backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#F8FAFC',
+                    }}
+                  >
+                    <View style={{ flex: 1, marginRight: 8 }}>
+                      <Text style={{ fontSize: 12.5, fontWeight: '700', color: isDark ? '#FFFFFF' : '#0F172A' }}>
+                        {hol.title}
+                      </Text>
+                      <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B', marginTop: 2 }}>
+                        {hol.date} • {hol.hours || hol.type}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => handleDeleteHoliday(hol.id, hol.title)}
+                      style={{ padding: 6, borderRadius: 8, backgroundColor: isDark ? 'rgba(239,68,68,0.12)' : '#FEF2F2' }}
+                    >
+                      <MaterialIcons name="delete-outline" size={16} color="#EF4444" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
         </View>
       </View>
 
@@ -1956,12 +2396,14 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
               >
                 <MaterialIcons name="edit" size={16} color={AppColors.primaryColor} />
               </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => handleDeletePricingPlan(plan, i)}
-                style={{ padding: 6, borderRadius: 8, backgroundColor: isDark ? 'rgba(239,68,68,0.12)' : '#FEF2F2' }}
-              >
-                <MaterialIcons name="delete-outline" size={16} color="#EF4444" />
-              </TouchableOpacity>
+              {plan.isCustom && (
+                <TouchableOpacity
+                  onPress={() => handleDeletePricingPlan(plan, i)}
+                  style={{ padding: 6, borderRadius: 8, backgroundColor: isDark ? 'rgba(239,68,68,0.12)' : '#FEF2F2' }}
+                >
+                  <MaterialIcons name="delete-outline" size={16} color="#EF4444" />
+                </TouchableOpacity>
+              )}
             </View>
           </View>
         ))}
@@ -2182,7 +2624,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             style={styles.editPillBtn}
             onPress={() => setShowFacilitiesModal(true)}
           >
-            <Text style={styles.editPillText}>Manage</Text>
+            <Text style={styles.editPillText}>Edit</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.chipRow}>
@@ -2211,7 +2653,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             style={styles.editPillBtn}
             onPress={() => setShowWorkoutsModal(true)}
           >
-            <Text style={styles.editPillText}>Manage</Text>
+            <Text style={styles.editPillText}>Edit</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.chipRow}>
@@ -2237,7 +2679,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             </Text>
           </View>
           <TouchableOpacity style={styles.editPillBtn} onPress={() => setShowAmenitiesModal(true)}>
-            <Text style={styles.editPillText}>Manage</Text>
+            <Text style={styles.editPillText}>Edit</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.chipRow}>
@@ -2263,7 +2705,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             </Text>
           </View>
           <TouchableOpacity style={styles.editPillBtn} onPress={() => setShowRulesModal(true)}>
-            <Text style={styles.editPillText}>Manage</Text>
+            <Text style={styles.editPillText}>Edit</Text>
           </TouchableOpacity>
         </View>
         <View style={{ gap: 8 }}>
@@ -2291,7 +2733,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             </Text>
           </View>
           <TouchableOpacity style={styles.editPillBtn} onPress={() => setShowSafetyModal(true)}>
-            <Text style={styles.editPillText}>Manage</Text>
+            <Text style={styles.editPillText}>Edit</Text>
           </TouchableOpacity>
         </View>
         <View style={{ gap: 8 }}>
@@ -2376,8 +2818,9 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             <Text style={[styles.inputLabel, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>Phone Number *</Text>
             <TextInput
               value={basicPhone}
-              onChangeText={setBasicPhone}
-              placeholder="+91 98765 43210"
+              onChangeText={(val) => setBasicPhone(val.replace(/[^0-9]/g, '').slice(0, 10))}
+              maxLength={10}
+              placeholder="9876543210"
               keyboardType="phone-pad"
               placeholderTextColor="#94A3B8"
               style={[styles.formInput, { color: isDark ? '#FFFFFF' : '#0F172A', borderColor: isDark ? AppColors.darkBorder : '#E2E8F0' }]}
@@ -3960,6 +4403,112 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             </ScrollView>
           </View>
         </View>
+      </Modal>
+
+      {/* ==================== MODAL: ADD SPECIAL HOLIDAY EXCEPTION ==================== */}
+      <Modal
+        visible={showAddHolidayModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowAddHolidayModal(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={{ flex: 1 }}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: '85%', paddingBottom: modalSheetBottomPadding }]}>
+              <View style={styles.pickerModalHeader}>
+                <Text style={[styles.pickerModalTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                  Add Special Holiday Exception
+                </Text>
+                <TouchableOpacity onPress={() => setShowAddHolidayModal(false)}>
+                  <MaterialIcons name="close" size={22} color={isDark ? '#94A3B8' : '#64748B'} />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginTop: 10 }}>
+                <Text style={[styles.inputLabel, { color: isDark ? '#FFF' : '#0F172A' }]}>Occasion / Holiday Title *</Text>
+                <TextInput
+                  value={holidayTitle}
+                  onChangeText={setHolidayTitle}
+                  placeholder="e.g. Republic Day, Annual Maintenance"
+                  placeholderTextColor="#94A3B8"
+                  style={[styles.modalInput, { color: isDark ? '#FFF' : '#0F172A', borderColor: isDark ? AppColors.darkBorder : '#E2E8F0' }]}
+                />
+
+                <Text style={[styles.inputLabel, { color: isDark ? '#FFF' : '#0F172A', marginTop: 10 }]}>Date *</Text>
+                <TextInput
+                  value={holidayDate}
+                  onChangeText={setHolidayDate}
+                  placeholder="e.g. 26 Jan 2027"
+                  placeholderTextColor="#94A3B8"
+                  style={[styles.modalInput, { color: isDark ? '#FFF' : '#0F172A', borderColor: isDark ? AppColors.darkBorder : '#E2E8F0' }]}
+                />
+
+                <Text style={[styles.inputLabel, { color: isDark ? '#FFF' : '#0F172A', marginTop: 10 }]}>Schedule Type *</Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+                  {[
+                    { id: 'Closed', label: 'Full Day Closed' },
+                    { id: 'Modified Hours', label: 'Modified Hours' },
+                    { id: 'Extended Hours', label: 'Extended Hours' },
+                  ].map((opt) => {
+                    const active = holidayType === opt.id;
+                    return (
+                      <TouchableOpacity
+                        key={opt.id}
+                        onPress={() => setHolidayType(opt.id)}
+                        style={{
+                          flex: 1,
+                          paddingVertical: 8,
+                          paddingHorizontal: 6,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          alignItems: 'center',
+                          borderColor: active ? AppColors.primaryColor : (isDark ? AppColors.darkBorder : '#E2E8F0'),
+                          backgroundColor: active ? AppColors.primaryColor : 'transparent',
+                        }}
+                      >
+                        <Text style={{ fontSize: 11.5, fontWeight: '600', color: active ? '#FFFFFF' : (isDark ? '#E2E8F0' : '#334155'), textAlign: 'center' }}>
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {holidayType !== 'Closed' && (
+                  <>
+                    <Text style={[styles.inputLabel, { color: isDark ? '#FFF' : '#0F172A', marginTop: 10 }]}>Modified Operating Hours *</Text>
+                    <TextInput
+                      value={holidayHours}
+                      onChangeText={setHolidayHours}
+                      placeholder="e.g. 06:00 AM - 01:00 PM"
+                      placeholderTextColor="#94A3B8"
+                      style={[styles.modalInput, { color: isDark ? '#FFF' : '#0F172A', borderColor: isDark ? AppColors.darkBorder : '#E2E8F0' }]}
+                    />
+                  </>
+                )}
+
+                <Text style={[styles.inputLabel, { color: isDark ? '#FFF' : '#0F172A', marginTop: 10 }]}>Turnstile & Member Notice Note</Text>
+                <TextInput
+                  value={holidayNotes}
+                  onChangeText={setHolidayNotes}
+                  placeholder="Optional note for members"
+                  placeholderTextColor="#94A3B8"
+                  style={[styles.modalInput, { color: isDark ? '#FFF' : '#0F172A', borderColor: isDark ? AppColors.darkBorder : '#E2E8F0' }]}
+                />
+
+                <TouchableOpacity
+                  style={[styles.submitBtn, { backgroundColor: AppColors.primaryColor, marginTop: 16 }]}
+                  onPress={handleAddHoliday}
+                >
+                  <Text style={styles.submitBtnText}>Save Exception Rule</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ==================== MODAL: WORKOUTS CHECKLIST ==================== */}

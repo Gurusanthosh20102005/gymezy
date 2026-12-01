@@ -472,9 +472,16 @@ export const checkInMember = async (req, res, next) => {
       );
     }
 
-    if (membership.endDate && new Date(membership.endDate) < now) {
+    const graceDays = Math.max(0, Number(gym?.systemSettings?.renewalGracePeriod ?? 3));
+    const turnstileTimeout = Math.max(1, Number(gym?.systemSettings?.turnstileTimeout ?? 5));
+    const isExpiredPastGrace =
+      membership.endDate &&
+      new Date(new Date(membership.endDate).getTime() + graceDays * 24 * 60 * 60 * 1000) < now;
+
+    if (isExpiredPastGrace) {
       return denyCheckIn(res, 'Membership has expired. Renewal required before entry.', { targetUser, membership });
     }
+    const isInGracePeriod = Boolean(membership.endDate && new Date(membership.endDate) < now);
 
     if (membership.status !== 'Active') {
       membership.status = 'Active';
@@ -507,6 +514,8 @@ export const checkInMember = async (req, res, next) => {
       checkInTime: attendance.checkInTime,
       method: attendance.method,
       area: attendance.area,
+      turnstileTimeout,
+      gracePeriodActive: isInGracePeriod,
       member: {
         id: targetUser?._id,
         name: targetUser?.fullName || targetUser?.name || 'Gym Member',
