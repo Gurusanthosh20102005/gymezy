@@ -31,16 +31,63 @@ class NotificationService {
   }
 
   /**
+   * Safely resolve @react-native-firebase/messaging if native module is linked
+   */
+  getMessaging() {
+    try {
+      const mod = require('@react-native-firebase/messaging');
+      return mod?.default || mod;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Fetch FCM device token and register it with GYMEZY backend, plus attach token refresh listener
+   */
+  async syncDeviceToken() {
+    const messaging = this.getMessaging();
+    if (!messaging) return null;
+
+    try {
+      const msgInstance = messaging();
+      if (Platform.OS === 'ios' && typeof msgInstance.registerDeviceForRemoteMessages === 'function') {
+        await msgInstance.registerDeviceForRemoteMessages();
+        await msgInstance.requestPermission();
+      }
+      const token = await msgInstance.getToken();
+      if (token) {
+        await this.registerDeviceToken(token, { force: true });
+      }
+      if (!this._listenersAttached) {
+        this._listenersAttached = true;
+        msgInstance.onTokenRefresh((newToken) => {
+          this.registerDeviceToken(newToken, { force: true });
+        });
+        msgInstance.onMessage((remoteMessage) => {
+          this.handleNotificationMessage(remoteMessage);
+        });
+      }
+      return token || null;
+    } catch (err) {
+      console.warn('⚠️ Failed to sync FCM device token:', err?.message || err);
+      return null;
+    }
+  }
+
+  /**
    * Register device token with GYMEZY backend
    * @param {string} token - FCM device token
    */
-  async registerDeviceToken(token) {
+  async registerDeviceToken(token, { force = false } = {}) {
     if (!token) return;
 
     try {
-      const storedToken = await AsyncStorage.getItem(FCM_TOKEN_STORAGE_KEY);
-      if (storedToken === token) {
-        return; // Already registered
+      if (!force) {
+        const storedToken = await AsyncStorage.getItem(FCM_TOKEN_STORAGE_KEY);
+        if (storedToken === token) {
+          return; // Already registered
+        }
       }
 
       await apiService.post('/notifications/device-token', { token });

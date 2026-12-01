@@ -196,6 +196,31 @@ class ApiService {
     );
   }
 
+  async post(endpoint, body = {}) {
+    const response = await this.executeFetch(endpoint, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    if (!response.ok || result?.success === false) {
+      throw new Error(result?.message || 'Request failed');
+    }
+    return result?.data !== undefined ? result.data : result;
+  }
+
+  async delete(endpoint) {
+    const response = await this.executeFetch(endpoint, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+    });
+    const result = await response.json();
+    if (!response.ok || result?.success === false) {
+      throw new Error(result?.message || 'Request failed');
+    }
+    return result?.data !== undefined ? result.data : result;
+  }
+
   /**
    * User / Customer Login
    */

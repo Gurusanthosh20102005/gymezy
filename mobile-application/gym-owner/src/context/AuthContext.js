@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiService } from '../services/apiService';
+import { notificationService } from '../services/notificationService';
 import { isJwtExpired, getJwtRemainingMs } from '../utils/jwtUtils';
 
 const TOKEN_KEY = '@gymezy_jwt_token';
@@ -39,6 +40,7 @@ export const AuthProvider = ({ children }) => {
     clearAutoLogoutTimer();
     setIsLoading(true);
     try {
+      await notificationService.unregisterDeviceToken();
       await apiService.logout();
     } catch {
       // Ignore network error on logout
@@ -67,6 +69,13 @@ export const AuthProvider = ({ children }) => {
       logout();
     }, remainingMs);
   }, [clearAutoLogoutTimer, logout]);
+
+  // Sync FCM device token whenever authenticated
+  useEffect(() => {
+    if (token && user) {
+      notificationService.syncDeviceToken();
+    }
+  }, [token, user]);
 
   // Restore JWT token and user session on initial application load
   useEffect(() => {

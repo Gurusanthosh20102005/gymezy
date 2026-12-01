@@ -24,6 +24,7 @@ import {
   scoreReportCustomerRelevance,
   getDidYouMeanSuggestion,
 } from '../utils/searchHelper.js';
+import { isFuzzyMatch } from '../utils/fuzzySearchEngine.js';
 import { ApiError } from '../utils/apiError.js';
 import { transformListWithIndex } from '../utils/responseTransformer.js';
 
@@ -56,6 +57,33 @@ const getLast6MonthsLabels = () => {
     });
   }
   return result;
+};
+
+/**
+ * Compute live average rating and review count from embedded ratings/reviews,
+ * falling back to stored gym.rating only when no embedded reviews exist.
+ */
+const computeGymRating = (gym) => {
+  const rawReviews =
+    Array.isArray(gym.ratings) && gym.ratings.length > 0
+      ? gym.ratings
+      : Array.isArray(gym.reviews)
+        ? gym.reviews
+        : [];
+  if (rawReviews.length === 0) {
+    return {
+      rating: Number(gym.rating || 0),
+      reviewsCount: Number(gym.reviewsCount || 0),
+    };
+  }
+  const sum = rawReviews.reduce(
+    (acc, rev) => acc + (typeof rev.rating === 'number' ? rev.rating : 5),
+    0
+  );
+  return {
+    rating: Number((sum / rawReviews.length).toFixed(1)),
+    reviewsCount: rawReviews.length,
+  };
 };
 
 /**
@@ -94,7 +122,6 @@ export const getDashboardStats = asyncHandler(async (req, res) => {
     topGymsList,
     bookingAggs,
     membershipAggs,
-    attendanceCount,
   ] = await Promise.all([
     Gym.countDocuments({}),
     Gym.countDocuments({ status: 'Active' }),
@@ -113,9 +140,8 @@ export const getDashboardStats = asyncHandler(async (req, res) => {
       .limit(5)
       .select('name phone email city createdAt subscriptionType'),
     Gym.find({ status: 'Active' })
-      .sort({ rating: -1, membersCount: -1 })
-      .limit(5)
-      .select('name rating reviewsCount membersCount monthlyRevenue city image'),
+      .select('name rating reviewsCount membersCount monthlyRevenue city image ratings reviews')
+      .lean(),
     Booking.aggregate([
       ...(Object.keys(bookingDateFilter).length > 0 ? [{ $match: bookingDateFilter }] : []),
       {
@@ -184,9 +210,6 @@ export const getDashboardStats = asyncHandler(async (req, res) => {
         },
       },
     ]),
-    Attendance.countDocuments(
-      dateBounds ? { checkInTime: { $gte: dateBounds.start, $lte: dateBounds.end } } : {}
-    ).catch(() => 0),
   ]);
 
   // Dynamic GMV and Bookings aggregation results
@@ -276,8 +299,17 @@ export const getDashboardStats = asyncHandler(async (req, res) => {
     ? Number((((currMonthTotal - prevMonthTotal) / prevMonthTotal) * 100).toFixed(1))
     : (currMonthTotal > 0 ? 100 : 0);
 
-  const totalAppOpensCount = attendanceCount > 0 ? attendanceCount : (completedBookings + confirmedBookings);
+  const totalAppOpensCount = completedBookings + confirmedBookings;
   const completedSessions = completedBookings;
+
+  const normalizedTopGyms = topGymsList
+    .map((gym) => {
+      const { ratings: _ratings, reviews: _reviews, ...rest } = gym;
+      const { rating, reviewsCount } = computeGymRating(gym);
+      return { ...rest, rating, reviewsCount };
+    })
+    .sort((a, b) => (b.rating - a.rating) || ((b.membersCount || 0) - (a.membersCount || 0)))
+    .slice(0, 5);
 
   const responseData = {
     totalGmv,
@@ -323,7 +355,7 @@ export const getDashboardStats = asyncHandler(async (req, res) => {
     totalAppOpens: totalAppOpensCount,
     completedSessions,
     revenueMonthly,
-    topGyms: transformListWithIndex(topGymsList),
+    topGyms: transformListWithIndex(normalizedTopGyms),
     pendingApprovals: transformListWithIndex(pendingGymsList),
     recentActivities: [],
     systemHealth: {
@@ -377,31 +409,96 @@ export const getAdminCustomers = asyncHandler(async (req, res) => {
     filter.isActive = isAct;
   }
 
-  // Search filter (SSOT)
+  // Typo-tolerant Fuzzy Search (SSOT)
   const searchTerm = getSearchTerm(req.query);
-  if (searchTerm) {
-    const regex = new RegExp(escapeRegex(searchTerm), 'i');
-    filter.$or = [
-      { fullName: regex },
-      { email: regex },
-      { phone: regex },
-      { customerId: regex },
-    ];
-  }
+  const searchTokens = tokenizeAndNormalize(searchTerm);
+  const didYouMean = searchTokens.length > 0 ? getDidYouMeanSuggestion(searchTerm) : null;
 
-  // Parallel database queries
-  const [totalRecords, users, totalCustomersCount, activeCount, inactiveCount] = await Promise.all([
-    User.countDocuments(filter),
-    User.find(filter)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .select('-password')
-      .lean(),
+  const scoreCustomerCandidate = (u) => {
+    if (searchTokens.length === 0) return 1;
+    const rawId = String(u.customerId || '').toLowerCase();
+    const cleanId = rawId.replace(/[^a-z0-9]/g, '');
+    const idWords = Array.from(new Set([...tokenizeAndNormalize(u.customerId || ''), rawId, cleanId])).filter(Boolean);
+    const nameWords = tokenizeAndNormalize(u.fullName || '');
+    const phoneDigits = String(u.phone || '').replace(/[^0-9]/g, '');
+    const phoneWords = tokenizeAndNormalize(u.phone || '');
+    const emailWords = tokenizeAndNormalize(u.email || '');
+
+    let totalScore = 0;
+    let matchedCount = 0;
+
+    for (const token of searchTokens) {
+      let best = 0;
+      const cleanTok = String(token).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+      if (cleanTok.length >= 3 && cleanId && (cleanId.includes(cleanTok) || cleanTok.includes(cleanId))) {
+        best = Math.max(best, 14);
+      }
+      for (const w of idWords) {
+        const m = isFuzzyMatch(token, w);
+        if (m.matched) best = Math.max(best, 14 * m.ratio);
+      }
+      for (const w of nameWords) {
+        const m = isFuzzyMatch(token, w);
+        if (m.matched) best = Math.max(best, 10 * m.ratio);
+      }
+      if (cleanTok.length >= 4 && /^\d+$/.test(cleanTok) && phoneDigits.includes(cleanTok)) {
+        best = Math.max(best, 10);
+      }
+      for (const w of phoneWords) {
+        const m = isFuzzyMatch(token, w);
+        if (m.matched) best = Math.max(best, 10 * m.ratio);
+      }
+      for (const w of emailWords) {
+        const m = isFuzzyMatch(token, w);
+        if (m.matched) best = Math.max(best, 8 * m.ratio);
+      }
+
+      if (best > 0) {
+        totalScore += best;
+        matchedCount++;
+      }
+    }
+
+    if (matchedCount === 0) return 0;
+    return totalScore * (1 + (matchedCount / searchTokens.length) * 0.5);
+  };
+
+  let totalRecords = 0;
+  let users = [];
+
+  const [totalCustomersCount, activeCount, inactiveCount] = await Promise.all([
     User.countDocuments({ role: USER_ROLES.CUSTOMER }),
     User.countDocuments({ role: USER_ROLES.CUSTOMER, isActive: true }),
     User.countDocuments({ role: USER_ROLES.CUSTOMER, isActive: false }),
   ]);
+
+  if (searchTokens.length > 0) {
+    const candidates = await User.find(filter)
+      .sort({ createdAt: -1 })
+      .select('-password')
+      .lean();
+
+    const scored = candidates
+      .map((u) => ({ ...u, relevanceScore: scoreCustomerCandidate(u) }))
+      .filter((u) => u.relevanceScore > 0)
+      .sort((a, b) => b.relevanceScore - a.relevanceScore || new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+    totalRecords = scored.length;
+    users = isFetchAll || limit === 0 ? scored : scored.slice(skip, skip + limit);
+  } else {
+    const [count, list] = await Promise.all([
+      User.countDocuments(filter),
+      User.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .select('-password')
+        .lean(),
+    ]);
+    totalRecords = count;
+    users = list;
+  }
 
   // Aggregate bookings and revenue per user
   const userIds = users.map((u) => u._id);
@@ -489,12 +586,13 @@ export const getAdminCustomers = asyncHandler(async (req, res) => {
     };
   });
 
-  const totalPages = Math.ceil(totalRecords / limit) || 1;
+  const totalPages = limit > 0 ? Math.max(1, Math.ceil(totalRecords / limit)) : 1;
 
   return res.status(200).json(
     ApiResponse.success(
       {
         customers: transformedCustomers,
+        didYouMean,
         pagination: {
           page,
           limit,
@@ -1269,6 +1367,8 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
     name,
     typeFilter,
     subscriptionType,
+    periodFilter,
+    subscriptionPeriod,
     statusFilter,
     status,
     page = 1,
@@ -1279,57 +1379,95 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
   const searchTokens = tokenizeAndNormalize(searchQuery);
   const didYouMean = searchTokens.length > 0 ? getDidYouMeanSuggestion(searchQuery) : null;
 
-  const query = {};
+  const andConditions = [];
 
   // Tier Filter
   const activeType = typeFilter || subscriptionType;
   if (activeType && activeType !== 'all') {
-    query.subscriptionType = activeType;
+    if (activeType === 'Hybrid') {
+      andConditions.push({
+        $or: [
+          { subscriptionType: 'Hybrid' },
+          { subscriptionType: { $exists: false } },
+          { subscriptionType: null },
+        ],
+      });
+    } else {
+      andConditions.push({ subscriptionType: activeType });
+    }
+  }
+
+  // Period Filter
+  const activePeriod = periodFilter || subscriptionPeriod;
+  if (activePeriod && activePeriod !== 'all') {
+    if (activePeriod === 'Monthly') {
+      andConditions.push({
+        $or: [
+          { subscriptionPeriod: 'Monthly' },
+          { subscriptionPeriod: { $exists: false } },
+          { subscriptionPeriod: null },
+        ],
+      });
+    } else {
+      andConditions.push({ subscriptionPeriod: activePeriod });
+    }
   }
 
   // Status Filter
   const activeStatus = statusFilter || status;
   if (activeStatus && activeStatus !== 'all') {
     if (activeStatus === 'Active') {
-      query.$and = [
+      andConditions.push(
         {
           $or: [
             { approvalStatus: 'Approved', status: 'Active' },
             { status: 'Active', approvalStatus: { $nin: ['On Hold', 'Rejected', 'Pending Approval'] } },
           ],
         },
-        { subscriptionStatus: { $nin: ['Cancelled', 'Inactive', 'Expired'] } },
-      ];
+        { subscriptionStatus: { $nin: ['Cancelled', 'Inactive', 'Expired'] } }
+      );
     } else if (activeStatus === 'On Hold') {
-      query.$or = [
-        { approvalStatus: 'On Hold' },
-        { status: 'On Hold' },
-        { subscriptionStatus: 'On Hold' },
-      ];
+      andConditions.push({
+        $or: [
+          { approvalStatus: 'On Hold' },
+          { status: 'On Hold' },
+          { subscriptionStatus: 'On Hold' },
+        ],
+      });
     } else if (activeStatus === 'Pending' || activeStatus === 'Pending Approval') {
-      query.$or = [
-        { approvalStatus: 'Pending Approval' },
-        { status: 'Pending' },
-      ];
+      andConditions.push({
+        $or: [
+          { approvalStatus: 'Pending Approval' },
+          { status: 'Pending' },
+        ],
+      });
     } else if (activeStatus === 'Rejected') {
-      query.$or = [
-        { approvalStatus: 'Rejected' },
-        { status: 'Rejected' },
-      ];
+      andConditions.push({
+        $or: [
+          { approvalStatus: 'Rejected' },
+          { status: 'Rejected' },
+        ],
+      });
     } else if (activeStatus === 'Cancelled') {
-      query.$or = [
-        { subscriptionStatus: 'Cancelled' },
-        { status: 'Inactive' },
-        { subscriptionStatus: 'Inactive' },
-      ];
+      andConditions.push({
+        $or: [
+          { subscriptionStatus: 'Cancelled' },
+          { status: 'Inactive' },
+          { subscriptionStatus: 'Inactive' },
+        ],
+      });
     } else if (activeStatus === 'Expiring Soon') {
-      query.approvalStatus = 'Approved';
-      query.status = 'Active';
-      query.subscriptionStatus = { $nin: ['Cancelled', 'Inactive', 'Expired'] };
+      andConditions.push({
+        approvalStatus: 'Approved',
+        status: 'Active',
+        subscriptionStatus: { $nin: ['Cancelled', 'Inactive', 'Expired'] },
+      });
     } else {
-      query.subscriptionStatus = activeStatus;
+      andConditions.push({ subscriptionStatus: activeStatus });
     }
   }
+
+  const query = andConditions.length > 0 ? { $and: andConditions } : {};
 
   const isFetchAll = req.query.export === 'true' || limit === 'all' || limit === '0' || Number.parseInt(limit, 10) === 0;
   const pageNum = Math.max(1, Number.parseInt(page, 10) || 1);
@@ -1419,8 +1557,12 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
     else if (subType === 'GMS') billingAmt = '₹ 1,999.00 / Month';
     else if (subType === 'Listing Only') billingAmt = '₹ 999.00 / Month';
 
+    const subPeriod = g.subscriptionPeriod || 'Monthly';
+    const periodMonths =
+      subPeriod === 'Annual' ? 12 : subPeriod === 'Half Year' ? 6 : subPeriod === 'Quarterly' ? 3 : 1;
+
     const nextBill = new Date(createdDate);
-    nextBill.setMonth(nextBill.getMonth() + 1);
+    nextBill.setMonth(nextBill.getMonth() + periodMonths);
 
     const displayLocation = g.area ? `${g.area}, ${g.city}` : (g.city || 'Chennai');
 
@@ -1437,7 +1579,7 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
       logoUrl: g.logo || null,
       coverPhotoUrl: g.coverPhoto || null,
       subscriptionType: subType,
-      subscriptionPeriod: 'Monthly',
+      subscriptionPeriod: subPeriod,
       startDate: formatBillingDate(createdDate),
       nextBillingDate: formatBillingDate(nextBill),
       billingAmount: billingAmt,
@@ -1524,7 +1666,7 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
  */
 export const updateAdminPartnerSubscription = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const { subscriptionType, subscriptionStatus, autoRenewal } = req.body;
+  const { subscriptionType, subscriptionPeriod, subscriptionStatus, autoRenewal } = req.body;
 
   const gym = await Gym.findOne({
     $or: [{ _id: mongoose.Types.ObjectId.isValid(id) ? id : null }, { partnerId: id }],
@@ -1536,6 +1678,9 @@ export const updateAdminPartnerSubscription = asyncHandler(async (req, res) => {
 
   if (subscriptionType) {
     gym.subscriptionType = subscriptionType;
+  }
+  if (subscriptionPeriod) {
+    gym.subscriptionPeriod = subscriptionPeriod;
   }
   if (subscriptionStatus) {
     gym.subscriptionStatus = subscriptionStatus;
@@ -1578,7 +1723,7 @@ export const getAdminCustomerReports = asyncHandler(async (req, res) => {
   const limit = isFetchAll ? 0 : Math.max(1, Math.min(100, parseInt(req.query.limit, 10) || 10));
   const skip = limit > 0 ? (page - 1) * limit : 0;
 
-  const { search, status, customerType, bookingType, startDate, endDate } = req.query;
+  const { search, status, customerType, bookingType, reportType = 'Customer Report', startDate, endDate } = req.query;
 
   // Global KPI Metrics computed across live database collections
   const [
@@ -1619,10 +1764,258 @@ export const getAdminCustomerReports = asyncHandler(async (req, res) => {
     revenueGenerated: Math.round(platformRevenue).toLocaleString('en-IN'),
   };
 
+  const hasBookingTypeFilter = Boolean(bookingType && bookingType !== 'All' && bookingType !== 'all');
+  const formatReportDate = (d) =>
+    d
+      ? new Date(d).toLocaleDateString('en-GB', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        })
+      : '—';
+
+  // Handle Gym Performance Report
+  if (reportType === 'Gym Performance Report') {
+    const gymFilter = {};
+    if (status && status !== 'all' && status !== 'All') {
+      gymFilter.status = status.toLowerCase() === 'active' ? 'Active' : 'Inactive';
+    }
+    if (startDate && endDate) {
+      const s = new Date(startDate);
+      const e = new Date(endDate);
+      if (!isNaN(s.getTime()) && !isNaN(e.getTime())) {
+        s.setHours(0, 0, 0, 0);
+        e.setHours(23, 59, 59, 999);
+        gymFilter.createdAt = { $gte: s, $lte: e };
+      }
+    }
+
+    const allGyms = await Gym.find(gymFilter)
+      .select('name partnerId area city status createdAt logo')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const gymIds = allGyms.map((g) => g._id);
+    const bMatch = { gymId: { $in: gymIds } };
+    const mMatch = { gymId: { $in: gymIds } };
+    if (hasBookingTypeFilter) {
+      if (bookingType.toLowerCase().includes('walk')) {
+        bMatch.source = 'WALK_IN';
+        mMatch.$or = [{ source: 'WALK_IN' }, { purchaseType: 'WALK_IN' }, { isWalkIn: true }];
+      } else if (bookingType.toLowerCase().includes('app')) {
+        bMatch.$or = [{ source: 'APP' }, { source: { $exists: false } }, { source: null }];
+        mMatch.$or = [{ source: 'APP' }, { purchaseType: 'APP' }, { source: { $exists: false }, isWalkIn: { $ne: true } }];
+      }
+    }
+
+    const [gBookingAggs, gMembershipAggs] = await Promise.all([
+      Booking.aggregate([
+        { $match: bMatch },
+        {
+          $group: {
+            _id: '$gymId',
+            totalBookings: { $sum: 1 },
+            completed: { $sum: { $cond: [{ $eq: ['$status', 'Completed'] }, 1, 0] } },
+            cancelled: { $sum: { $cond: [{ $eq: ['$status', 'Cancelled'] }, 1, 0] } },
+            noShow: { $sum: { $cond: [{ $eq: ['$status', 'No Show'] }, 1, 0] } },
+            revenue: {
+              $sum: {
+                $cond: [
+                  { $ne: ['$status', 'Cancelled'] },
+                  { $ifNull: ['$pricing.totalAmount', '$pricing.basePrice', 0] },
+                  0,
+                ],
+              },
+            },
+            lastBookingDate: { $max: { $ifNull: ['$startDate', '$createdAt'] } },
+          },
+        },
+      ]),
+      Membership.aggregate([
+        { $match: mMatch },
+        {
+          $group: {
+            _id: '$gymId',
+            totalMemberships: { $sum: 1 },
+            membershipRevenue: { $sum: { $ifNull: ['$pricing.totalAmount', '$pricing.basePrice', 0] } },
+            lastMembershipDate: { $max: '$createdAt' },
+          },
+        },
+      ]),
+    ]);
+
+    const gbMap = new Map(gBookingAggs.map((b) => [String(b._id), b]));
+    const gmMap = new Map(gMembershipAggs.map((m) => [String(m._id), m]));
+
+    let gymRows = allGyms.map((g) => {
+      const b = gbMap.get(String(g._id)) || { totalBookings: 0, completed: 0, cancelled: 0, noShow: 0, revenue: 0, lastBookingDate: null };
+      const m = gmMap.get(String(g._id)) || { totalMemberships: 0, membershipRevenue: 0, lastMembershipDate: null };
+      const totalBookings = b.totalBookings + m.totalMemberships;
+      const completed = b.completed + m.totalMemberships;
+      const totalRev = b.revenue + m.membershipRevenue;
+      const lastDate = b.lastBookingDate || m.lastMembershipDate || g.createdAt;
+      return {
+        key: String(g._id),
+        id: String(g._id),
+        _id: g._id,
+        name: g.name || 'Gym Center',
+        customerId: g.partnerId || `GYM${String(g._id).slice(-4).toUpperCase()}`,
+        subtitle: g.area ? `${g.area}, ${g.city || ''}` : (g.city || ''),
+        avatar: g.logo || null,
+        lastBookingDate: formatReportDate(lastDate),
+        rawLastDate: lastDate ? new Date(lastDate).getTime() : 0,
+        status: g.status === 'Active' ? 'Active' : 'Inactive',
+        totalBookings,
+        completed,
+        cancelled: b.cancelled,
+        noShow: b.noShow,
+        revenueGenerated: Math.round(totalRev).toLocaleString('en-IN'),
+        rawRevenue: totalRev,
+      };
+    });
+
+    if (hasBookingTypeFilter) {
+      gymRows = gymRows.filter((r) => r.totalBookings > 0);
+    }
+
+    const didYouMeanGym = getDidYouMeanSuggestion(search);
+    const searchTokensGym = tokenizeAndNormalize(search);
+    if (searchTokensGym.length > 0) {
+      gymRows = gymRows
+        .map((r) => ({ ...r, relevanceScore: scoreReportCustomerRelevance(r, searchTokensGym) }))
+        .filter((r) => r.relevanceScore > 0)
+        .sort((a, b) => b.relevanceScore - a.relevanceScore || b.rawRevenue - a.rawRevenue);
+    } else {
+      gymRows.sort((a, b) => b.rawRevenue - a.rawRevenue);
+    }
+
+    const totalRecordsGym = gymRows.length;
+    const paginatedGyms = isFetchAll ? gymRows : gymRows.slice(skip, skip + limit);
+    const totalPagesGym = isFetchAll ? 1 : Math.ceil(totalRecordsGym / (limit || 1)) || 1;
+
+    return res.status(200).json(
+      ApiResponse.success(
+        {
+          customers: paginatedGyms,
+          stats,
+          pagination: {
+            page: isFetchAll ? 1 : page,
+            limit: isFetchAll ? totalRecordsGym : limit,
+            totalRecords: totalRecordsGym,
+            totalPages: totalPagesGym,
+            hasNextPage: isFetchAll ? false : page < totalPagesGym,
+            hasPrevPage: isFetchAll ? false : page > 1,
+          },
+          didYouMean: didYouMeanGym || null,
+        },
+        'Gym performance report retrieved successfully'
+      )
+    );
+  }
+
+  // Handle Revenue Report & Booking Summary Report
+  if (reportType === 'Revenue Report' || reportType === 'Booking Summary Report') {
+    const itemMatch = {};
+    if (reportType === 'Revenue Report') {
+      itemMatch.status = { $ne: 'Cancelled' };
+    }
+    if (status && status !== 'all' && status !== 'All') {
+      itemMatch.status = status.toLowerCase() === 'active'
+        ? { $in: ['Completed', 'Active', 'Upcoming'] }
+        : { $in: ['Cancelled', 'No Show', 'Expired'] };
+    }
+    if (hasBookingTypeFilter) {
+      if (bookingType.toLowerCase().includes('walk')) {
+        itemMatch.source = 'WALK_IN';
+      } else if (bookingType.toLowerCase().includes('app')) {
+        itemMatch.$or = [{ source: 'APP' }, { source: { $exists: false } }, { source: null }];
+      }
+    }
+    if (startDate && endDate) {
+      const s = new Date(startDate);
+      const e = new Date(endDate);
+      if (!isNaN(s.getTime()) && !isNaN(e.getTime())) {
+        s.setHours(0, 0, 0, 0);
+        e.setHours(23, 59, 59, 999);
+        itemMatch.createdAt = { $gte: s, $lte: e };
+      }
+    }
+
+    const bookingItems = await Booking.find(itemMatch)
+      .populate('userId', 'fullName phone email customerId avatar profilePicture')
+      .populate('gymId', 'name partnerId area city')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    let itemRows = bookingItems.map((b) => {
+      const u = b.userId || {};
+      const g = b.gymId || {};
+      const amt = b.pricing?.totalAmount ?? b.pricing?.basePrice ?? 0;
+      const lastDate = b.startDate || b.createdAt;
+      return {
+        key: String(b._id),
+        id: String(b._id),
+        _id: b._id,
+        name: u.fullName || 'Member',
+        customerId: b.bookingId || `BK${String(b._id).slice(-4).toUpperCase()}`,
+        subtitle: `${g.name || 'Gym'}${b.title ? ` • ${b.title}` : ''}`,
+        avatar: u.avatar || u.profilePicture || null,
+        lastBookingDate: formatReportDate(lastDate),
+        rawLastDate: lastDate ? new Date(lastDate).getTime() : 0,
+        status: b.status === 'Cancelled' || b.status === 'No Show' ? 'Inactive' : 'Active',
+        totalBookings: 1,
+        completed: b.status === 'Completed' ? 1 : 0,
+        cancelled: b.status === 'Cancelled' ? 1 : 0,
+        noShow: b.status === 'No Show' ? 1 : 0,
+        revenueGenerated: Math.round(amt).toLocaleString('en-IN'),
+        rawRevenue: amt,
+      };
+    });
+
+    const didYouMeanItem = getDidYouMeanSuggestion(search);
+    const searchTokensItem = tokenizeAndNormalize(search);
+    if (searchTokensItem.length > 0) {
+      itemRows = itemRows
+        .map((r) => ({ ...r, relevanceScore: scoreReportCustomerRelevance(r, searchTokensItem) }))
+        .filter((r) => r.relevanceScore > 0)
+        .sort((a, b) => b.relevanceScore - a.relevanceScore || b.rawLastDate - a.rawLastDate);
+    }
+
+    const totalRecordsItem = itemRows.length;
+    const paginatedItems = isFetchAll ? itemRows : itemRows.slice(skip, skip + limit);
+    const totalPagesItem = isFetchAll ? 1 : Math.ceil(totalRecordsItem / (limit || 1)) || 1;
+
+    return res.status(200).json(
+      ApiResponse.success(
+        {
+          customers: paginatedItems,
+          stats,
+          pagination: {
+            page: isFetchAll ? 1 : page,
+            limit: isFetchAll ? totalRecordsItem : limit,
+            totalRecords: totalRecordsItem,
+            totalPages: totalPagesItem,
+            hasNextPage: isFetchAll ? false : page < totalPagesItem,
+            hasPrevPage: isFetchAll ? false : page > 1,
+          },
+          didYouMean: didYouMeanItem || null,
+        },
+        `${reportType} retrieved successfully`
+      )
+    );
+  }
+
   // Base Customer Query
   const userFilter = { role: USER_ROLES.CUSTOMER };
   if (status && status !== 'all' && status !== 'All') {
-    userFilter.isActive = status.toLowerCase() === 'active';
+    if (status.toLowerCase() === 'active') {
+      userFilter.isActive = { $ne: false };
+    } else if (status.toLowerCase() === 'inactive') {
+      userFilter.isActive = false;
+    }
   }
   if (startDate && endDate) {
     const s = new Date(startDate);
@@ -1647,11 +2040,27 @@ export const getAdminCustomerReports = asyncHandler(async (req, res) => {
 
   if (userIds.length > 0) {
     const bookingMatch = { userId: { $in: userIds } };
-    if (bookingType && bookingType !== 'All' && bookingType !== 'all') {
+    const membershipMatch = { userId: { $in: userIds } };
+
+    if (hasBookingTypeFilter) {
       if (bookingType.toLowerCase().includes('walk')) {
         bookingMatch.source = 'WALK_IN';
+        membershipMatch.$or = [
+          { source: 'WALK_IN' },
+          { purchaseType: 'WALK_IN' },
+          { isWalkIn: true },
+        ];
       } else if (bookingType.toLowerCase().includes('app')) {
-        bookingMatch.source = 'APP';
+        bookingMatch.$or = [
+          { source: 'APP' },
+          { source: { $exists: false } },
+          { source: null },
+        ];
+        membershipMatch.$or = [
+          { source: 'APP' },
+          { purchaseType: 'APP' },
+          { source: { $exists: false }, isWalkIn: { $ne: true } },
+        ];
       }
     }
 
@@ -1679,7 +2088,7 @@ export const getAdminCustomerReports = asyncHandler(async (req, res) => {
         },
       ]),
       Membership.aggregate([
-        { $match: { userId: { $in: userIds } } },
+        { $match: membershipMatch },
         {
           $group: {
             _id: '$userId',
@@ -1761,6 +2170,11 @@ export const getAdminCustomerReports = asyncHandler(async (req, res) => {
       rawRevenue: totalRev,
     };
   });
+
+  // Booking Type Filter: keep only customers who have matching bookings/memberships
+  if (hasBookingTypeFilter) {
+    rows = rows.filter((r) => r.totalBookings > 0);
+  }
 
   // Customer Type Filter ('New', 'Returning', 'VIP')
   if (customerType && customerType !== 'All' && customerType !== 'all') {

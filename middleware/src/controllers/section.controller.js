@@ -352,7 +352,31 @@ export const getSections = asyncHandler(async (req, res) => {
   }
 
   const { page, limit, skip, isFetchAll } = parsePagination(req.query, 10);
-  const totalSections = await Section.countDocuments(query);
+  const [totalSections, summaryAgg] = await Promise.all([
+    Section.countDocuments(query),
+    Section.aggregate([
+      { $match: { gymId: resolvedGymId } },
+      {
+        $group: {
+          _id: null,
+          totalClasses: { $sum: 1 },
+          activeBatches: {
+            $sum: { $cond: [{ $ne: ['$isActive', false] }, 1, 0] },
+          },
+          totalEnrollments: { $sum: { $ifNull: ['$enrolledCount', 0] } },
+          totalCapacity: { $sum: { $ifNull: ['$maxCapacity', 0] } },
+        },
+      },
+    ]),
+  ]);
+  const summary = summaryAgg[0]
+    ? {
+        totalClasses: summaryAgg[0].totalClasses || 0,
+        activeBatches: summaryAgg[0].activeBatches || 0,
+        totalEnrollments: summaryAgg[0].totalEnrollments || 0,
+        totalCapacity: summaryAgg[0].totalCapacity || 0,
+      }
+    : { totalClasses: 0, activeBatches: 0, totalEnrollments: 0, totalCapacity: 0 };
   const totalPages = limit > 0 ? Math.ceil(totalSections / limit) : 1;
 
   let queryBuilder = Section.find(query)
@@ -466,6 +490,7 @@ export const getSections = asyncHandler(async (req, res) => {
           totalPages: finalTotalPages,
           hasNextPage: page < finalTotalPages,
           hasPrevPage: page > 1,
+          summary,
         }
       )
     );

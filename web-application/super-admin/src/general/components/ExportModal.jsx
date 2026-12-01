@@ -1,24 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import {
   Modal,
   Form,
   Input,
   Radio,
-  DatePicker,
   Button,
   Space,
-  Alert,
-  Divider,
 } from 'antd';
 import {
   DownloadOutlined,
   FileExcelOutlined,
   FileTextOutlined,
-  CloudDownloadOutlined,
 } from '@ant-design/icons';
 import { useTheme } from '../../theme/ThemeContext';
-
-const { RangePicker } = DatePicker;
 
 /**
  * Super Admin Universal Server-Side Export Modal
@@ -36,17 +30,13 @@ export const ExportModal = ({
 }) => {
   const { isDarkMode } = useTheme();
   const [form] = Form.useForm();
-  const [scope, setScope] = useState('filtered');
 
   useEffect(() => {
     if (open) {
       form.setFieldsValue({
         fileName: defaultFileName,
         format: 'csv',
-        scope: 'filtered',
-        dateRange: null,
       });
-      setScope('filtered');
     }
   }, [open, defaultFileName, form]);
 
@@ -55,8 +45,8 @@ export const ExportModal = ({
       await onExport({
         fileName: values.fileName?.trim() || defaultFileName,
         format: values.format || 'csv',
-        scope: values.scope || 'filtered',
-        dateRange: values.dateRange || null,
+        scope: 'filtered',
+        dateRange: null,
       });
     }
   };
@@ -64,28 +54,12 @@ export const ExportModal = ({
   return (
     <Modal
       title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div
-            style={{
-              width: 34,
-              height: 34,
-              borderRadius: 8,
-              backgroundColor: isDarkMode ? 'rgba(79, 70, 229, 0.2)' : '#eef2ff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#4f46e5',
-            }}
-          >
-            <CloudDownloadOutlined style={{ fontSize: 18 }} />
+        <div>
+          <div style={{ fontSize: 16, fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+            {title}
           </div>
-          <div>
-            <div style={{ fontSize: 16, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-              {title}
-            </div>
-            <div style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-              Server-side dataset extraction (bypasses table page limits)
-            </div>
+          <div style={{ fontSize: 12, fontWeight: 400, color: isDarkMode ? '#94a3b8' : '#64748b', marginTop: 2 }}>
+            Export all matching records directly from the database
           </div>
         </div>
       }
@@ -94,7 +68,7 @@ export const ExportModal = ({
       footer={null}
       destroyOnClose
       centered
-      width={520}
+      width={480}
       styles={{
         content: {
           backgroundColor: isDarkMode ? '#0f172a' : '#ffffff',
@@ -102,32 +76,34 @@ export const ExportModal = ({
         },
       }}
     >
-      <div style={{ paddingTop: 16 }}>
-        <Alert
-          type="info"
-          showIcon
-          message="Complete Database Extraction"
-          description={
-            <span>
-              This export queries all records directly from the database matching your requested scope.{' '}
-              {totalAvailable !== null && (
-                <strong>(Matching records available: {totalAvailable})</strong>
-              )}
+      <div style={{ paddingTop: 12 }}>
+        {totalAvailable !== null && (
+          <div
+            style={{
+              marginBottom: 16,
+              padding: '9px 12px',
+              borderRadius: 8,
+              backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
+              border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
+              fontSize: 12.5,
+              color: isDarkMode ? '#cbd5e1' : '#475569',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <span>Matching records available</span>
+            <span style={{ fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
+              {totalAvailable}
             </span>
-          }
-          style={{
-            marginBottom: 20,
-            borderRadius: 8,
-            backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.1)' : '#f0f5ff',
-            borderColor: isDarkMode ? '#312e81' : '#adc6ff',
-          }}
-        />
+          </div>
+        )}
 
         <Form form={form} layout="vertical" onFinish={handleFinish}>
           {/* File Name */}
           <Form.Item
             label={
-              <span style={{ fontWeight: 700, color: isDarkMode ? '#e2e8f0' : '#334155' }}>
+              <span style={{ fontWeight: 500, fontSize: 13, color: isDarkMode ? '#e2e8f0' : '#334155' }}>
                 Export File Name
               </span>
             }
@@ -144,88 +120,32 @@ export const ExportModal = ({
           {/* Export Format */}
           <Form.Item
             label={
-              <span style={{ fontWeight: 700, color: isDarkMode ? '#e2e8f0' : '#334155' }}>
+              <span style={{ fontWeight: 500, fontSize: 13, color: isDarkMode ? '#e2e8f0' : '#334155' }}>
                 File Format
               </span>
             }
             name="format"
             initialValue="csv"
+            style={{ marginBottom: 8 }}
           >
             <Radio.Group style={{ width: '100%' }}>
               <Space direction="vertical" style={{ width: '100%' }}>
                 <Radio value="csv" style={{ color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-                  <Space>
-                    <FileTextOutlined style={{ color: '#0ea5e9' }} />
-                    <span style={{ fontWeight: 600 }}>CSV (.csv)</span>
-                    <span style={{ fontSize: 12, color: '#94a3b8' }}>- UTF-8 with BOM, Excel compatible</span>
+                  <Space size={6}>
+                    <FileTextOutlined style={{ color: isDarkMode ? '#94a3b8' : '#64748b' }} />
+                    <span style={{ fontWeight: 500 }}>CSV (.csv)</span>
+                    <span style={{ fontSize: 12, color: '#94a3b8' }}>· UTF-8, Excel compatible</span>
                   </Space>
                 </Radio>
                 <Radio value="excel" style={{ color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-                  <Space>
-                    <FileExcelOutlined style={{ color: '#16a34a' }} />
-                    <span style={{ fontWeight: 600 }}>Excel Compatible Spreadsheet (.csv)</span>
+                  <Space size={6}>
+                    <FileExcelOutlined style={{ color: isDarkMode ? '#94a3b8' : '#64748b' }} />
+                    <span style={{ fontWeight: 500 }}>Excel Compatible Spreadsheet (.csv)</span>
                   </Space>
                 </Radio>
               </Space>
             </Radio.Group>
           </Form.Item>
-
-          <Divider style={{ margin: '14px 0', borderColor: isDarkMode ? '#1e293b' : '#e2e8f0' }} />
-
-          {/* Data Scope */}
-          <Form.Item
-            label={
-              <span style={{ fontWeight: 700, color: isDarkMode ? '#e2e8f0' : '#334155' }}>
-                Data Scope
-              </span>
-            }
-            name="scope"
-            initialValue="filtered"
-          >
-            <Radio.Group
-              onChange={(e) => setScope(e.target.value)}
-              style={{ width: '100%' }}
-            >
-              <Space direction="vertical" style={{ width: '100%' }}>
-                <Radio value="filtered" style={{ color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-                  <span style={{ fontWeight: 600 }}>Matching Current Filters</span>
-                  <div style={{ fontSize: 12, color: '#94a3b8', paddingLeft: 24 }}>
-                    Includes current search query, status, and category dropdowns
-                  </div>
-                </Radio>
-                <Radio value="all" style={{ color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-                  <span style={{ fontWeight: 600 }}>All Records (Entire Database)</span>
-                  <div style={{ fontSize: 12, color: '#94a3b8', paddingLeft: 24 }}>
-                    Exports all platform records without search/status filters
-                  </div>
-                </Radio>
-                <Radio value="custom" style={{ color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-                  <span style={{ fontWeight: 600 }}>Custom Date Range</span>
-                  <div style={{ fontSize: 12, color: '#94a3b8', paddingLeft: 24 }}>
-                    Filter records created within specific dates
-                  </div>
-                </Radio>
-              </Space>
-            </Radio.Group>
-          </Form.Item>
-
-          {/* Custom Date Range Picker */}
-          {scope === 'custom' && (
-            <Form.Item
-              label={
-                <span style={{ fontWeight: 700, color: isDarkMode ? '#e2e8f0' : '#334155' }}>
-                  Select Date Range
-                </span>
-              }
-              name="dateRange"
-              rules={[{ required: true, message: 'Please select a date range' }]}
-            >
-              <RangePicker
-                format="DD MMM YYYY"
-                style={{ width: '100%', borderRadius: 6 }}
-              />
-            </Form.Item>
-          )}
 
           {/* Actions */}
           <div

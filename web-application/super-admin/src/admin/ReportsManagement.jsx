@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Card,
   Row,
@@ -13,22 +14,20 @@ import {
   Typography,
   Space,
   message,
-  Dropdown,
   DatePicker,
   Tooltip,
   Avatar,
+  Badge,
 } from 'antd';
 import {
   SearchOutlined,
   DownloadOutlined,
   EyeOutlined,
-  MoreOutlined,
   ReloadOutlined,
   TeamOutlined,
   UserOutlined,
   CalendarOutlined,
   DollarOutlined,
-  InfoCircleOutlined,
   FileExcelOutlined,
 } from '@ant-design/icons';
 import { useTheme } from '../theme/ThemeContext';
@@ -50,6 +49,7 @@ const hasValidProfilePic = (avatar) => {
 
 export const ReportsManagement = () => {
   const { isDarkMode } = useTheme();
+  const navigate = useNavigate();
 
   // Filters State
   const [reportType, setReportType] = useState('Customer Report');
@@ -88,6 +88,7 @@ export const ReportsManagement = () => {
       const params = {
         page: currentPage,
         limit: pageSize,
+        reportType,
         search: debouncedSearch?.trim() || undefined,
         status: statusFilter === 'all' ? undefined : statusFilter,
         customerType: customerType === 'All' ? undefined : customerType,
@@ -108,7 +109,7 @@ export const ReportsManagement = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, pageSize, debouncedSearch, statusFilter, customerType, bookingType, dateRange]);
+  }, [currentPage, pageSize, reportType, debouncedSearch, statusFilter, customerType, bookingType, dateRange]);
 
   useEffect(() => {
     fetchReports();
@@ -150,6 +151,7 @@ export const ReportsManagement = () => {
         export: true,
         limit: 0,
         page: 1,
+        reportType,
       };
 
       if (scope === 'filtered') {
@@ -210,76 +212,86 @@ export const ReportsManagement = () => {
     }
   };
 
-  // Action Menu Dropdown
-  const getActionMenu = (record) => ({
-    items: [
-      {
-        key: 'view',
-        icon: <EyeOutlined />,
-        label: 'View Full Customer History',
-        onClick: () => {
-          setSelectedCustomer(record);
-          setIsModalOpen(true);
-        },
-      },
-      {
-        key: 'download',
-        icon: <DownloadOutlined />,
-        label: 'Download Customer Statement',
-        onClick: () => message.success(`Downloading statement for ${record.name}...`),
-      },
-    ],
-  });
-
   // Table Columns
+  const isGymReport = reportType === 'Gym Performance Report';
+  const isItemReport = reportType === 'Revenue Report' || reportType === 'Booking Summary Report';
   const columns = [
     {
-      title: 'Customer Name',
+      title: isGymReport ? 'Gym Name' : 'Customer Name',
       key: 'name',
-      width: 190,
+      width: 210,
       render: (_, record) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Avatar
             src={hasValidProfilePic(record.avatar) ? record.avatar : undefined}
-            icon={!hasValidProfilePic(record.avatar) ? <UserOutlined style={{ fontSize: 16 }} /> : undefined}
+            icon={!hasValidProfilePic(record.avatar) ? <UserOutlined style={{ fontSize: 15 }} /> : undefined}
             size={32}
             style={{
-              backgroundColor: isDarkMode ? '#1e1b4b' : '#ede9fe',
-              color: '#6366f1',
+              backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+              color: isDarkMode ? '#94a3b8' : '#64748b',
               flexShrink: 0,
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
             }}
           />
-          <span style={{ fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-            {record.name}
-          </span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {record.name}
+            </div>
+            {record.subtitle && (
+              <div style={{ fontSize: 11.5, color: isDarkMode ? '#94a3b8' : '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 165 }}>
+                {record.subtitle}
+              </div>
+            )}
+          </div>
         </div>
       ),
     },
     {
-      title: 'Customer ID',
+      title: isGymReport ? 'Gym ID' : isItemReport ? 'Booking ID' : 'Customer ID',
       dataIndex: 'customerId',
       key: 'customerId',
-      width: 130,
-      render: (id) => (
-        <span style={{ fontWeight: 700, color: '#4f46e5', letterSpacing: '0.2px' }}>
-          {id}
-        </span>
-      ),
+      width: 120,
+      render: (id, record) => {
+        const handleIdClick = () => {
+          if (isGymReport) {
+            const targetId = record.id || record._id || id;
+            if (targetId) navigate(`/admin/gyms?gymId=${encodeURIComponent(targetId)}`);
+          } else if (isItemReport) {
+            setSelectedCustomer(record);
+            setIsModalOpen(true);
+          } else {
+            const targetId = record.id || record._id;
+            if (targetId) navigate(`/admin/customers?customerId=${encodeURIComponent(targetId)}`);
+          }
+        };
+        return (
+          <Tooltip title={isGymReport ? 'View gym profile' : isItemReport ? 'View booking details' : 'View customer profile'}>
+            <span
+              onClick={handleIdClick}
+              style={{
+                fontWeight: 600,
+                fontVariantNumeric: 'tabular-nums',
+                color: isDarkMode ? '#60a5fa' : '#2563eb',
+                textDecoration: 'underline',
+                textUnderlineOffset: 3,
+                cursor: 'pointer',
+              }}
+            >
+              {id}
+            </span>
+          </Tooltip>
+        );
+      },
     },
     {
-      title: (
-        <span>
-          Last Booking Date <span style={{ color: '#4f46e5' }}>⇅</span>
-        </span>
-      ),
+      title: 'Last Booking Date',
       dataIndex: 'lastBookingDate',
       key: 'lastBookingDate',
-      width: 180,
+      width: 170,
       render: (text) => (
-        <span style={{ fontSize: 13, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
+        <span style={{ fontSize: 12.5, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
           {text}
         </span>
       ),
@@ -288,29 +300,10 @@ export const ReportsManagement = () => {
       title: 'Status',
       dataIndex: 'status',
       key: 'status',
-      width: 130,
+      width: 120,
       render: (status) => {
         const isActive = status === 'Active';
-        return (
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '2px 10px',
-              borderRadius: 6,
-              fontSize: 12,
-              fontWeight: 700,
-              backgroundColor: isActive
-                ? isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef'
-                : isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed',
-              color: isActive ? '#00bf62' : '#e11d48',
-            }}
-          >
-            <span>●</span>
-            <span>{status}</span>
-          </span>
-        );
+        return <Badge status={isActive ? 'success' : 'error'} text={status} />;
       },
     },
     {
@@ -320,7 +313,7 @@ export const ReportsManagement = () => {
       width: 130,
       align: 'center',
       render: (val) => (
-        <span style={{ fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+        <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#ffffff' : '#0f172a' }}>
           {val}
         </span>
       ),
@@ -332,7 +325,7 @@ export const ReportsManagement = () => {
       width: 110,
       align: 'center',
       render: (val) => (
-        <span style={{ fontWeight: 700, color: '#00bf62' }}>
+        <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: '#10b981' }}>
           {val}
         </span>
       ),
@@ -344,7 +337,7 @@ export const ReportsManagement = () => {
       width: 110,
       align: 'center',
       render: (val) => (
-        <span style={{ fontWeight: 700, color: '#ef4444' }}>
+        <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: '#ef4444' }}>
           {val}
         </span>
       ),
@@ -356,7 +349,7 @@ export const ReportsManagement = () => {
       width: 110,
       align: 'center',
       render: (val) => (
-        <span style={{ fontWeight: 700, color: '#f59e0b' }}>
+        <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: '#f59e0b' }}>
           {val}
         </span>
       ),
@@ -365,48 +358,35 @@ export const ReportsManagement = () => {
       title: 'Revenue Generated',
       dataIndex: 'revenueGenerated',
       key: 'revenueGenerated',
-      width: 160,
+      width: 150,
       render: (val) => (
-        <span style={{ fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-          ₹ {val}
+        <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+          ₹{val}
         </span>
       ),
     },
     {
       title: 'Action',
       key: 'action',
-      width: 110,
+      width: 90,
       fixed: 'right',
       align: 'center',
       render: (_, record) => (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-          <Button
-            icon={<EyeOutlined />}
-            size="small"
-            onClick={() => {
-              setSelectedCustomer(record);
-              setIsModalOpen(true);
-            }}
-            style={{
-              borderRadius: 'var(--radius-base)',
-              fontWeight: 600,
-              fontSize: 12,
-              color: '#4f46e5',
-              borderColor: isDarkMode ? '#3730a3' : '#c7d2fe',
-              backgroundColor: isDarkMode ? 'rgba(79, 70, 229, 0.1)' : '#f5f3ff',
-            }}
-          >
-            View
-          </Button>
-
-          <Dropdown menu={getActionMenu(record)} trigger={['click']} placement="bottomRight">
-            <Button
-              type="text"
-              size="small"
-              icon={<MoreOutlined style={{ fontSize: 16, color: isDarkMode ? '#888888' : '#64748b' }} />}
-            />
-          </Dropdown>
-        </div>
+        <Button
+          icon={<EyeOutlined />}
+          size="small"
+          onClick={() => {
+            setSelectedCustomer(record);
+            setIsModalOpen(true);
+          }}
+          style={{
+            borderRadius: 'var(--radius-base)',
+            fontWeight: 500,
+            fontSize: 12,
+          }}
+        >
+          View
+        </Button>
       ),
     },
   ];
@@ -449,7 +429,14 @@ export const ReportsManagement = () => {
               <div style={{ fontSize: 11, fontWeight: 700, color: isDarkMode ? '#888888' : '#64748b', marginBottom: 4 }}>
                 Report Type
               </div>
-              <Select value={reportType} onChange={setReportType} style={{ width: 170 }}>
+              <Select
+                value={reportType}
+                onChange={(val) => {
+                  setReportType(val);
+                  setCurrentPage(1);
+                }}
+                style={{ width: 190 }}
+              >
                 <Option value="Customer Report">Customer Report</Option>
                 <Option value="Gym Performance Report">Gym Performance Report</Option>
                 <Option value="Revenue Report">Revenue Report</Option>
@@ -567,195 +554,75 @@ export const ReportsManagement = () => {
         </div>
       </Card>
 
-      {/* 2. TOP 5 KPI METRIC CARDS (IN ONE LINE) */}
+      {/* 2. TOP 5 MINIMAL KPI METRIC CARDS */}
       <div
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-          gap: 16,
-          marginBottom: 20,
+          gap: 14,
+          marginBottom: 16,
         }}
       >
-        {/* Total Customers */}
-        <Card
-          style={{
-            backgroundColor: 'var(--bg-surface-elevated)',
-            borderColor: 'var(--border-color)',
-            borderRadius: 'var(--radius-base)',
-          }}
-          styles={{ body: { padding: '16px 14px' } }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        {[
+          {
+            label: 'Total Customers',
+            value: stats.totalCustomers || '0',
+          },
+          {
+            label: 'Active Customers',
+            value: stats.activeCustomers || '0',
+            badge: stats.activePct || '0%',
+            badgeColor: '#10b981',
+          },
+          {
+            label: 'Inactive Customers',
+            value: stats.inactiveCustomers || '0',
+            badge: stats.inactivePct || '0%',
+            badgeColor: '#ef4444',
+          },
+          {
+            label: 'Total Bookings',
+            value: stats.totalBookings || '0',
+          },
+          {
+            label: 'Revenue Generated',
+            value: `₹${stats.revenueGenerated || '0'}`,
+          },
+        ].map((kpi) => (
+          <Card
+            key={kpi.label}
+            style={{
+              backgroundColor: 'var(--bg-surface-elevated)',
+              borderColor: 'var(--border-color)',
+              borderRadius: 'var(--radius-base)',
+            }}
+            styles={{ body: { padding: '14px 16px' } }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {kpi.label}
+              </span>
+              {kpi.badge && (
+                <span style={{ fontSize: 11.5, fontWeight: 600, color: kpi.badgeColor, flexShrink: 0 }}>
+                  {kpi.badge}
+                </span>
+              )}
+            </div>
             <div
               style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#f3effe',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
+                fontSize: 21,
+                fontWeight: 700,
+                fontVariantNumeric: 'tabular-nums',
+                color: isDarkMode ? '#ffffff' : '#0f172a',
+                lineHeight: 1.2,
+                marginTop: 6,
+                whiteSpace: 'nowrap',
               }}
             >
-              <TeamOutlined style={{ fontSize: 20, color: '#6366f1' }} />
+              {kpi.value}
             </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Total Customers
-              </div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                {stats.totalCustomers || '0'}
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        {/* Active Customers */}
-        <Card
-          style={{
-            backgroundColor: 'var(--bg-surface-elevated)',
-            borderColor: 'var(--border-color)',
-            borderRadius: 'var(--radius-base)',
-          }}
-          styles={{ body: { padding: '16px 14px' } }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <UserOutlined style={{ fontSize: 20, color: '#00bf62' }} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Active Customers
-              </div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                {stats.activeCustomers || '0'}
-              </div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#00bf62' }}>
-                {stats.activePct || '0%'}
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        {/* Inactive Customers */}
-        <Card
-          style={{
-            backgroundColor: 'var(--bg-surface-elevated)',
-            borderColor: 'var(--border-color)',
-            borderRadius: 'var(--radius-base)',
-          }}
-          styles={{ body: { padding: '16px 14px' } }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <TeamOutlined style={{ fontSize: 20, color: '#ef4444' }} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Inactive Customers
-              </div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                {stats.inactiveCustomers || '0'}
-              </div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#ef4444' }}>
-                {stats.inactivePct || '0%'}
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        {/* Total Bookings */}
-        <Card
-          style={{
-            backgroundColor: 'var(--bg-surface-elevated)',
-            borderColor: 'var(--border-color)',
-            borderRadius: 'var(--radius-base)',
-          }}
-          styles={{ body: { padding: '16px 14px' } }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(59, 130, 246, 0.15)' : '#edf4fe',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <CalendarOutlined style={{ fontSize: 20, color: '#3b82f6' }} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Total Bookings
-              </div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                {stats.totalBookings || '0'}
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        {/* Revenue Generated */}
-        <Card
-          style={{
-            backgroundColor: 'var(--bg-surface-elevated)',
-            borderColor: 'var(--border-color)',
-            borderRadius: 'var(--radius-base)',
-          }}
-          styles={{ body: { padding: '16px 14px' } }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#f3effe',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <span style={{ fontSize: 20, fontWeight: 900, color: '#6366f1' }}>₹</span>
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Revenue Generated
-              </div>
-              <div style={{ fontSize: 17, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0', whiteSpace: 'nowrap' }}>
-                ₹ {stats.revenueGenerated || '0'}
-              </div>
-            </div>
-          </div>
-        </Card>
+          </Card>
+        ))}
       </div>
 
       {/* "Did You Mean" Interactive Spelling Suggestion Banner */}
@@ -817,35 +684,6 @@ export const ReportsManagement = () => {
         }}
         styles={{ body: { padding: 0 } }}
       >
-        {/* Table Top Header */}
-        <div style={{ padding: '20px 24px 16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-          <div>
-            <div style={{ fontSize: 16, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span>Customer Report</span>
-              <InfoCircleOutlined style={{ fontSize: 14, color: isDarkMode ? '#888888' : '#64748b' }} />
-            </div>
-            <div style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b', marginTop: 2 }}>
-              List of customers with their booking summary and revenue details.
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b' }}>
-              Showing {totalRecords > 0 ? (currentPage - 1) * pageSize + 1 : 0} to {Math.min(currentPage * pageSize, totalRecords)} of {totalRecords} entries
-            </span>
-            <Pagination
-              current={currentPage}
-              total={totalRecords}
-              pageSize={pageSize}
-              onChange={(page, pSize) => {
-                setCurrentPage(page);
-                setPageSize(pSize);
-              }}
-              size="small"
-            />
-          </div>
-        </div>
-
         <Table
           columns={columns}
           dataSource={customers}
@@ -954,8 +792,8 @@ export const ReportsManagement = () => {
       <ExportModal
         open={isExportModalOpen}
         onCancel={() => setIsExportModalOpen(false)}
-        title="Export Customer Report"
-        defaultFileName={getDefaultExportFileName('Customer_Report')}
+        title={`Export ${reportType}`}
+        defaultFileName={getDefaultExportFileName(reportType.replace(/\s+/g, '_'))}
         totalAvailable={totalRecords}
         onExport={executeExport}
         loading={isExporting}

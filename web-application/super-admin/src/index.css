@@ -42,7 +42,7 @@
   --font-weight-appbar-label: var(--font-medium);
   --font-weight-appbar-subtext: var(--font-regular);
   --font-weight-appbar-status: var(--font-semibold);
-  --font-weight-heading-h1: var(--font-bold);
+  --font-weight-heading-h1: var(--font-semibold);
   --font-weight-heading-h2: var(--font-semibold);
   --font-weight-heading-h3: var(--font-semibold);
   --font-weight-card-title: var(--font-semibold);
@@ -764,11 +764,12 @@ html.dark .table-hyperlink:hover {
 
 .gym-details-tabs > .ant-tabs-nav {
   margin-bottom: 20px !important;
-  background: var(--bg-surface-elevated) !important;
-  padding: 6px 8px !important;
-  border-radius: 12px !important;
-  border: 1px solid var(--border-color) !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  border: none !important;
+  border-bottom: 1px solid var(--border-color) !important;
+  box-shadow: none !important;
 }
 
 .gym-details-tabs > .ant-tabs-nav .ant-tabs-nav-wrap {
@@ -777,59 +778,65 @@ html.dark .table-hyperlink:hover {
 
 .gym-details-tabs > .ant-tabs-nav .ant-tabs-nav-list {
   display: flex !important;
-  gap: 6px !important;
+  gap: 20px !important;
   flex-wrap: wrap !important;
 }
 
 .gym-details-tabs .ant-tabs-tab {
-  padding: 8px 16px !important;
-  font-weight: 600 !important;
+  padding: 10px 4px !important;
+  font-weight: 500 !important;
   font-size: 13.5px !important;
-  border-radius: 8px !important;
+  border-radius: 0 !important;
   margin: 0 !important;
   border: none !important;
   background: transparent !important;
   color: var(--text-secondary) !important;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  transition: color 0.15s ease !important;
 }
 
 .gym-details-tabs .ant-tabs-tab:hover {
-  background: rgba(0, 56, 130, 0.06) !important;
-  color: var(--color-primary) !important;
+  background: transparent !important;
+  color: var(--text-primary) !important;
 }
 
 .gym-details-tabs .ant-tabs-tab.ant-tabs-tab-active {
-  background: var(--color-primary) !important;
+  background: transparent !important;
 }
 
 .gym-details-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn,
 .gym-details-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn span {
-  color: #ffffff !important;
-  font-weight: 700 !important;
+  color: var(--text-primary) !important;
+  font-weight: 600 !important;
 }
 
 .gym-details-tabs .ant-tabs-ink-bar {
-  display: none !important;
+  display: block !important;
+  height: 2px !important;
+  background: var(--text-primary) !important;
 }
 
 /* Dark mode tab overrides */
 html.dark .gym-details-tabs > .ant-tabs-nav {
-  background: #0d0d0d !important;
-  border-color: #222222 !important;
+  background: transparent !important;
+  border-bottom-color: #1e293b !important;
 }
 
 html.dark .gym-details-tabs .ant-tabs-tab:hover {
-  background: rgba(22, 119, 255, 0.14) !important;
-  color: #38bdf8 !important;
+  background: transparent !important;
+  color: #f8fafc !important;
 }
 
 html.dark .gym-details-tabs .ant-tabs-tab.ant-tabs-tab-active {
-  background: #1677ff !important;
+  background: transparent !important;
 }
 
 html.dark .gym-details-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn,
 html.dark .gym-details-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn span {
   color: #ffffff !important;
+}
+
+html.dark .gym-details-tabs .ant-tabs-ink-bar {
+  background: #ffffff !important;
 }
 
 /* ==========================================================================
@@ -943,4 +950,14 @@ textarea.ant-input {
   resize: none !important;
   overflow-y: hidden !important;
   field-sizing: content;
+}
+
+/* Hide scrollbars while preserving scrollability */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

@@ -53,8 +53,8 @@ export const CheckInScreen = ({ navigation, route }) => {
   const { gym } = useAuth();
   const insets = useSafeAreaInsets();
 
-  // Mode: 'HUB' | 'QR' | 'SEARCH' | 'DETAILS' | 'SUCCESS'
-  const initialMode = route?.params?.initialMode || 'HUB';
+  // Mode: 'QR' | 'SEARCH' | 'DETAILS' | 'SUCCESS'
+  const initialMode = route?.params?.initialMode === 'QR' ? 'QR' : 'SEARCH';
   const [currentStep, setCurrentStep] = useState(initialMode);
 
   // Search & OTP state
@@ -621,7 +621,7 @@ export const CheckInScreen = ({ navigation, route }) => {
       <View style={[styles.qrTopBar, { paddingTop: Math.max(topInset + 8, 48) }]}>
         <TouchableOpacity
           style={styles.qrGlassBtn}
-          onPress={() => setCurrentStep('HUB')}
+          onPress={() => setCurrentStep('SEARCH')}
           activeOpacity={0.8}
         >
           <MaterialIcons name="arrow-back" size={24} color="#FFFFFF" />
@@ -687,7 +687,7 @@ export const CheckInScreen = ({ navigation, route }) => {
       <View style={[styles.searchTopHeader, { paddingTop: topInset + 10 }]}>
         <TouchableOpacity
           style={[styles.backIconBtn, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', borderColor: isDark ? AppColors.darkBorder : '#E2E8F0' }]}
-          onPress={() => setCurrentStep('HUB')}
+          onPress={() => navigation.goBack()}
           activeOpacity={0.8}
         >
           <MaterialIcons name="arrow-back" size={22} color={isDark ? '#FFFFFF' : '#0F172A'} />
@@ -1479,7 +1479,7 @@ export const CheckInScreen = ({ navigation, route }) => {
           style={styles.checkinAnotherBtn}
           onPress={() => {
             setSearchQuery('');
-            setCurrentStep('HUB');
+            setCurrentStep('SEARCH');
           }}
           activeOpacity={0.88}
         >
@@ -1514,7 +1514,6 @@ export const CheckInScreen = ({ navigation, route }) => {
         backgroundColor="transparent"
       />
 
-      {currentStep === 'HUB' && renderHubView()}
       {currentStep === 'QR' && renderQrScannerView()}
       {currentStep === 'SEARCH' && renderSearchView()}
       {currentStep === 'DETAILS' && renderDetailsView()}

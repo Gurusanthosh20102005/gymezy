@@ -333,24 +333,23 @@ export const BannerManagement = () => {
   // Table Columns
   const columns = [
     {
-      title: 'Banner Preview',
+      title: 'Preview',
       key: 'preview',
-      width: 140,
+      width: 124,
       render: (_, record) => {
         const imgSrc = record.image?.fileData || record.imageUrl;
         return (
           <div
             style={{
-              width: 120,
-              height: 68,
-              borderRadius: 8,
+              width: 104,
+              height: 58,
+              borderRadius: 6,
               overflow: 'hidden',
               backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-              position: 'relative',
             }}
           >
             {imgSrc ? (
@@ -360,92 +359,72 @@ export const BannerManagement = () => {
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />
             ) : (
-              <PictureOutlined style={{ fontSize: 24, color: '#94a3b8' }} />
-            )}
-            {record.isPriority && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 4,
-                  left: 4,
-                  backgroundColor: '#f59e0b',
-                  color: '#ffffff',
-                  borderRadius: 4,
-                  padding: '2px 4px',
-                  fontSize: 10,
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 2,
-                }}
-              >
-                <StarFilled style={{ fontSize: 9 }} /> PRIORITY
-              </div>
+              <PictureOutlined style={{ fontSize: 20, color: '#94a3b8' }} />
             )}
           </div>
         );
       },
     },
     {
-      title: 'Title & Badge',
+      title: 'Title',
       key: 'title',
       render: (_, record) => (
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-            <Tag color="#6366f1" style={{ fontWeight: 700, borderRadius: 4 }}>
-              {record.badgeText || 'PROMO'}
-            </Tag>
-            <Text strong style={{ fontSize: 14, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
-              {record.title}
-            </Text>
+        <div style={{ maxWidth: 260 }}>
+          <div style={{ fontWeight: 600, fontSize: 13.5, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+            {record.title}
           </div>
           {record.subtitle && (
-            <Text style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+            <div style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b', marginTop: 2 }}>
               {record.subtitle}
-            </Text>
-          )}
-          {record.image?.fileSizeKb > 0 && (
-            <div style={{ marginTop: 4 }}>
-              <Tag style={{ fontSize: 10 }}>WebP • {record.image.fileSizeKb} KB</Tag>
             </div>
           )}
         </div>
       ),
     },
     {
-      title: 'Linked Gym & Area',
-      key: 'gym',
-      render: (_, record) => {
-        const gymName = record.gymName || record.gymId?.name || 'Unassigned Gym';
-        const gymArea = record.gymArea || record.gymId?.area || 'Chennai';
-        const gymSlug = record.gymSlug || record.gymId?.slug || '';
-        return (
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <ShopOutlined style={{ color: '#0ea5e9' }} />
-              <Text strong style={{ color: isDarkMode ? '#f1f5f9' : '#1e293b' }}>
-                {gymName}
-              </Text>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-              <EnvironmentOutlined style={{ fontSize: 12, color: '#94a3b8' }} />
-              <Text style={{ fontSize: 12, color: isDarkMode ? '#cbd5e1' : '#475569' }}>
-                {gymArea}
-              </Text>
-              {gymSlug && (
-                <Tag color="cyan" style={{ fontSize: 11, padding: '0 4px', lineHeight: '18px' }}>
-                  /{gymSlug}
-                </Tag>
-              )}
-            </div>
-          </div>
-        );
-      },
+      title: 'Badge',
+      key: 'badge',
+      width: 140,
+      render: (_, record) => (
+        <span
+          style={{
+            display: 'inline-block',
+            fontSize: 11.5,
+            fontWeight: 500,
+            padding: '2px 8px',
+            borderRadius: 6,
+            backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+            color: isDarkMode ? '#cbd5e1' : '#475569',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {record.badgeText || 'PROMO'}
+        </span>
+      ),
     },
     {
-      title: 'Priority Flag',
+      title: 'Linked Gym',
+      key: 'gym',
+      render: (_, record) => (
+        <span style={{ fontWeight: 500, fontSize: 13, color: isDarkMode ? '#f1f5f9' : '#0f172a' }}>
+          {record.gymName || record.gymId?.name || 'Unassigned'}
+        </span>
+      ),
+    },
+    {
+      title: 'Area',
+      key: 'area',
+      width: 160,
+      render: (_, record) => (
+        <span style={{ fontSize: 13, color: isDarkMode ? '#94a3b8' : '#64748b', whiteSpace: 'nowrap' }}>
+          {record.gymArea || record.gymId?.area || '—'}
+        </span>
+      ),
+    },
+    {
+      title: 'Priority',
       key: 'isPriority',
-      width: 140,
+      width: 120,
       render: (_, record) => (
         <Tooltip
           title={
@@ -456,15 +435,19 @@ export const BannerManagement = () => {
         >
           <Button
             size="small"
-            type={record.isPriority ? 'primary' : 'default'}
-            icon={record.isPriority ? <StarFilled /> : <StarOutlined />}
+            icon={record.isPriority ? <StarFilled style={{ color: '#d97706' }} /> : <StarOutlined />}
             onClick={() => handleTogglePriority(record)}
             style={{
-              backgroundColor: record.isPriority ? '#f59e0b' : 'transparent',
-              borderColor: record.isPriority ? '#d97706' : isDarkMode ? '#475569' : '#cbd5e1',
-              color: record.isPriority ? '#ffffff' : isDarkMode ? '#e2e8f0' : '#475569',
-              fontWeight: 600,
+              backgroundColor: record.isPriority
+                ? isDarkMode ? 'rgba(245, 158, 11, 0.14)' : '#fffbeb'
+                : 'transparent',
+              borderColor: record.isPriority
+                ? isDarkMode ? 'rgba(245, 158, 11, 0.35)' : '#fde68a'
+                : isDarkMode ? '#334155' : '#e2e8f0',
+              color: record.isPriority ? '#d97706' : isDarkMode ? '#94a3b8' : '#64748b',
+              fontWeight: 500,
               fontSize: 12,
+              borderRadius: 6,
             }}
           >
             {record.isPriority ? 'Priority' : 'Normal'}
@@ -475,26 +458,26 @@ export const BannerManagement = () => {
     {
       title: 'Active',
       key: 'isActive',
-      width: 100,
+      width: 80,
       render: (_, record) => (
         <Switch
+          size="small"
           checked={record.isActive}
           onChange={(checked) => handleToggleActive(record, checked)}
-          checkedChildren="ON"
-          unCheckedChildren="OFF"
         />
       ),
     },
     {
       title: 'Actions',
       key: 'actions',
-      width: 110,
+      width: 90,
       render: (_, record) => (
-        <Space size="small">
+        <Space size={4}>
           <Tooltip title="Edit Banner">
             <Button
               type="text"
-              icon={<EditOutlined style={{ color: '#3b82f6' }} />}
+              size="small"
+              icon={<EditOutlined style={{ color: isDarkMode ? '#94a3b8' : '#64748b' }} />}
               onClick={() => handleOpenEditModal(record)}
             />
           </Tooltip>
@@ -507,7 +490,7 @@ export const BannerManagement = () => {
               cancelText="Cancel"
               okButtonProps={{ danger: true }}
             >
-              <Button type="text" danger icon={<DeleteOutlined />} />
+              <Button type="text" size="small" danger icon={<DeleteOutlined />} />
             </Popconfirm>
           </Tooltip>
         </Space>

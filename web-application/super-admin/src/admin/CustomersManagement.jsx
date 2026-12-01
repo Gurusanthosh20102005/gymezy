@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Card,
   Row,
@@ -15,6 +16,7 @@ import {
   message,
   Avatar,
   Spin,
+  Badge,
 } from 'antd';
 import {
   SearchOutlined,
@@ -53,6 +55,8 @@ const hasValidProfilePic = (avatar) => {
 
 export const CustomersManagement = () => {
   const { isDarkMode } = useTheme();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const targetCustomerId = searchParams.get('customerId');
 
   // Navigation View State: 'list' | 'detail'
   const [currentView, setCurrentView] = useState('list');
@@ -70,8 +74,23 @@ export const CustomersManagement = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  const [didYouMean, setDidYouMean] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [roleFilter, setRoleFilter] = useState('CUSTOMER');
+
+  // Debounce search input before hitting backend fuzzy search
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery.trim());
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Reset to page 1 when search changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearchQuery]);
 
   // Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -85,7 +104,7 @@ export const CustomersManagement = () => {
 
   // Load paginated customers from middleware API (SSOT)
   const fetchCustomers = useCallback(
-    async (page = currentPage, query = searchQuery, status = statusFilter, role = roleFilter) => {
+    async (page = currentPage, query = debouncedSearchQuery, status = statusFilter, role = roleFilter) => {
       setLoading(true);
       try {
         const data = await customerService.getCustomers({
@@ -97,6 +116,7 @@ export const CustomersManagement = () => {
         });
         setCustomers(data.customers || []);
         setTotalRecords(data.pagination?.totalRecords || 0);
+        setDidYouMean(data.didYouMean || null);
         if (data.stats) {
           setStats(data.stats);
         }
@@ -106,12 +126,61 @@ export const CustomersManagement = () => {
         setLoading(false);
       }
     },
-    [currentPage, pageSize, searchQuery, statusFilter, roleFilter]
+    [currentPage, pageSize, debouncedSearchQuery, statusFilter, roleFilter]
   );
 
   useEffect(() => {
-    fetchCustomers(currentPage, searchQuery, statusFilter, roleFilter);
-  }, [currentPage, pageSize, statusFilter, roleFilter]);
+    fetchCustomers(currentPage, debouncedSearchQuery, statusFilter, roleFilter);
+  }, [currentPage, pageSize, debouncedSearchQuery, statusFilter, roleFilter]);
+
+  // Open Customer Detail directly when ?customerId= is present in URL
+  useEffect(() => {
+    if (!targetCustomerId) return;
+    let cancelled = false;
+    const loadTargetCustomer = async () => {
+      try {
+        const detail = await customerService.getCustomerById(targetCustomerId);
+        if (!cancelled && detail) {
+          setSelectedCustomer(detail);
+          setCurrentView('detail');
+        }
+      } catch (err) {
+        console.error('Failed to load customer from URL param:', err);
+      }
+    };
+    void loadTargetCustomer();
+    return () => {
+      cancelled = true;
+    };
+  }, [targetCustomerId]);
+
+  const handleBackToCustomersList = useCallback(() => {
+    setCurrentView('list');
+    if (searchParams.get('customerId')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('customerId');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  // Sync sub-breadcrumb in AppBar when viewing a customer profile
+  useEffect(() => {
+    if (currentView === 'detail' && selectedCustomer) {
+      window.dispatchEvent(
+        new CustomEvent('gymezy-breadcrumb-sub', {
+          detail: {
+            label: selectedCustomer.name || 'Customer Profile',
+            onBack: handleBackToCustomersList,
+          },
+        })
+      );
+    } else {
+      window.dispatchEvent(new CustomEvent('gymezy-breadcrumb-sub', { detail: null }));
+    }
+    return () => {
+      window.dispatchEvent(new CustomEvent('gymezy-breadcrumb-sub', { detail: null }));
+    };
+  }, [currentView, selectedCustomer, handleBackToCustomersList]);
 
   // Handle View Customer Detail
   const handleViewCustomer = async (record) => {
@@ -252,11 +321,11 @@ export const CustomersManagement = () => {
         >
           <Avatar
             src={hasValidProfilePic(record.avatar) ? record.avatar : undefined}
-            icon={<UserOutlined style={{ fontSize: 18 }} />}
-            size={36}
+            icon={<UserOutlined style={{ fontSize: 15 }} />}
+            size={34}
             style={{
-              backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.2)' : '#ede9fe',
-              color: '#6366f1',
+              backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+              color: isDarkMode ? '#94a3b8' : '#64748b',
               flexShrink: 0,
               display: 'inline-flex',
               alignItems: 'center',
@@ -266,17 +335,27 @@ export const CustomersManagement = () => {
           <div>
             <div
               style={{
-                fontWeight: 700,
-                color: isDarkMode ? '#818cf8' : '#4338ca',
-                transition: 'all 0.15s ease',
+                fontWeight: 600,
+                color: isDarkMode ? '#f8fafc' : '#0f172a',
               }}
             >
               {record.name}
             </div>
             {record.role && record.role !== 'CUSTOMER' && (
-              <Tag color="purple" style={{ fontSize: 10, lineHeight: '16px', padding: '0 6px', margin: 0, marginTop: 2 }}>
+              <span
+                style={{
+                  display: 'inline-block',
+                  fontSize: 10.5,
+                  fontWeight: 500,
+                  padding: '1px 6px',
+                  borderRadius: 4,
+                  backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                  color: isDarkMode ? '#94a3b8' : '#64748b',
+                  marginTop: 2,
+                }}
+              >
                 {record.role}
-              </Tag>
+              </span>
             )}
           </div>
         </div>
@@ -286,16 +365,15 @@ export const CustomersManagement = () => {
       title: 'Customer ID',
       dataIndex: 'customerId',
       key: 'customerId',
-      width: 140,
+      width: 120,
       render: (text, record) => (
         <span
           onClick={() => handleViewCustomer(record)}
           style={{
-            fontWeight: 700,
-            color: '#4f46e5',
-            letterSpacing: '0.2px',
+            fontWeight: 500,
+            fontVariantNumeric: 'tabular-nums',
+            color: isDarkMode ? '#cbd5e1' : '#475569',
             cursor: 'pointer',
-            textDecoration: 'underline',
           }}
         >
           {text}
@@ -306,9 +384,10 @@ export const CustomersManagement = () => {
       title: 'Phone Number',
       dataIndex: 'phone',
       key: 'phone',
-      width: 150,
+      width: 140,
+      ellipsis: true,
       render: (text) => (
-        <span style={{ color: isDarkMode ? '#cbd5e1' : '#334155' }}>
+        <span style={{ color: isDarkMode ? '#cbd5e1' : '#334155', fontVariantNumeric: 'tabular-nums' }}>
           {text}
         </span>
       ),
@@ -318,6 +397,7 @@ export const CustomersManagement = () => {
       dataIndex: 'email',
       key: 'email',
       width: 210,
+      ellipsis: true,
       render: (text) => (
         <span style={{ color: isDarkMode ? '#cbd5e1' : '#334155' }}>
           {text}
@@ -325,13 +405,13 @@ export const CustomersManagement = () => {
       ),
     },
     {
-      title: 'Total Bookings',
+      title: 'Bookings',
       dataIndex: 'totalBookings',
       key: 'totalBookings',
-      width: 130,
+      width: 95,
       align: 'center',
       render: (val) => (
-        <span style={{ fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+        <span style={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#ffffff' : '#0f172a' }}>
           {val || 0}
         </span>
       ),
@@ -340,10 +420,10 @@ export const CustomersManagement = () => {
       title: 'Total Revenue',
       dataIndex: 'totalRevenue',
       key: 'totalRevenue',
-      width: 140,
+      width: 130,
       render: (val) => (
-        <span style={{ fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-          ₹ {val || '0.00'}
+        <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+          ₹{Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </span>
       ),
     },
@@ -351,64 +431,32 @@ export const CustomersManagement = () => {
       title: 'Status',
       dataIndex: 'status',
       key: 'status',
-      width: 120,
+      width: 100,
       render: (status) => {
         const isActive = status === 'Active';
-        return (
-          <span
-            style={{
-              display: 'inline-block',
-              padding: '3px 12px',
-              borderRadius: 6,
-              fontSize: 12,
-              fontWeight: 700,
-              backgroundColor: isActive
-                ? isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef'
-                : isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed',
-              color: isActive ? '#00bf62' : '#e11d48',
-            }}
-          >
-            {status}
-          </span>
-        );
+        return <Badge status={isActive ? 'success' : 'error'} text={status} />;
       },
     },
     {
       title: 'Action',
       key: 'action',
-      width: 150,
-      fixed: 'right',
-      align: 'center',
+      width: 110,
+      align: 'right',
       render: (_, record) => (
-        <Space size={6}>
-          <Button
-            icon={<EyeOutlined />}
-            size="small"
-            onClick={() => handleViewCustomer(record)}
-            style={{
-              borderRadius: 'var(--radius-base)',
-              fontWeight: 600,
-              fontSize: 12,
-              color: '#4f46e5',
-              borderColor: isDarkMode ? '#3730a3' : '#c7d2fe',
-              backgroundColor: isDarkMode ? 'rgba(79, 70, 229, 0.1)' : '#f5f3ff',
-            }}
-          >
-            View
-          </Button>
-          <Button
-            size="small"
-            danger={record.status === 'Active'}
-            onClick={() => handleToggleStatus(record)}
-            style={{
-              borderRadius: 'var(--radius-base)',
-              fontSize: 11,
-              fontWeight: 600,
-            }}
-          >
-            {record.status === 'Active' ? 'Deactivate' : 'Activate'}
-          </Button>
-        </Space>
+        <Button
+          type="link"
+          size="small"
+          danger={record.status === 'Active'}
+          onClick={() => handleToggleStatus(record)}
+          style={{
+            padding: 0,
+            fontSize: 12.5,
+            fontWeight: 500,
+            color: record.status === 'Active' ? undefined : '#16a34a',
+          }}
+        >
+          {record.status === 'Active' ? 'Deactivate' : 'Activate'}
+        </Button>
       ),
     },
   ];
@@ -442,9 +490,19 @@ export const CustomersManagement = () => {
       render: (type) => {
         const isGroup = type === 'GROUP_CLASS';
         return (
-          <Tag color={isGroup ? 'purple' : 'blue'} style={{ fontWeight: 700, borderRadius: 4 }}>
+          <span
+            style={{
+              display: 'inline-block',
+              padding: '2px 8px',
+              borderRadius: 6,
+              fontSize: 12,
+              fontWeight: 500,
+              backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+              color: isDarkMode ? '#cbd5e1' : '#475569',
+            }}
+          >
             {isGroup ? 'Group Class' : 'Gym Session'}
-          </Tag>
+          </span>
         );
       },
     },
@@ -458,9 +516,10 @@ export const CustomersManagement = () => {
           onClick={() => setSelectedGymInfo({ name: text, location: record.gymCity || 'Chennai' })}
           style={{
             fontWeight: 600,
-            color: isDarkMode ? '#818cf8' : '#4338ca',
+            color: isDarkMode ? '#60a5fa' : '#2563eb',
             cursor: 'pointer',
             textDecoration: 'underline',
+            textUnderlineOffset: 3,
           }}
         >
           {text}
@@ -473,7 +532,7 @@ export const CustomersManagement = () => {
       key: 'sectionName',
       width: 160,
       render: (text) => (
-        <span style={{ color: isDarkMode ? '#cbd5e1' : '#334155', fontWeight: 600 }}>
+        <span style={{ color: isDarkMode ? '#cbd5e1' : '#334155', fontWeight: 500 }}>
           {text}
         </span>
       ),
@@ -487,7 +546,7 @@ export const CustomersManagement = () => {
           ? record.timeSlot
           : 'General Session';
         return (
-          <span style={{ color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: 12 }}>
+          <span style={{ color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: 12.5 }}>
             {record.date} • {slot}
           </span>
         );
@@ -499,40 +558,20 @@ export const CustomersManagement = () => {
       key: 'status',
       width: 120,
       render: (status) => {
-        let bg = isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef';
-        let color = '#00bf62';
-        if (status === 'Cancelled') {
-          bg = isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed';
-          color = '#e11d48';
-        } else if (status === 'Upcoming' || status === 'Active') {
-          bg = isDarkMode ? 'rgba(59, 130, 246, 0.15)' : '#edf4fe';
-          color = '#3b82f6';
-        }
-        return (
-          <span
-            style={{
-              display: 'inline-block',
-              padding: '3px 12px',
-              borderRadius: 6,
-              fontSize: 12,
-              fontWeight: 700,
-              backgroundColor: bg,
-              color: color,
-            }}
-          >
-            {status}
-          </span>
-        );
+        let badgeStatus = 'success';
+        if (status === 'Cancelled') badgeStatus = 'error';
+        else if (status === 'Upcoming' || status === 'Active') badgeStatus = 'processing';
+        return <Badge status={badgeStatus} text={status} />;
       },
     },
     {
       title: 'Amount',
       dataIndex: 'amount',
       key: 'amount',
-      width: 120,
+      width: 110,
       render: (val) => (
-        <span style={{ fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-          ₹ {val}
+        <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+          ₹{val}
         </span>
       ),
     },
@@ -544,9 +583,9 @@ export const CustomersManagement = () => {
       title: 'Membership ID',
       dataIndex: 'membershipId',
       key: 'membershipId',
-      width: 140,
+      width: 130,
       render: (text) => (
-        <span style={{ fontWeight: 750, color: '#4f46e5', fontFamily: 'monospace' }}>
+        <span style={{ fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
           {text}
         </span>
       ),
@@ -557,9 +596,19 @@ export const CustomersManagement = () => {
       key: 'membershipTier',
       width: 130,
       render: (tier) => (
-        <Tag color="purple" style={{ fontWeight: 700, borderRadius: 4 }}>
-          {tier} Plan
-        </Tag>
+        <span
+          style={{
+            display: 'inline-block',
+            padding: '2px 8px',
+            borderRadius: 6,
+            fontSize: 12,
+            fontWeight: 500,
+            backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+            color: isDarkMode ? '#cbd5e1' : '#475569',
+          }}
+        >
+          {tier}
+        </span>
       ),
     },
     {
@@ -569,10 +618,10 @@ export const CustomersManagement = () => {
       width: 170,
       render: (text, record) => (
         <div>
-          <div style={{ fontWeight: 600, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
+          <div style={{ fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', fontSize: 13 }}>
             {text}
           </div>
-          <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
+          <div style={{ fontSize: 11.5, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
             {record.gymCity}
           </div>
         </div>
@@ -581,25 +630,25 @@ export const CustomersManagement = () => {
     {
       title: 'Validity Period',
       key: 'validity',
-      width: 200,
+      width: 190,
       render: (_, record) => (
-        <span style={{ color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: 12 }}>
+        <span style={{ color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: 12.5 }}>
           {record.startDate} — {record.endDate}
         </span>
       ),
     },
     {
-      title: 'Trainer Assigned',
+      title: 'Trainer',
       key: 'trainer',
-      width: 150,
+      width: 140,
       render: (_, record) =>
         record.hasTrainer ? (
-          <Tag color="green" style={{ fontWeight: 600, borderRadius: 4 }}>
+          <span style={{ color: isDarkMode ? '#cbd5e1' : '#334155', fontWeight: 500, fontSize: 12.5 }}>
             {record.trainerName}
-          </Tag>
+          </span>
         ) : (
-          <span style={{ color: isDarkMode ? '#64748b' : '#94a3b8', fontSize: 12 }}>
-            No Trainer
+          <span style={{ color: isDarkMode ? '#64748b' : '#94a3b8', fontSize: 12.5 }}>
+            —
           </span>
         ),
     },
@@ -607,45 +656,23 @@ export const CustomersManagement = () => {
       title: 'Status',
       dataIndex: 'status',
       key: 'status',
-      width: 120,
+      width: 125,
       render: (status) => {
-        let bg = isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef';
-        let color = '#00bf62';
-        if (status === 'Cancelled' || status === 'Expired') {
-          bg = isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed';
-          color = '#e11d48';
-        } else if (status === 'Upcoming' || status === 'Active') {
-          bg = isDarkMode ? 'rgba(59, 130, 246, 0.15)' : '#edf4fe';
-          color = '#3b82f6';
-        } else if (status === 'Expiring Soon') {
-          bg = isDarkMode ? 'rgba(245, 158, 11, 0.15)' : '#fef4e8';
-          color = '#f59e0b';
-        }
-        return (
-          <span
-            style={{
-              display: 'inline-block',
-              padding: '3px 12px',
-              borderRadius: 6,
-              fontSize: 12,
-              fontWeight: 700,
-              backgroundColor: bg,
-              color: color,
-            }}
-          >
-            {status}
-          </span>
-        );
+        let badgeStatus = 'success';
+        if (status === 'Cancelled' || status === 'Expired') badgeStatus = 'error';
+        else if (status === 'Upcoming' || status === 'Active') badgeStatus = 'processing';
+        else if (status === 'Expiring Soon') badgeStatus = 'warning';
+        return <Badge status={badgeStatus} text={status} />;
       },
     },
     {
       title: 'Amount',
       dataIndex: 'amount',
       key: 'amount',
-      width: 120,
+      width: 110,
       render: (val) => (
-        <span style={{ fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-          ₹ {val}
+        <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+          ₹{val}
         </span>
       ),
     },
@@ -657,43 +684,26 @@ export const CustomersManagement = () => {
   if (currentView === 'detail' && selectedCustomer) {
     return (
       <div style={{ maxWidth: 1280, margin: '0 auto' }}>
-        {/* Back Button Navigation */}
-        <div style={{ marginBottom: 20 }}>
-          <Button
-            icon={<ArrowLeftOutlined />}
-            onClick={() => setCurrentView('list')}
-            style={{
-              borderRadius: 'var(--radius-base)',
-              fontWeight: 600,
-              display: 'inline-flex',
-              alignItems: 'center',
-            }}
-          >
-            Back to Customers List
-          </Button>
-        </div>
-
         {/* 1. TOP CUSTOMER PROFILE CARD */}
         <Card
           style={{
             backgroundColor: 'var(--bg-surface-elevated)',
             borderColor: 'var(--border-color)',
             borderRadius: 'var(--radius-base)',
-            marginBottom: 20,
+            marginBottom: 16,
           }}
-          styles={{ body: { padding: '24px 28px' } }}
+          styles={{ body: { padding: '20px 24px' } }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
             {/* Left: Avatar + Details */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
               <Avatar
-                size={80}
+                size={64}
                 src={hasValidProfilePic(selectedCustomer.avatar) ? selectedCustomer.avatar : undefined}
-                icon={<UserOutlined style={{ fontSize: 38 }} />}
+                icon={<UserOutlined style={{ fontSize: 28 }} />}
                 style={{
-                  backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.2)' : '#ede9fe',
-                  color: '#4f46e5',
-                  boxShadow: '0 4px 12px rgba(99, 102, 241, 0.15)',
+                  backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                  color: isDarkMode ? '#94a3b8' : '#64748b',
                   flexShrink: 0,
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -702,89 +712,75 @@ export const CustomersManagement = () => {
               />
 
               <div>
-                <div style={{ fontSize: 24, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a', marginBottom: 6 }}>
-                  {selectedCustomer.name}
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                  <span style={{ fontSize: 13, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                    Customer ID
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 20, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                    {selectedCustomer.name}
                   </span>
                   <span
                     style={{
-                      padding: '2px 10px',
+                      padding: '2px 8px',
                       borderRadius: 6,
                       fontSize: 12,
-                      fontWeight: 700,
-                      backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.2)' : '#ede9fe',
-                      color: '#4f46e5',
+                      fontWeight: 600,
+                      fontVariantNumeric: 'tabular-nums',
+                      backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                      color: isDarkMode ? '#cbd5e1' : '#475569',
                     }}
                   >
                     {selectedCustomer.customerId}
                   </span>
                   {selectedCustomer.role && selectedCustomer.role !== 'CUSTOMER' && (
-                    <Tag color="purple" style={{ fontWeight: 700 }}>
+                    <span
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 6,
+                        fontSize: 11,
+                        fontWeight: 600,
+                        backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                        color: isDarkMode ? '#94a3b8' : '#64748b',
+                      }}
+                    >
                       {selectedCustomer.role}
-                    </Tag>
+                    </span>
                   )}
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: isDarkMode ? '#cbd5e1' : '#334155', fontSize: 13 }}>
-                    <PhoneOutlined style={{ color: '#6366f1' }} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: 13 }}>
+                    <PhoneOutlined style={{ fontSize: 12 }} />
                     <span>{selectedCustomer.phone}</span>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: isDarkMode ? '#cbd5e1' : '#334155', fontSize: 13 }}>
-                    <MailOutlined style={{ color: '#6366f1' }} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: 13 }}>
+                    <MailOutlined style={{ fontSize: 12 }} />
                     <span>{selectedCustomer.email}</span>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Right: Status Pill & Action Buttons */}
+            {/* Right: Status & Action Buttons */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '6px 14px',
-                  borderRadius: 20,
-                  backgroundColor: selectedCustomer.status === 'Active'
-                    ? isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef'
-                    : isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed',
-                }}
-              >
-                <div
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: '50%',
-                    backgroundColor: selectedCustomer.status === 'Active' ? '#00bf62' : '#e11d48',
-                  }}
-                />
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 700,
-                    color: selectedCustomer.status === 'Active' ? '#00bf62' : '#e11d48',
-                  }}
-                >
-                  {selectedCustomer.status}
-                </span>
-              </div>
+              <Badge
+                status={selectedCustomer.status === 'Active' ? 'success' : 'error'}
+                text={
+                  <span style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#e2e8f0' : '#334155' }}>
+                    {selectedCustomer.status}
+                  </span>
+                }
+              />
 
               <Button
+                size="middle"
                 icon={selectedCustomer.status === 'Active' ? <StopOutlined /> : <CheckCircleOutlined />}
                 danger={selectedCustomer.status === 'Active'}
                 onClick={() => handleToggleStatus(selectedCustomer)}
-                style={{ borderRadius: 'var(--radius-base)', fontWeight: 600 }}
+                style={{ borderRadius: 'var(--radius-base)', fontWeight: 500 }}
               >
                 {selectedCustomer.status === 'Active' ? 'Deactivate' : 'Activate'}
               </Button>
 
               <Button
+                size="middle"
                 icon={<EditOutlined />}
                 onClick={() => {
                   editForm.setFieldsValue({
@@ -795,12 +791,7 @@ export const CustomersManagement = () => {
                   });
                   setIsEditModalOpen(true);
                 }}
-                style={{
-                  borderRadius: 'var(--radius-base)',
-                  fontWeight: 600,
-                  color: '#4f46e5',
-                  borderColor: isDarkMode ? '#3730a3' : '#c7d2fe',
-                }}
+                style={{ borderRadius: 'var(--radius-base)', fontWeight: 500 }}
               >
                 Edit
               </Button>
@@ -808,212 +799,173 @@ export const CustomersManagement = () => {
           </div>
         </Card>
 
-        {/* 2. MIDDLE 5-SEGMENT METRIC BAR */}
-        <Card
+        {/* 2. MINIMAL 5-CARD KPI ROW */}
+        <div
           style={{
-            backgroundColor: 'var(--bg-surface-elevated)',
-            borderColor: 'var(--border-color)',
-            borderRadius: 'var(--radius-base)',
-            marginBottom: 20,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+            gap: 14,
+            marginBottom: 16,
           }}
-          styles={{ body: { padding: '20px 24px' } }}
         >
-          <div
+          <Card
             style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-              gap: 16,
-              alignItems: 'center',
+              backgroundColor: 'var(--bg-surface-elevated)',
+              borderColor: 'var(--border-color)',
+              borderRadius: 'var(--radius-base)',
             }}
+            styles={{ body: { padding: '14px 18px' } }}
           >
-            {/* Metric 1: Total Bookings */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  backgroundColor: isDarkMode ? 'rgba(59, 130, 246, 0.15)' : '#edf4fe',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <CalendarOutlined style={{ fontSize: 22, color: '#3b82f6' }} />
-              </div>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Total Bookings
-                </div>
-                <div style={{ fontSize: 24, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                  {selectedCustomer.metrics?.totalBookings ?? selectedCustomer.totalBookings ?? 0}
-                </div>
-              </div>
+            <div style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+              Total Bookings
             </div>
-
-            {/* Metric 2: Completed */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  backgroundColor: isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <CheckCircleOutlined style={{ fontSize: 22, color: '#00bf62' }} />
-              </div>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Completed
-                </div>
-                <div style={{ fontSize: 24, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                  {selectedCustomer.metrics?.completed ?? 0}
-                </div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: '#00bf62' }}>
-                  {selectedCustomer.metrics?.completedPct || '0%'}
-                </div>
-              </div>
+            <div style={{ fontSize: 22, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#ffffff' : '#0f172a', marginTop: 4 }}>
+              {selectedCustomer.metrics?.totalBookings ?? selectedCustomer.totalBookings ?? 0}
             </div>
+          </Card>
 
-            {/* Metric 3: Cancelled */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  backgroundColor: isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <CloseCircleOutlined style={{ fontSize: 22, color: '#ef4444' }} />
-              </div>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Cancelled
-                </div>
-                <div style={{ fontSize: 24, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                  {selectedCustomer.metrics?.cancelled ?? 0}
-                </div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: '#ef4444' }}>
-                  {selectedCustomer.metrics?.cancelledPct || '0%'}
-                </div>
-              </div>
+          <Card
+            style={{
+              backgroundColor: 'var(--bg-surface-elevated)',
+              borderColor: 'var(--border-color)',
+              borderRadius: 'var(--radius-base)',
+            }}
+            styles={{ body: { padding: '14px 18px' } }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                Completed
+              </span>
+              <span style={{ fontSize: 11.5, fontWeight: 600, color: '#10b981' }}>
+                {selectedCustomer.metrics?.completedPct || '0%'}
+              </span>
             </div>
-
-            {/* Metric 4: Join Date */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  backgroundColor: isDarkMode ? 'rgba(245, 158, 11, 0.15)' : '#fef4e8',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <ClockCircleOutlined style={{ fontSize: 22, color: '#f59e0b' }} />
-              </div>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Member Since
-                </div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                  {selectedCustomer.joinDate || 'Recent'}
-                </div>
-              </div>
+            <div style={{ fontSize: 22, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#ffffff' : '#0f172a', marginTop: 4 }}>
+              {selectedCustomer.metrics?.completed ?? 0}
             </div>
+          </Card>
 
-            {/* Metric 5: Total Revenue */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#f3effe',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <span style={{ fontSize: 22, fontWeight: 900, color: '#6366f1' }}>₹</span>
-              </div>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Total Spend
-                </div>
-                <div style={{ fontSize: 24, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                  ₹ {selectedCustomer.metrics?.totalRevenue ?? selectedCustomer.totalRevenue ?? '0.00'}
-                </div>
-              </div>
+          <Card
+            style={{
+              backgroundColor: 'var(--bg-surface-elevated)',
+              borderColor: 'var(--border-color)',
+              borderRadius: 'var(--radius-base)',
+            }}
+            styles={{ body: { padding: '14px 18px' } }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                Cancelled
+              </span>
+              <span style={{ fontSize: 11.5, fontWeight: 600, color: '#ef4444' }}>
+                {selectedCustomer.metrics?.cancelledPct || '0%'}
+              </span>
             </div>
-          </div>
-        </Card>
+            <div style={{ fontSize: 22, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#ffffff' : '#0f172a', marginTop: 4 }}>
+              {selectedCustomer.metrics?.cancelled ?? 0}
+            </div>
+          </Card>
 
-        {/* 3. RECENT ACTIVITY: GROUP CLASSES, BOOKINGS & MEMBERSHIPS TABS */}
+          <Card
+            style={{
+              backgroundColor: 'var(--bg-surface-elevated)',
+              borderColor: 'var(--border-color)',
+              borderRadius: 'var(--radius-base)',
+            }}
+            styles={{ body: { padding: '14px 18px' } }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+              Member Since
+            </div>
+            <div style={{ fontSize: 18, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a', marginTop: 6 }}>
+              {selectedCustomer.joinDate || 'Recent'}
+            </div>
+          </Card>
+
+          <Card
+            style={{
+              backgroundColor: 'var(--bg-surface-elevated)',
+              borderColor: 'var(--border-color)',
+              borderRadius: 'var(--radius-base)',
+            }}
+            styles={{ body: { padding: '14px 18px' } }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+              Total Spend
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#ffffff' : '#0f172a', marginTop: 4 }}>
+              ₹{selectedCustomer.metrics?.totalRevenue ?? selectedCustomer.totalRevenue ?? '0.00'}
+            </div>
+          </Card>
+        </div>
+
+        {/* 3. ACTIVITY: GROUP CLASSES, BOOKINGS & MEMBERSHIPS TABS */}
         <Card
           style={{
             backgroundColor: 'var(--bg-surface-elevated)',
             borderColor: 'var(--border-color)',
             borderRadius: 'var(--radius-base)',
-            marginBottom: 30,
+            marginBottom: 24,
           }}
-          styles={{ body: { padding: '24px' } }}
+          styles={{ body: { padding: '16px 20px' } }}
         >
-          {/* Sub-Tabs: Group Classes & Bookings vs. Memberships */}
+          {/* Minimal Underline Tabs */}
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 10,
-              marginBottom: 20,
+              gap: 24,
+              marginBottom: 16,
               borderBottom: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}`,
-              paddingBottom: 12,
             }}
           >
-            <Button
-              type={detailTab === 'bookings' ? 'primary' : 'text'}
+            <button
+              type="button"
               onClick={() => setDetailTab('bookings')}
               style={{
-                borderRadius: 20,
-                fontWeight: 700,
-                backgroundColor: detailTab === 'bookings' ? '#4f46e5' : 'transparent',
+                background: 'none',
+                border: 'none',
+                borderBottom: detailTab === 'bookings'
+                  ? `2px solid ${isDarkMode ? '#ffffff' : '#0f172a'}`
+                  : '2px solid transparent',
+                padding: '8px 2px 10px',
+                cursor: 'pointer',
+                fontSize: 13.5,
+                fontWeight: detailTab === 'bookings' ? 600 : 500,
+                color: detailTab === 'bookings'
+                  ? (isDarkMode ? '#ffffff' : '#0f172a')
+                  : (isDarkMode ? '#94a3b8' : '#64748b'),
               }}
             >
               Group Classes & Bookings ({(selectedCustomer.recentBookings || []).length})
-            </Button>
-            <Button
-              type={detailTab === 'memberships' ? 'primary' : 'text'}
+            </button>
+            <button
+              type="button"
               onClick={() => setDetailTab('memberships')}
               style={{
-                borderRadius: 20,
-                fontWeight: 700,
-                backgroundColor: detailTab === 'memberships' ? '#4f46e5' : 'transparent',
+                background: 'none',
+                border: 'none',
+                borderBottom: detailTab === 'memberships'
+                  ? `2px solid ${isDarkMode ? '#ffffff' : '#0f172a'}`
+                  : '2px solid transparent',
+                padding: '8px 2px 10px',
+                cursor: 'pointer',
+                fontSize: 13.5,
+                fontWeight: detailTab === 'memberships' ? 600 : 500,
+                color: detailTab === 'memberships'
+                  ? (isDarkMode ? '#ffffff' : '#0f172a')
+                  : (isDarkMode ? '#94a3b8' : '#64748b'),
               }}
             >
               Memberships ({(selectedCustomer.recentMemberships || []).length})
-            </Button>
+            </button>
           </div>
 
           {detailTab === 'bookings' ? (
             <Table
               columns={recentBookingsColumns}
               dataSource={selectedCustomer.recentBookings || []}
-              pagination={false}
+              pagination={{ pageSize: 10, hideOnSinglePage: true }}
               rowKey="key"
               scroll={{ x: 950 }}
               locale={{ emptyText: 'No booking or pass records found for this customer.' }}
@@ -1022,7 +974,7 @@ export const CustomersManagement = () => {
             <Table
               columns={recentMembershipsColumns}
               dataSource={selectedCustomer.recentMemberships || []}
-              pagination={false}
+              pagination={{ pageSize: 10, hideOnSinglePage: true }}
               rowKey="key"
               scroll={{ x: 950 }}
               locale={{ emptyText: 'No gym membership records found for this customer.' }}
@@ -1072,7 +1024,7 @@ export const CustomersManagement = () => {
   return (
     <div style={{ maxWidth: 1280, margin: '0 auto' }}>
       {/* 1. TOP 4 METRIC CARDS */}
-      <Row gutter={[20, 20]} style={{ marginBottom: 20 }}>
+      <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
         {/* Total Customers */}
         <Col xs={24} sm={12} lg={6}>
           <Card
@@ -1080,35 +1032,18 @@ export const CustomersManagement = () => {
               backgroundColor: 'var(--bg-surface-elevated)',
               borderColor: 'var(--border-color)',
               borderRadius: 'var(--radius-base)',
+              height: '100%',
             }}
-            styles={{ body: { padding: '20px' } }}
+            styles={{ body: { padding: '16px 20px' } }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              <div
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 14,
-                  backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#f3effe',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <TeamOutlined style={{ fontSize: 24, color: '#6366f1' }} />
-              </div>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Total Customers
-                </div>
-                <div style={{ fontSize: 26, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  {stats.totalCustomers.toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 12, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
-                  Registered on platform
-                </div>
-              </div>
+            <div style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b', marginBottom: 8 }}>
+              Total Customers
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.25 }}>
+              {stats.totalCustomers.toLocaleString('en-IN')}
+            </div>
+            <div style={{ fontSize: 12, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 6 }}>
+              Registered on platform
             </div>
           </Card>
         </Col>
@@ -1120,35 +1055,23 @@ export const CustomersManagement = () => {
               backgroundColor: 'var(--bg-surface-elevated)',
               borderColor: 'var(--border-color)',
               borderRadius: 'var(--radius-base)',
+              height: '100%',
             }}
-            styles={{ body: { padding: '20px' } }}
+            styles={{ body: { padding: '16px 20px' } }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              <div
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 14,
-                  backgroundColor: isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <CheckCircleOutlined style={{ fontSize: 24, color: '#00bf62' }} />
-              </div>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Active Customers
-                </div>
-                <div style={{ fontSize: 26, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  {stats.activeCustomers.toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#00bf62' }}>
-                  {stats.totalCustomers > 0 ? ((stats.activeCustomers / stats.totalCustomers) * 100).toFixed(1) : 0}% Active
-                </div>
-              </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <span style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                Active Customers
+              </span>
+              <span style={{ fontSize: 11, fontWeight: 500, color: '#16a34a' }}>
+                {stats.totalCustomers > 0 ? ((stats.activeCustomers / stats.totalCustomers) * 100).toFixed(1) : 0}%
+              </span>
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.25 }}>
+              {stats.activeCustomers.toLocaleString('en-IN')}
+            </div>
+            <div style={{ fontSize: 12, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 6 }}>
+              Verified active accounts
             </div>
           </Card>
         </Col>
@@ -1160,35 +1083,23 @@ export const CustomersManagement = () => {
               backgroundColor: 'var(--bg-surface-elevated)',
               borderColor: 'var(--border-color)',
               borderRadius: 'var(--radius-base)',
+              height: '100%',
             }}
-            styles={{ body: { padding: '20px' } }}
+            styles={{ body: { padding: '16px 20px' } }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              <div
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 14,
-                  backgroundColor: isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <MinusCircleOutlined style={{ fontSize: 24, color: '#ef4444' }} />
-              </div>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Inactive Customers
-                </div>
-                <div style={{ fontSize: 26, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  {stats.inactiveCustomers.toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#ef4444' }}>
-                  {stats.totalCustomers > 0 ? ((stats.inactiveCustomers / stats.totalCustomers) * 100).toFixed(1) : 0}% Inactive
-                </div>
-              </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <span style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                Inactive Customers
+              </span>
+              <span style={{ fontSize: 11, fontWeight: 500, color: '#dc2626' }}>
+                {stats.totalCustomers > 0 ? ((stats.inactiveCustomers / stats.totalCustomers) * 100).toFixed(1) : 0}%
+              </span>
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.25 }}>
+              {stats.inactiveCustomers.toLocaleString('en-IN')}
+            </div>
+            <div style={{ fontSize: 12, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 6 }}>
+              Deactivated accounts
             </div>
           </Card>
         </Col>
@@ -1200,35 +1111,18 @@ export const CustomersManagement = () => {
               backgroundColor: 'var(--bg-surface-elevated)',
               borderColor: 'var(--border-color)',
               borderRadius: 'var(--radius-base)',
+              height: '100%',
             }}
-            styles={{ body: { padding: '20px' } }}
+            styles={{ body: { padding: '16px 20px' } }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              <div
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 14,
-                  backgroundColor: isDarkMode ? 'rgba(59, 130, 246, 0.15)' : '#edf4fe',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <CalendarOutlined style={{ fontSize: 24, color: '#3b82f6' }} />
-              </div>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Current Query Total
-                </div>
-                <div style={{ fontSize: 26, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  {totalRecords.toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 12, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
-                  Page {currentPage} of {Math.max(1, Math.ceil(totalRecords / pageSize))}
-                </div>
-              </div>
+            <div style={{ fontSize: 13, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b', marginBottom: 8 }}>
+              Matching Results
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.25 }}>
+              {totalRecords.toLocaleString('en-IN')}
+            </div>
+            <div style={{ fontSize: 12, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 6 }}>
+              Page {currentPage} of {Math.max(1, Math.ceil(totalRecords / pageSize))}
             </div>
           </Card>
         </Col>
@@ -1242,34 +1136,19 @@ export const CustomersManagement = () => {
           borderRadius: 'var(--radius-base)',
           marginBottom: 20,
         }}
-        styles={{ body: { padding: '16px 20px' } }}
+        styles={{ body: { padding: '14px 18px' } }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
           {/* Left: Search + Status Dropdown + Role Dropdown */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 280, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 280, flexWrap: 'wrap' }}>
             <Input
               placeholder="Search by name, phone, email or customer ID..."
               prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              onPressEnter={() => {
-                setCurrentPage(1);
-                fetchCustomers(1, searchQuery, statusFilter, roleFilter);
-              }}
               allowClear
-              style={{ width: 280, borderRadius: 'var(--radius-base)' }}
+              style={{ width: 300, borderRadius: 'var(--radius-base)' }}
             />
-            <Button
-              type="primary"
-              icon={<SearchOutlined />}
-              onClick={() => {
-                setCurrentPage(1);
-                fetchCustomers(1, searchQuery, statusFilter, roleFilter);
-              }}
-              style={{ backgroundColor: '#4f46e5', borderRadius: 'var(--radius-base)' }}
-            >
-              Search
-            </Button>
 
             <Select
               value={statusFilter}
@@ -1305,7 +1184,7 @@ export const CustomersManagement = () => {
               onClick={handleOpenExportModal}
               style={{
                 borderRadius: 'var(--radius-base)',
-                fontWeight: 600,
+                fontWeight: 500,
                 borderColor: isDarkMode ? '#334155' : '#e2e8f0',
               }}
             >
@@ -1313,6 +1192,27 @@ export const CustomersManagement = () => {
             </Button>
           </div>
         </div>
+        {didYouMean && didYouMean.toLowerCase() !== debouncedSearchQuery.toLowerCase() && (
+          <div style={{ marginTop: 10, fontSize: 12.5, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+            Did you mean{' '}
+            <button
+              type="button"
+              onClick={() => setSearchQuery(didYouMean)}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                color: 'var(--color-primary)',
+                fontWeight: 600,
+                cursor: 'pointer',
+                textDecoration: 'underline',
+              }}
+            >
+              {didYouMean}
+            </button>
+            ?
+          </div>
+        )}
       </Card>
 
       {/* 3. CUSTOMER DATA TABLE */}
@@ -1331,7 +1231,7 @@ export const CustomersManagement = () => {
           rowKey={(record) => record.id || record._id}
           loading={loading}
           pagination={false}
-          scroll={{ x: 1200 }}
+          scroll={{ x: 980 }}
           locale={{ emptyText: loading ? 'Loading customers...' : 'No customer records found matching your filters.' }}
         />
       </Card>

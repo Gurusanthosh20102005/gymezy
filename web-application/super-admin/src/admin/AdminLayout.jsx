@@ -31,7 +31,7 @@ const AdminLayoutInner = () => {
         {/* OUTLET CONTENT */}
         <Content
           style={{
-            padding: '28px 32px',
+            padding: '14px 16px',
             minHeight: 'calc(100vh - 72px)',
             backgroundColor: isDarkMode ? '#000000' : '#f8fafc',
             transition: 'all 0.3s ease',

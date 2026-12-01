@@ -17,6 +17,7 @@ import {
   Divider,
   Spin,
   Tooltip,
+  Badge,
 } from 'antd';
 import {
   SearchOutlined,
@@ -253,16 +254,18 @@ export const BookingsManagement = () => {
       title: 'Booking ID',
       dataIndex: 'bookingId',
       key: 'bookingId',
-      width: 140,
+      width: 130,
       render: (text, record) => (
         <Tooltip title="View full booking details">
           <span
             onClick={() => handleOpenDetails(record)}
             style={{
-              fontWeight: 750,
-              color: '#4f46e5',
+              fontWeight: 600,
+              color: isDarkMode ? '#60a5fa' : '#2563eb',
+              textDecoration: 'underline',
+              textUnderlineOffset: 3,
               cursor: 'pointer',
-              fontFamily: 'monospace',
+              fontVariantNumeric: 'tabular-nums',
               fontSize: 13,
             }}
           >
@@ -278,14 +281,14 @@ export const BookingsManagement = () => {
       render: (_, record) => {
         const u = record.user || {};
         return (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Avatar
               src={hasValidProfilePic(u.avatar) ? u.avatar : undefined}
-              icon={<UserOutlined style={{ fontSize: 18 }} />}
-              size={36}
+              icon={<UserOutlined style={{ fontSize: 15 }} />}
+              size={34}
               style={{
-                backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.2)' : '#ede9fe',
-                color: '#6366f1',
+                backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                color: isDarkMode ? '#94a3b8' : '#64748b',
                 flexShrink: 0,
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -295,7 +298,7 @@ export const BookingsManagement = () => {
             <div style={{ minWidth: 0 }}>
               <div
                 style={{
-                  fontWeight: 700,
+                  fontWeight: 600,
                   fontSize: 13,
                   color: isDarkMode ? '#ffffff' : '#0f172a',
                   whiteSpace: 'nowrap',
@@ -305,7 +308,7 @@ export const BookingsManagement = () => {
               >
                 {u.name || 'Member'}
               </div>
-              <div style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+              <div style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {u.phone || u.email || '—'}
               </div>
             </div>
@@ -339,17 +342,19 @@ export const BookingsManagement = () => {
       render: (type) => {
         const isGroup = type === 'GROUP_CLASS';
         return (
-          <Tag
-            color={isGroup ? 'purple' : 'blue'}
+          <span
             style={{
-              padding: '3px 10px',
+              display: 'inline-block',
+              padding: '2px 8px',
               borderRadius: 6,
-              fontWeight: 700,
-              fontSize: 11.5,
+              fontSize: 12,
+              fontWeight: 500,
+              backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+              color: isDarkMode ? '#cbd5e1' : '#475569',
             }}
           >
             {isGroup ? 'Group Class' : 'Session Booking'}
-          </Tag>
+          </span>
         );
       },
     },
@@ -362,9 +367,9 @@ export const BookingsManagement = () => {
         <div>
           <div
             style={{
-              fontWeight: 600,
+              fontWeight: 500,
               fontSize: 13,
-              color: isDarkMode ? '#cbd5e1' : '#334155',
+              color: isDarkMode ? '#e2e8f0' : '#334155',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -373,7 +378,7 @@ export const BookingsManagement = () => {
           >
             {title || 'Session Pass'}
           </div>
-          <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
+          <div style={{ fontSize: 11.5, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
             {record.category || 'General'}
           </div>
         </div>
@@ -391,7 +396,7 @@ export const BookingsManagement = () => {
           : 'Recent';
         return (
           <div>
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>
+            <div style={{ fontSize: 12.5, fontWeight: 500, color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>
               {dateStr}
             </div>
             <div style={{ fontSize: 11.5, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
@@ -407,30 +412,11 @@ export const BookingsManagement = () => {
       key: 'status',
       width: 120,
       render: (st) => {
-        let bg = isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef';
-        let color = '#00bf62';
-        if (st === 'Cancelled') {
-          bg = isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fdeeed';
-          color = '#e11d48';
-        } else if (st === 'Upcoming' || st === 'Active') {
-          bg = isDarkMode ? 'rgba(59, 130, 246, 0.15)' : '#edf4fe';
-          color = '#3b82f6';
-        }
-        return (
-          <span
-            style={{
-              display: 'inline-block',
-              padding: '3px 12px',
-              borderRadius: 6,
-              fontSize: 12,
-              fontWeight: 700,
-              backgroundColor: bg,
-              color: color,
-            }}
-          >
-            {st || 'Active'}
-          </span>
-        );
+        const label = st || 'Active';
+        let badgeStatus = 'success';
+        if (label === 'Cancelled') badgeStatus = 'error';
+        else if (label === 'Upcoming' || label === 'Active') badgeStatus = 'processing';
+        return <Badge status={badgeStatus} text={label} />;
       },
     },
     {
@@ -440,268 +426,80 @@ export const BookingsManagement = () => {
       render: (_, record) => {
         const amt = record.pricing?.totalAmount || 0;
         return (
-          <span style={{ fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-            ₹ {amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+            ₹{amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </span>
         );
       },
-    },
-    {
-      title: 'Action',
-      key: 'action',
-      width: 100,
-      fixed: 'right',
-      align: 'center',
-      render: (_, record) => (
-        <Button
-          icon={<EyeOutlined />}
-          size="small"
-          onClick={() => handleOpenDetails(record)}
-          style={{
-            borderRadius: 'var(--radius-base)',
-            fontWeight: 600,
-            fontSize: 12,
-            color: '#4f46e5',
-            borderColor: isDarkMode ? '#3730a3' : '#c7d2fe',
-          }}
-        >
-          View
-        </Button>
-      ),
     },
   ];
 
   return (
     <div style={{ maxWidth: 1280, margin: '0 auto' }}>
-      {/* 1. TOP SUMMARY METRIC CARDS */}
-      <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
-        {/* Total Bookings */}
-        <Col xs={24} sm={12} lg={4}>
-          <Card
-            style={{
-              backgroundColor: 'var(--bg-surface-elevated)',
-              borderColor: 'var(--border-color)',
-              borderRadius: 'var(--radius-base)',
-            }}
-            styles={{ body: { padding: '16px' } }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      {/* 1. TOP MINIMAL SUMMARY METRIC CARDS */}
+      <Row gutter={[14, 14]} style={{ marginBottom: 16 }}>
+        {[
+          {
+            label: 'Total Bookings',
+            value: (summary.totalCount || 0).toLocaleString('en-IN'),
+            sub: 'All sessions & classes',
+          },
+          {
+            label: 'Session Bookings',
+            value: (summary.sessionCount || 0).toLocaleString('en-IN'),
+            sub: 'Gym & section',
+          },
+          {
+            label: 'Group Classes',
+            value: (summary.groupClassCount || 0).toLocaleString('en-IN'),
+            sub: 'Batches & classes',
+          },
+          {
+            label: 'Upcoming',
+            value: (summary.upcomingCount || 0).toLocaleString('en-IN'),
+            sub: 'Scheduled',
+          },
+          {
+            label: 'Completed',
+            value: (summary.completedCount || 0).toLocaleString('en-IN'),
+            sub: 'Attended',
+          },
+          {
+            label: 'Total Revenue',
+            value: `₹${(summary.totalRevenue || 0).toLocaleString('en-IN')}`,
+            sub: 'Gross bookings',
+          },
+        ].map((kpi) => (
+          <Col xs={24} sm={12} lg={4} key={kpi.label}>
+            <Card
+              style={{
+                backgroundColor: 'var(--bg-surface-elevated)',
+                borderColor: 'var(--border-color)',
+                borderRadius: 'var(--radius-base)',
+              }}
+              styles={{ body: { padding: '14px 16px' } }}
+            >
+              <div style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                {kpi.label}
+              </div>
               <div
                 style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#f3effe',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
+                  fontSize: 21,
+                  fontWeight: 700,
+                  fontVariantNumeric: 'tabular-nums',
+                  color: isDarkMode ? '#ffffff' : '#0f172a',
+                  lineHeight: 1.2,
+                  margin: '4px 0 2px',
                 }}
               >
-                <CalendarOutlined style={{ fontSize: 20, color: '#6366f1' }} />
+                {kpi.value}
               </div>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Total Bookings
-                </div>
-                <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  {(summary.totalCount || 0).toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8' }}>All Sessions & Classes</div>
+              <div style={{ fontSize: 11.5, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
+                {kpi.sub}
               </div>
-            </div>
-          </Card>
-        </Col>
-
-        {/* Session Bookings */}
-        <Col xs={24} sm={12} lg={4}>
-          <Card
-            style={{
-              backgroundColor: 'var(--bg-surface-elevated)',
-              borderColor: 'var(--border-color)',
-              borderRadius: 'var(--radius-base)',
-            }}
-            styles={{ body: { padding: '16px' } }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  backgroundColor: isDarkMode ? 'rgba(59, 130, 246, 0.15)' : '#edf4fe',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <ClockCircleOutlined style={{ fontSize: 20, color: '#3b82f6' }} />
-              </div>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Session Bookings
-                </div>
-                <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  {(summary.sessionCount || 0).toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 11, color: '#3b82f6', fontWeight: 600 }}>Gym & Section</div>
-              </div>
-            </div>
-          </Card>
-        </Col>
-
-        {/* Group Classes */}
-        <Col xs={24} sm={12} lg={4}>
-          <Card
-            style={{
-              backgroundColor: 'var(--bg-surface-elevated)',
-              borderColor: 'var(--border-color)',
-              borderRadius: 'var(--radius-base)',
-            }}
-            styles={{ body: { padding: '16px' } }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  backgroundColor: isDarkMode ? 'rgba(168, 85, 247, 0.15)' : '#f5f3ff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <UserOutlined style={{ fontSize: 20, color: '#a855f7' }} />
-              </div>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Group Classes
-                </div>
-                <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  {(summary.groupClassCount || 0).toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 11, color: '#a855f7', fontWeight: 600 }}>Batches & Classes</div>
-              </div>
-            </div>
-          </Card>
-        </Col>
-
-        {/* Upcoming */}
-        <Col xs={24} sm={12} lg={4}>
-          <Card
-            style={{
-              backgroundColor: 'var(--bg-surface-elevated)',
-              borderColor: 'var(--border-color)',
-              borderRadius: 'var(--radius-base)',
-            }}
-            styles={{ body: { padding: '16px' } }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  backgroundColor: isDarkMode ? 'rgba(245, 158, 11, 0.15)' : '#fef4e8',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <ClockCircleOutlined style={{ fontSize: 20, color: '#f59e0b' }} />
-              </div>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Upcoming
-                </div>
-                <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  {(summary.upcomingCount || 0).toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 11, color: '#f59e0b', fontWeight: 600 }}>Scheduled</div>
-              </div>
-            </div>
-          </Card>
-        </Col>
-
-        {/* Completed */}
-        <Col xs={24} sm={12} lg={4}>
-          <Card
-            style={{
-              backgroundColor: 'var(--bg-surface-elevated)',
-              borderColor: 'var(--border-color)',
-              borderRadius: 'var(--radius-base)',
-            }}
-            styles={{ body: { padding: '16px' } }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  backgroundColor: isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#eaf8ef',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <CheckCircleOutlined style={{ fontSize: 20, color: '#00bf62' }} />
-              </div>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Completed
-                </div>
-                <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  {(summary.completedCount || 0).toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 11, color: '#00bf62', fontWeight: 600 }}>Attended</div>
-              </div>
-            </div>
-          </Card>
-        </Col>
-
-        {/* Total Revenue */}
-        <Col xs={24} sm={12} lg={4}>
-          <Card
-            style={{
-              backgroundColor: 'var(--bg-surface-elevated)',
-              borderColor: 'var(--border-color)',
-              borderRadius: 'var(--radius-base)',
-            }}
-            styles={{ body: { padding: '16px' } }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#ede9fe',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <DollarOutlined style={{ fontSize: 20, color: '#6366f1' }} />
-              </div>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Total Revenue
-                </div>
-                <div style={{ fontSize: 18, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  ₹ {(summary.totalRevenue || 0).toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 11, color: '#6366f1', fontWeight: 600 }}>Gross Bookings</div>
-              </div>
-            </div>
-          </Card>
-        </Col>
+            </Card>
+          </Col>
+        ))}
       </Row>
 
       {/* 2. SUB-NAV TABS & FILTERS BAR */}

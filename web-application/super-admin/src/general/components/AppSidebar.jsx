@@ -1,7 +1,6 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Layout, Menu, Button } from 'antd';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useSelector } from 'react-redux';
 
 const { Sider } = Layout;
 import {
@@ -22,40 +21,6 @@ import {
 import { useTheme } from '../../theme/ThemeContext';
 import gymezyLogo from '../../assets/logo/gymezy.png';
 
-// Helper to render neatly proportioned sidebar count badges
-const renderMenuBadge = (count, isHighlight = false, isDarkMode = false) => {
-  if (count === undefined || count === null || count === 0) return null;
-  return (
-    <span
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        minWidth: 20,
-        height: 20,
-        padding: '0 6px',
-        borderRadius: 10,
-        fontSize: 11,
-        fontWeight: 700,
-        lineHeight: 1,
-        backgroundColor: isHighlight
-          ? '#4f46e5'
-          : isDarkMode
-          ? 'rgba(255, 255, 255, 0.14)'
-          : '#e2e8f0',
-        color: isHighlight
-          ? '#ffffff'
-          : isDarkMode
-          ? '#ffffff'
-          : '#334155',
-        flexShrink: 0,
-      }}
-    >
-      {count}
-    </span>
-  );
-};
-
 export const AppSidebar = ({
   collapsed = false,
   onCollapse,
@@ -64,29 +29,6 @@ export const AppSidebar = ({
   const navigate = useNavigate();
   const location = useLocation();
   const { isDarkMode } = useTheme();
-
-  const gymCounts = useSelector((state) => state.gyms?.counts);
-  const gyms = useSelector((state) => state.gyms?.gyms || []);
-  const stats = useSelector((state) => state.dashboard?.stats || {});
-
-  // Compute live dynamic counts directly from fleet counts if loaded, or fallback to dashboard stats
-  const totalGyms = gymCounts?.total ?? (gyms.length > 0 ? gyms.length : (stats.registeredGyms?.total || stats.totalGyms || 0));
-  const pendingCount = gymCounts?.pending ?? (gyms.length > 0
-    ? gyms.filter(
-      (g) => g.approvalStatus === 'Pending Approval' || g.status === 'Pending' || g.approvalStatus === 'Pending'
-    ).length
-    : (stats.pendingApprovalsCount || (Array.isArray(stats.pendingApprovals) ? stats.pendingApprovals.length : 0)));
-  const approvedCount = gymCounts?.approved ?? (gyms.length > 0
-    ? gyms.filter((g) => g.approvalStatus === 'Approved' || g.status === 'Active').length
-    : (stats.registeredGyms?.active || stats.activeGyms || 0));
-  const onHoldCount = gymCounts?.on_hold ?? (gyms.length > 0
-    ? gyms.filter((g) => g.approvalStatus === 'On Hold' || g.status === 'On Hold' || g.status === 'Inactive').length
-    : (stats.registeredGyms?.inactive || 0));
-  const rejectedCount = gymCounts?.rejected ?? (gyms.length > 0
-    ? gyms.filter((g) => g.approvalStatus === 'Rejected' || g.status === 'Rejected').length
-    : 0);
-
-  const totalActionRequired = pendingCount;
 
   const menuItems = [
     {
@@ -97,86 +39,23 @@ export const AppSidebar = ({
     {
       key: 'gyms-sub',
       icon: <ShopOutlined />,
-      label: (
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', paddingRight: 4 }}>
-          <span>Gyms</span>
-          {totalActionRequired > 0 && renderMenuBadge(totalActionRequired, true, isDarkMode)}
-        </div>
-      ),
+      label: 'Gyms',
       children: [
         {
           key: '/admin/gyms?tab=approved',
-          label: (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', paddingRight: 2 }}>
-              <span>Approved</span>
-              {renderMenuBadge(approvedCount, false, isDarkMode)}
-            </div>
-          ),
+          label: 'Approved',
         },
         {
           key: '/admin/gyms?tab=pending',
-          label: (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', paddingRight: 2 }}>
-              <span>Requests</span>
-              {pendingCount > 0 && (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    minWidth: 18,
-                    height: 18,
-                    padding: '0 5px',
-                    borderRadius: 9,
-                    fontSize: 10,
-                    fontWeight: 800,
-                    backgroundColor: '#d97706',
-                    color: '#ffffff',
-                    flexShrink: 0,
-                  }}
-                >
-                  {pendingCount}
-                </span>
-              )}
-            </div>
-          ),
+          label: 'Requests',
         },
         {
           key: '/admin/gyms?tab=on_hold',
-          label: (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', paddingRight: 2 }}>
-              <span>On Hold</span>
-              {renderMenuBadge(onHoldCount, false, isDarkMode)}
-            </div>
-          ),
+          label: 'On Hold',
         },
         {
           key: '/admin/gyms?tab=rejected',
-          label: (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', paddingRight: 2 }}>
-              <span>Rejected</span>
-              {rejectedCount > 0 && (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    minWidth: 18,
-                    height: 18,
-                    padding: '0 5px',
-                    borderRadius: 9,
-                    fontSize: 10,
-                    fontWeight: 800,
-                    backgroundColor: '#ef4444',
-                    color: '#ffffff',
-                    flexShrink: 0,
-                  }}
-                >
-                  {rejectedCount}
-                </span>
-              )}
-            </div>
-          ),
+          label: 'Rejected',
         },
       ],
     },
@@ -200,10 +79,6 @@ export const AppSidebar = ({
       icon: <IdcardOutlined />,
       label: 'Memberships',
       children: [
-        {
-          key: '/admin/memberships?tab=all',
-          label: 'All Memberships',
-        },
         {
           key: '/admin/memberships?tab=active',
           label: 'Active Members',
@@ -338,7 +213,16 @@ export const AppSidebar = ({
         </div>
 
         {/* Navigation Menu */}
-        <div style={{ flex: 1, padding: '12px 8px', overflowY: 'auto' }}>
+        <div
+          className="no-scrollbar"
+          style={{
+            flex: 1,
+            padding: '12px 8px',
+            overflowY: 'auto',
+            scrollbarWidth: 'none',
+            msOverflowStyle: 'none',
+          }}
+        >
           <Menu
             mode="inline"
             theme={isDarkMode ? 'dark' : 'light'}
@@ -358,24 +242,29 @@ export const AppSidebar = ({
         {/* Collapse Toggle Footer */}
         <div
           style={{
-            padding: '12px 16px',
+            padding: '10px 12px',
             borderTop: `1px solid ${isDarkMode ? '#1a1a1a' : '#e2e8f0'}`,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: collapsed ? 'center' : 'space-between',
           }}
         >
-          {!collapsed && (
-            <span style={{ fontSize: 11, color: isDarkMode ? '#888888' : '#64748b' }}>
-              v1.0.0 Enterprise
-            </span>
-          )}
           <Button
             type="text"
+            block
             icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
             onClick={() => onCollapse(!collapsed)}
-            style={{ color: isDarkMode ? '#888888' : '#64748b' }}
-          />
+            style={{
+              color: isDarkMode ? '#94a3b8' : '#64748b',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: collapsed ? 'center' : 'flex-start',
+              gap: 8,
+              fontSize: 13,
+              fontWeight: 500,
+              height: 36,
+              padding: collapsed ? 0 : '0 10px',
+            }}
+          >
+            {!collapsed && 'Collapse'}
+          </Button>
         </div>
       </div>
     </Sider>

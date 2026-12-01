@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Card,
   Row,
@@ -13,25 +13,19 @@ import {
   Pagination,
   Typography,
   message,
-  Dropdown,
-  DatePicker,
   Avatar,
   Divider,
   Spin,
   Tooltip,
+  Badge,
 } from 'antd';
 import {
   SearchOutlined,
   DownloadOutlined,
-  EyeOutlined,
-  MoreOutlined,
-  CalendarOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
   ClockCircleOutlined,
-  ShopOutlined,
   PhoneOutlined,
-  CreditCardOutlined,
   IdcardOutlined,
   UserOutlined,
   SyncOutlined,
@@ -46,8 +40,6 @@ import { ExportModal } from '../general/components/ExportModal';
 import { downloadCSV, getDefaultExportFileName } from '../utils/exportHelper';
 
 const { Option } = Select;
-const { RangePicker } = DatePicker;
-const { Text } = Typography;
 
 const hasValidProfilePic = (avatar) => {
   if (!avatar || typeof avatar !== 'string') return false;
@@ -59,8 +51,9 @@ const hasValidProfilePic = (avatar) => {
 
 export const MembershipsManagement = () => {
   const { isDarkMode } = useTheme();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const urlTab = searchParams.get('tab') || 'active';
+  const urlTab = searchParams.get('tab');
 
   // Data & Loading States
   const [memberships, setMemberships] = useState([]);
@@ -74,6 +67,7 @@ export const MembershipsManagement = () => {
   });
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+  const [didYouMean, setDidYouMean] = useState(null);
 
   // Dynamic Gyms Dropdown with Infinite Scroll & Search
   const [gymsList, setGymsList] = useState([]);
@@ -86,21 +80,38 @@ export const MembershipsManagement = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [gymFilter, setGymFilter] = useState('All');
   const [tierFilter, setTierFilter] = useState('All');
-  const [statusFilter, setStatusFilter] = useState('All');
-  const [activeTab, setActiveTab] = useState(
-    ['active', 'expiring', 'switched_cancelled'].includes(urlTab) ? urlTab : 'active'
-  );
+  const [statusFilter, setStatusFilter] = useState(() => {
+    if (urlTab === 'active') return 'Active';
+    if (urlTab === 'expiring') return 'Expiring Soon';
+    if (urlTab === 'switched_cancelled') return 'Switched';
+    return 'All';
+  });
 
   useEffect(() => {
-    if (urlTab && ['active', 'expiring', 'switched_cancelled'].includes(urlTab)) {
-      setActiveTab(urlTab);
-    }
+    const handler = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 280);
+    return () => clearTimeout(handler);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearch, gymFilter, tierFilter, statusFilter]);
+
+  useEffect(() => {
+    if (urlTab === 'active') setStatusFilter('Active');
+    else if (urlTab === 'expiring') setStatusFilter('Expiring Soon');
+    else if (urlTab === 'switched_cancelled') setStatusFilter('Switched');
   }, [urlTab]);
 
-  // Modal State
+  // Modal State for Pass & Attendance Details
   const [selectedMembership, setSelectedMembership] = useState(null);
+  const [attendanceLogs, setAttendanceLogs] = useState([]);
+  const [attendanceStats, setAttendanceStats] = useState(null);
+  const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Fetch Gyms Options from separate dedicated API
@@ -150,8 +161,8 @@ export const MembershipsManagement = () => {
         limit: pageSize,
       };
 
-      if (searchQuery.trim()) {
-        params.search = searchQuery.trim();
+      if (debouncedSearch) {
+        params.search = debouncedSearch;
       }
       if (gymFilter !== 'All') {
         params.gymId = gymFilter;
@@ -159,15 +170,7 @@ export const MembershipsManagement = () => {
       if (tierFilter !== 'All') {
         params.tier = tierFilter;
       }
-
-      // Handle Tab/Status Filter
-      if (activeTab === 'active') {
-        params.status = 'Active';
-      } else if (activeTab === 'expiring') {
-        params.status = 'Expiring Soon';
-      } else if (activeTab === 'switched_cancelled') {
-        params.status = 'Switched';
-      } else if (statusFilter !== 'All') {
+      if (statusFilter !== 'All') {
         params.status = statusFilter;
       }
 
@@ -176,6 +179,7 @@ export const MembershipsManagement = () => {
 
       setMemberships(payload.memberships || []);
       setTotalCount(payload.total || 0);
+      setDidYouMean(payload.didYouMean || null);
       if (payload.summary) {
         setSummary(payload.summary);
       }
@@ -185,7 +189,7 @@ export const MembershipsManagement = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [currentPage, pageSize, searchQuery, gymFilter, tierFilter, statusFilter, activeTab]);
+  }, [currentPage, pageSize, debouncedSearch, gymFilter, tierFilter, statusFilter]);
 
   useEffect(() => {
     void fetchMemberships();
@@ -201,9 +205,42 @@ export const MembershipsManagement = () => {
     return 'Chennai';
   };
 
-  const handleOpenDetails = (record) => {
+  const handleOpenDetails = async (record) => {
     setSelectedMembership(record);
+    setAttendanceLogs([]);
+    setAttendanceStats(null);
     setIsModalOpen(true);
+
+    const targetId = record?._id || record?.membershipId;
+    if (!targetId) return;
+
+    setIsLoadingDetails(true);
+    try {
+      const res = await apiClient.get(`/admin/memberships/${encodeURIComponent(targetId)}`);
+      const detail = res.data?.data;
+      if (detail?.membership) {
+        setSelectedMembership(detail.membership);
+      }
+      setAttendanceLogs(detail?.attendance || []);
+      setAttendanceStats(detail?.attendanceStats || null);
+    } catch (err) {
+      console.error('Failed to fetch membership pass & attendance details:', err);
+    } finally {
+      setIsLoadingDetails(false);
+    }
+  };
+
+  const navigateToCustomerProfile = (record) => {
+    const userId = record?.userId?._id || record?.userId?.id;
+    if (!userId) return;
+    navigate(`/admin/customers?customerId=${encodeURIComponent(userId)}`);
+  };
+
+  const navigateToGymProfile = (record) => {
+    const g = record?.gymId || {};
+    const targetGymId = g._id || g.id || g.partnerId;
+    if (!targetGymId) return;
+    navigate(`/admin/gyms?gymId=${encodeURIComponent(targetGymId)}`);
   };
 
   const handleCopyId = (id) => {
@@ -234,8 +271,7 @@ export const MembershipsManagement = () => {
         if (gymFilter !== 'All') params.gymId = gymFilter;
         if (statusFilter !== 'All') params.status = statusFilter;
         if (tierFilter !== 'All') params.tier = tierFilter;
-        if (typeFilter !== 'all') params.type = typeFilter;
-        if (searchQuery.trim()) params.search = searchQuery.trim();
+        if (debouncedSearch) params.search = debouncedSearch;
       } else if (scope === 'custom' && dateRange) {
         params.startDate = dateRange[0].toISOString();
         params.endDate = dateRange[1].toISOString();
@@ -289,29 +325,6 @@ export const MembershipsManagement = () => {
     }
   };
 
-  const getActionMenu = (record) => ({
-    items: [
-      {
-        key: 'view',
-        label: 'View Full Details',
-        icon: <EyeOutlined />,
-        onClick: () => handleOpenDetails(record),
-      },
-      {
-        key: 'copy',
-        label: 'Copy Membership ID',
-        icon: <CopyOutlined />,
-        onClick: () => handleCopyId(record.membershipId),
-      },
-      {
-        key: 'invoice',
-        label: 'Download Invoice',
-        icon: <DownloadOutlined />,
-        onClick: () => message.success(`Invoice for ${record.membershipId} downloaded.`),
-      },
-    ],
-  });
-
   const columns = [
     {
       title: 'Membership ID',
@@ -320,19 +333,22 @@ export const MembershipsManagement = () => {
       width: 130,
       ellipsis: true,
       render: (text, record) => (
-        <Tooltip title="Click to view details">
+        <Tooltip title="View pass & attendance details">
           <span
             onClick={() => handleOpenDetails(record)}
             style={{
-              fontWeight: 750,
-              color: '#4f46e5',
+              fontWeight: 600,
+              color: isDarkMode ? '#60a5fa' : '#2563eb',
+              textDecoration: 'underline',
+              textUnderlineOffset: 3,
               cursor: 'pointer',
               fontSize: 13,
-              fontFamily: 'monospace',
+              fontVariantNumeric: 'tabular-nums',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
-              display: 'block',
+              display: 'inline-block',
+              maxWidth: '100%',
             }}
           >
             {text || 'N/A'}
@@ -343,7 +359,7 @@ export const MembershipsManagement = () => {
     {
       title: 'Customer Name',
       key: 'customerName',
-      width: 170,
+      width: 180,
       ellipsis: true,
       render: (_, record) => {
         const u = record.userId || {};
@@ -352,13 +368,16 @@ export const MembershipsManagement = () => {
         const hasPic = hasValidProfilePic(avatarUrl);
 
         return (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <div
+            onClick={() => navigateToCustomerProfile(record)}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, cursor: 'pointer' }}
+          >
             <Avatar
               src={hasPic ? avatarUrl : undefined}
-              icon={!hasPic ? <UserOutlined style={{ fontSize: 15 }} /> : undefined}
+              icon={!hasPic ? <UserOutlined style={{ fontSize: 14 }} /> : undefined}
               style={{
-                backgroundColor: isDarkMode ? '#1e1b4b' : '#ede9fe',
-                color: '#6366f1',
+                backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                color: isDarkMode ? '#94a3b8' : '#64748b',
                 flexShrink: 0,
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -366,12 +385,14 @@ export const MembershipsManagement = () => {
               }}
               size={30}
             />
-            <Tooltip title={name}>
+            <Tooltip title="View customer profile & plans">
               <span
                 style={{
-                  fontWeight: 650,
+                  fontWeight: 600,
                   fontSize: 13,
-                  color: isDarkMode ? '#ffffff' : '#0f172a',
+                  color: isDarkMode ? '#60a5fa' : '#2563eb',
+                  textDecoration: 'underline',
+                  textUnderlineOffset: 3,
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
@@ -388,9 +409,9 @@ export const MembershipsManagement = () => {
       },
     },
     {
-      title: 'Customer Phone Number',
+      title: 'Phone Number',
       key: 'customerPhone',
-      width: 160,
+      width: 150,
       ellipsis: true,
       render: (_, record) => {
         const phone = record.userId?.phone || record.userId?.email || 'N/A';
@@ -401,7 +422,7 @@ export const MembershipsManagement = () => {
                 fontSize: 13,
                 color: isDarkMode ? '#cbd5e1' : '#334155',
                 fontWeight: 500,
-                fontFamily: 'monospace',
+                fontVariantNumeric: 'tabular-nums',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -423,17 +444,22 @@ export const MembershipsManagement = () => {
         const g = record.gymId || {};
         const gymIdDisplay = g.partnerId || g.id || (g._id ? `GYM-${String(g._id).slice(-4).toUpperCase()}` : 'N/A');
         return (
-          <Tooltip title={gymIdDisplay}>
+          <Tooltip title="View gym profile">
             <span
+              onClick={() => navigateToGymProfile(record)}
               style={{
-                fontSize: 12,
-                fontWeight: 750,
-                color: '#4f46e5',
-                fontFamily: 'monospace',
+                fontSize: 13,
+                fontWeight: 600,
+                color: isDarkMode ? '#60a5fa' : '#2563eb',
+                textDecoration: 'underline',
+                textUnderlineOffset: 3,
+                cursor: 'pointer',
+                fontVariantNumeric: 'tabular-nums',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
-                display: 'block',
+                display: 'inline-block',
+                maxWidth: '100%',
               }}
             >
               {gymIdDisplay}
@@ -454,7 +480,7 @@ export const MembershipsManagement = () => {
           <Tooltip title={gymName}>
             <span
               style={{
-                fontWeight: 650,
+                fontWeight: 600,
                 fontSize: 13,
                 color: isDarkMode ? '#ffffff' : '#0f172a',
                 whiteSpace: 'nowrap',
@@ -472,26 +498,24 @@ export const MembershipsManagement = () => {
     {
       title: 'Membership Plan',
       key: 'plan',
-      width: 155,
+      width: 145,
       ellipsis: true,
       render: (_, record) => {
         const tier = (record.membershipTier || 'Standard').replace(/\s*\(\d+\s*Days\)/gi, '').trim();
         return (
-          <Tooltip title={tier}>
-            <span
-              style={{
-                color: '#6366f1',
-                fontWeight: 650,
-                fontSize: 13,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                display: 'block',
-              }}
-            >
-              {tier}
-            </span>
-          </Tooltip>
+          <span
+            style={{
+              display: 'inline-block',
+              padding: '2px 8px',
+              borderRadius: 6,
+              fontSize: 12,
+              fontWeight: 500,
+              backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+              color: isDarkMode ? '#cbd5e1' : '#475569',
+            }}
+          >
+            {tier}
+          </span>
         );
       },
     },
@@ -638,260 +662,98 @@ export const MembershipsManagement = () => {
       title: 'Status',
       dataIndex: 'status',
       key: 'status',
-      width: 120,
+      width: 130,
       ellipsis: true,
       render: (st) => {
-        let color = '#64748b';
-        let icon = null;
-
-        if (st === 'Active') {
-          color = '#10b981';
-          icon = <CheckCircleOutlined />;
-        } else if (st === 'Expiring Soon') {
-          color = '#f59e0b';
-          icon = <ClockCircleOutlined />;
-        } else if (st === 'Switched') {
-          color = '#6366f1';
-          icon = <SyncOutlined />;
-        } else if (st === 'Expired') {
-          color = '#ef4444';
-          icon = <CloseCircleOutlined />;
-        } else if (st === 'Cancelled') {
-          color = '#64748b';
-          icon = <StopOutlined />;
-        }
-
         const label = st || 'Active';
+        let badgeStatus = 'success';
+        if (label === 'Expiring Soon') badgeStatus = 'warning';
+        else if (label === 'Switched') badgeStatus = 'processing';
+        else if (label === 'Expired') badgeStatus = 'error';
+        else if (label === 'Cancelled') badgeStatus = 'default';
 
-        return (
-          <Tooltip title={label}>
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                color: color,
-                fontWeight: 650,
-                fontSize: 12.5,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                maxWidth: '100%',
-              }}
-            >
-              <span style={{ flexShrink: 0 }}>{icon}</span>
-              <span
-                style={{
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {label}
-              </span>
-            </div>
-          </Tooltip>
-        );
+        return <Badge status={badgeStatus} text={label} />;
       },
-    },
-    {
-      title: 'Action',
-      key: 'action',
-      width: 100,
-      fixed: 'right',
-      render: (_, record) => (
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <Button
-            size="small"
-            onClick={() => handleOpenDetails(record)}
-            style={{
-              borderRadius: 6,
-              fontSize: 12,
-              fontWeight: 650,
-              color: '#4f46e5',
-              borderColor: isDarkMode ? '#3730a3' : '#c7d2fe',
-              backgroundColor: isDarkMode ? 'rgba(79, 70, 229, 0.1)' : '#f5f3ff',
-            }}
-          >
-            View
-          </Button>
-          <Dropdown menu={getActionMenu(record)} trigger={['click']} placement="bottomRight">
-            <Button
-              type="text"
-              size="small"
-              icon={<MoreOutlined style={{ fontSize: 16, color: isDarkMode ? '#888888' : '#64748b' }} />}
-            />
-          </Dropdown>
-        </div>
-      ),
     },
   ];
 
   return (
     <div style={{ maxWidth: 1340, margin: '0 auto' }}>
-      {/* 1. TOP 6 METRIC CARDS */}
-      <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
-        {/* Total Memberships */}
-        <Col xs={24} sm={12} md={8} lg={4}>
-          <Card
-            style={{
-              backgroundColor: 'var(--bg-surface-elevated)',
-              borderColor: 'var(--border-color)',
-              borderRadius: 'var(--radius-base)',
-            }}
-            styles={{ body: { padding: '16px' } }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <IdcardOutlined style={{ fontSize: 22, color: '#6366f1', opacity: 0.75, flexShrink: 0 }} />
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Total Memberships
-                </div>
-                <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  {summary.total.toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 11, color: '#6366f1', fontWeight: 600 }}>
-                  All Gyms
-                </div>
+      {/* 1. TOP 6 MINIMAL METRIC CARDS */}
+      <Row gutter={[14, 14]} style={{ marginBottom: 16 }}>
+        {[
+          {
+            label: 'Total Memberships',
+            value: summary.total.toLocaleString('en-IN'),
+            sub: 'All gyms',
+          },
+          {
+            label: 'Active Members',
+            value: summary.active.toLocaleString('en-IN'),
+            badge: summary.total > 0 ? `${Math.round((summary.active / summary.total) * 100)}%` : '0%',
+            badgeColor: '#10b981',
+            sub: 'Active passes',
+          },
+          {
+            label: 'Expiring Soon',
+            value: summary.expiringSoon.toLocaleString('en-IN'),
+            badge: '30d',
+            badgeColor: '#f59e0b',
+            sub: 'Next 30 days',
+          },
+          {
+            label: 'Expired',
+            value: summary.expired.toLocaleString('en-IN'),
+            sub: 'Needs renewal',
+          },
+          {
+            label: 'Plan Switched',
+            value: summary.switched.toLocaleString('en-IN'),
+            sub: 'Prorated',
+          },
+          {
+            label: 'Cancelled',
+            value: summary.cancelled.toLocaleString('en-IN'),
+            sub: 'Terminated',
+          },
+        ].map((kpi) => (
+          <Col xs={24} sm={12} md={8} lg={4} key={kpi.label}>
+            <Card
+              style={{
+                backgroundColor: 'var(--bg-surface-elevated)',
+                borderColor: 'var(--border-color)',
+                borderRadius: 'var(--radius-base)',
+              }}
+              styles={{ body: { padding: '14px 16px' } }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: 12, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                  {kpi.label}
+                </span>
+                {kpi.badge && (
+                  <span style={{ fontSize: 11.5, fontWeight: 600, color: kpi.badgeColor }}>
+                    {kpi.badge}
+                  </span>
+                )}
               </div>
-            </div>
-          </Card>
-        </Col>
-
-        {/* Active Memberships */}
-        <Col xs={24} sm={12} md={8} lg={4}>
-          <Card
-            style={{
-              backgroundColor: 'var(--bg-surface-elevated)',
-              borderColor: 'var(--border-color)',
-              borderRadius: 'var(--radius-base)',
-            }}
-            styles={{ body: { padding: '16px' } }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <CheckCircleOutlined style={{ fontSize: 22, color: '#10b981', opacity: 0.75, flexShrink: 0 }} />
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Active Members
-                </div>
-                <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  {summary.active.toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: '#10b981' }}>
-                  {summary.total > 0 ? `${Math.round((summary.active / summary.total) * 100)}% active` : '0%'}
-                </div>
+              <div
+                style={{
+                  fontSize: 22,
+                  fontWeight: 700,
+                  fontVariantNumeric: 'tabular-nums',
+                  color: isDarkMode ? '#ffffff' : '#0f172a',
+                  lineHeight: 1.2,
+                  margin: '4px 0 2px',
+                }}
+              >
+                {kpi.value}
               </div>
-            </div>
-          </Card>
-        </Col>
-
-        {/* Expiring Soon */}
-        <Col xs={24} sm={12} md={8} lg={4}>
-          <Card
-            style={{
-              backgroundColor: 'var(--bg-surface-elevated)',
-              borderColor: 'var(--border-color)',
-              borderRadius: 'var(--radius-base)',
-            }}
-            styles={{ body: { padding: '16px' } }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <ClockCircleOutlined style={{ fontSize: 22, color: '#f59e0b', opacity: 0.75, flexShrink: 0 }} />
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Expiring Soon
-                </div>
-                <div style={{ fontSize: 20, fontWeight: 900, color: '#f59e0b', lineHeight: 1.2, margin: '2px 0' }}>
-                  {summary.expiringSoon.toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 11, color: '#f59e0b', fontWeight: 600 }}>
-                  Next 30 Days
-                </div>
+              <div style={{ fontSize: 11.5, color: isDarkMode ? '#64748b' : '#94a3b8' }}>
+                {kpi.sub}
               </div>
-            </div>
-          </Card>
-        </Col>
-
-        {/* Expired Memberships */}
-        <Col xs={24} sm={12} md={8} lg={4}>
-          <Card
-            style={{
-              backgroundColor: 'var(--bg-surface-elevated)',
-              borderColor: 'var(--border-color)',
-              borderRadius: 'var(--radius-base)',
-            }}
-            styles={{ body: { padding: '16px' } }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <CloseCircleOutlined style={{ fontSize: 22, color: '#ef4444', opacity: 0.75, flexShrink: 0 }} />
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Expired
-                </div>
-                <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  {summary.expired.toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 11, color: '#ef4444', fontWeight: 600 }}>
-                  Needs Renewal
-                </div>
-              </div>
-            </div>
-          </Card>
-        </Col>
-
-        {/* Switched Plans */}
-        <Col xs={24} sm={12} md={8} lg={4}>
-          <Card
-            style={{
-              backgroundColor: 'var(--bg-surface-elevated)',
-              borderColor: 'var(--border-color)',
-              borderRadius: 'var(--radius-base)',
-            }}
-            styles={{ body: { padding: '16px' } }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <SyncOutlined style={{ fontSize: 22, color: '#6366f1', opacity: 0.75, flexShrink: 0 }} />
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Plan Switched
-                </div>
-                <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  {summary.switched.toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 11, color: '#6366f1', fontWeight: 600 }}>
-                  Prorated
-                </div>
-              </div>
-            </div>
-          </Card>
-        </Col>
-
-        {/* Cancelled */}
-        <Col xs={24} sm={12} md={8} lg={4}>
-          <Card
-            style={{
-              backgroundColor: 'var(--bg-surface-elevated)',
-              borderColor: 'var(--border-color)',
-              borderRadius: 'var(--radius-base)',
-            }}
-            styles={{ body: { padding: '16px' } }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <StopOutlined style={{ fontSize: 22, color: '#64748b', opacity: 0.75, flexShrink: 0 }} />
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                  Cancelled
-                </div>
-                <div style={{ fontSize: 20, fontWeight: 900, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                  {summary.cancelled.toLocaleString('en-IN')}
-                </div>
-                <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
-                  Terminated
-                </div>
-              </div>
-            </div>
-          </Card>
-        </Col>
+            </Card>
+          </Col>
+        ))}
       </Row>
 
       {/* 2. FILTER CONTROLS */}
@@ -908,14 +770,11 @@ export const MembershipsManagement = () => {
           {/* Filters on Left */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: 1 }}>
             <Input
-              placeholder="Search by customer, membership ID, phone, gym..."
+              placeholder="Search by customer, membership ID, phone, gym... (fuzzy typo-tolerant)"
               prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
               value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setCurrentPage(1);
-              }}
-              style={{ width: 280, borderRadius: 'var(--radius-base)' }}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{ width: 290, borderRadius: 'var(--radius-base)' }}
               allowClear
             />
 
@@ -974,31 +833,17 @@ export const MembershipsManagement = () => {
               <Option value="Annual">Annual</Option>
             </Select>
 
-            {/* Status Filter */}
-            <Select
-              value={statusFilter}
-              onChange={(val) => {
-                setStatusFilter(val);
-                setCurrentPage(1);
-              }}
-              style={{ width: 140 }}
-            >
-              <Option value="All">All Status</Option>
-              <Option value="Active">Active</Option>
-              <Option value="Expiring Soon">Expiring Soon</Option>
-              <Option value="Switched">Switched</Option>
-              <Option value="Expired">Expired</Option>
-              <Option value="Cancelled">Cancelled</Option>
-            </Select>
-
             <Button
               icon={<ReloadOutlined />}
               onClick={() => {
                 setSearchQuery('');
+                setDebouncedSearch('');
                 setGymFilter('All');
                 setTierFilter('All');
-                setStatusFilter('All');
-                setActiveTab('active');
+                if (urlTab === 'active') setStatusFilter('Active');
+                else if (urlTab === 'expiring') setStatusFilter('Expiring Soon');
+                else if (urlTab === 'switched_cancelled') setStatusFilter('Switched');
+                else setStatusFilter('All');
                 setCurrentPage(1);
                 setGymSearchText('');
                 void fetchGymOptions(1, '', false);
@@ -1023,6 +868,36 @@ export const MembershipsManagement = () => {
           </Button>
         </div>
       </Card>
+
+      {/* "Did You Mean" Suggestion Banner */}
+      {didYouMean && (
+        <div
+          style={{
+            padding: '10px 16px',
+            marginBottom: 14,
+            borderRadius: 'var(--radius-base)',
+            backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.12)' : '#eef2ff',
+            border: `1px solid ${isDarkMode ? 'rgba(99, 102, 241, 0.3)' : '#c7d2fe'}`,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            fontSize: 13,
+            color: isDarkMode ? '#cbd5e1' : '#334155',
+          }}
+        >
+          <span>
+            Did you mean <strong style={{ color: '#4f46e5' }}>"{didYouMean}"</strong>? Showing closest matching memberships.
+          </span>
+          <Button
+            type="link"
+            size="small"
+            onClick={() => setSearchQuery(didYouMean)}
+            style={{ padding: 0, fontWeight: 700, color: '#4f46e5' }}
+          >
+            Search "{didYouMean}" instead
+          </Button>
+        </div>
+      )}
 
       {/* 4. MEMBERSHIPS TABLE */}
       <Card
@@ -1074,13 +949,13 @@ export const MembershipsManagement = () => {
       </div>
 
       {/* -------------------------------------------------------------
-          MEMBERSHIP DETAILS POPUP MODAL
+          MEMBERSHIP PASS & ATTENDANCE DETAILS MODAL
          ------------------------------------------------------------- */}
       <Modal
         title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 17, fontWeight: 800 }}>
-            <IdcardOutlined style={{ color: '#4f46e5' }} />
-            <span>Membership Details</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 16, fontWeight: 700 }}>
+            <IdcardOutlined style={{ color: '#2563eb' }} />
+            <span>Membership Pass & Attendance</span>
           </div>
         }
         open={isModalOpen}
@@ -1089,121 +964,232 @@ export const MembershipsManagement = () => {
           <Button key="copy" icon={<CopyOutlined />} onClick={() => handleCopyId(selectedMembership?.membershipId)}>
             Copy ID
           </Button>,
-          <Button key="close" type="primary" style={{ backgroundColor: '#4f46e5' }} onClick={() => setIsModalOpen(false)}>
+          <Button key="close" type="primary" onClick={() => setIsModalOpen(false)}>
             Close
           </Button>,
         ]}
-        width={680}
+        width={760}
         centered
       >
         {selectedMembership && (
-          <div style={{ padding: '8px 0' }}>
-            {/* Header Member Profile */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 20 }}>
-              <Avatar
-                src={hasValidProfilePic(selectedMembership.userId?.avatar || selectedMembership.userId?.profilePicture) ? (selectedMembership.userId?.avatar || selectedMembership.userId?.profilePicture) : undefined}
-                icon={!hasValidProfilePic(selectedMembership.userId?.avatar || selectedMembership.userId?.profilePicture) ? <UserOutlined style={{ fontSize: 28 }} /> : undefined}
-                size={58}
-                style={{
-                  backgroundColor: isDarkMode ? '#1e1b4b' : '#ede9fe',
-                  color: '#6366f1',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              />
-              <div>
-                <div style={{ fontSize: 18, fontWeight: 750, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                  {selectedMembership.userId?.fullName || 'Gym Member'}
-                </div>
-                <div style={{ fontSize: 13, color: isDarkMode ? '#888888' : '#64748b', display: 'flex', gap: 12, marginTop: 3 }}>
-                  <span><PhoneOutlined /> {selectedMembership.userId?.phone || 'N/A'}</span>
-                  <span>{selectedMembership.userId?.email || ''}</span>
-                </div>
-              </div>
-            </div>
-
-            <Divider style={{ margin: '12px 0' }} />
-
-            {/* Grid Information */}
-            <Row gutter={[16, 16]}>
-              <Col span={12}>
-                <div style={{ fontSize: 12, color: '#888888' }}>Membership ID</div>
-                <div style={{ fontSize: 14, fontWeight: 700, fontFamily: 'monospace' }}>
-                  {selectedMembership.membershipId}
-                </div>
-              </Col>
-              <Col span={12}>
-                <div style={{ fontSize: 12, color: '#888888' }}>Status</div>
-                <Tag color={selectedMembership.status === 'Active' ? 'green' : 'orange'} style={{ fontWeight: 650, marginTop: 2 }}>
-                  {selectedMembership.status}
-                </Tag>
-              </Col>
-              <Col span={12}>
-                <div style={{ fontSize: 12, color: '#888888' }}>Gym Center</div>
-                <div style={{ fontSize: 14, fontWeight: 650, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span>{selectedMembership.gymId?.name || 'N/A'}</span>
-                  {selectedMembership.gymId?.partnerId && (
-                    <Tag
+          <Spin spinning={isLoadingDetails}>
+            <div style={{ padding: '6px 0' }}>
+              {/* Header Member Profile */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 16, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                  <Avatar
+                    src={hasValidProfilePic(selectedMembership.userId?.avatar || selectedMembership.userId?.profilePicture) ? (selectedMembership.userId?.avatar || selectedMembership.userId?.profilePicture) : undefined}
+                    icon={!hasValidProfilePic(selectedMembership.userId?.avatar || selectedMembership.userId?.profilePicture) ? <UserOutlined style={{ fontSize: 22 }} /> : undefined}
+                    size={50}
+                    style={{
+                      backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                      color: isDarkMode ? '#94a3b8' : '#64748b',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  />
+                  <div>
+                    <div
+                      onClick={() => {
+                        setIsModalOpen(false);
+                        navigateToCustomerProfile(selectedMembership);
+                      }}
                       style={{
-                        backgroundColor: '#eef2ff',
-                        color: '#4f46e5',
-                        border: 'none',
+                        fontSize: 16,
                         fontWeight: 700,
-                        fontFamily: 'monospace',
-                        fontSize: 11,
+                        color: isDarkMode ? '#60a5fa' : '#2563eb',
+                        textDecoration: 'underline',
+                        textUnderlineOffset: 3,
+                        cursor: 'pointer',
                       }}
                     >
-                      {selectedMembership.gymId.partnerId}
-                    </Tag>
-                  )}
+                      {selectedMembership.userId?.fullName || 'Gym Member'}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: isDarkMode ? '#94a3b8' : '#64748b', display: 'flex', gap: 12, marginTop: 2, flexWrap: 'wrap' }}>
+                      <span><PhoneOutlined /> {selectedMembership.userId?.phone || 'N/A'}</span>
+                      {selectedMembership.userId?.email && <span>{selectedMembership.userId.email}</span>}
+                    </div>
+                  </div>
                 </div>
-                <div style={{ fontSize: 12, color: '#888888' }}>
-                  {getGymLocationText(selectedMembership.gymId)}
-                </div>
-              </Col>
-              <Col span={12}>
-                <div style={{ fontSize: 12, color: '#888888' }}>Membership Tier</div>
-                <div style={{ fontSize: 14, fontWeight: 650 }}>
-                  {selectedMembership.membershipTier}
-                </div>
-              </Col>
-              <Col span={12}>
-                <div style={{ fontSize: 12, color: '#888888' }}>Start Date</div>
-                <div style={{ fontSize: 13.5, fontWeight: 500 }}>
-                  {selectedMembership.startDate ? new Date(selectedMembership.startDate).toLocaleDateString('en-GB') : 'N/A'}
-                </div>
-              </Col>
-              <Col span={12}>
-                <div style={{ fontSize: 12, color: '#888888' }}>Expiry Date</div>
-                <div style={{ fontSize: 13.5, fontWeight: 500 }}>
-                  {selectedMembership.endDate ? new Date(selectedMembership.endDate).toLocaleDateString('en-GB') : 'N/A'}
-                </div>
-              </Col>
-              <Col span={12}>
-                <div style={{ fontSize: 12, color: '#888888' }}>Amount Paid</div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#10b981' }}>
-                  ₹{(selectedMembership.pricing?.totalAmount || 0).toLocaleString('en-IN')}
-                </div>
-              </Col>
-              <Col span={12}>
-                <div style={{ fontSize: 12, color: '#888888' }}>Payment Method</div>
-                <div style={{ fontSize: 13.5, fontWeight: 500 }}>
-                  {selectedMembership.payment?.method || 'Online (UPI)'}
-                </div>
-              </Col>
-              {selectedMembership.trainerId && (
-                <Col span={24}>
-                  <div style={{ fontSize: 12, color: '#888888' }}>Assigned Trainer</div>
-                  <div style={{ fontSize: 13.5, fontWeight: 600 }}>
-                    {typeof selectedMembership.trainerId === 'string'
-                      ? selectedMembership.trainerId
-                      : `${selectedMembership.trainerId.name || 'Trainer'} (${selectedMembership.trainerId.specialty || 'General Trainer'})`}
+                <Badge
+                  status={
+                    selectedMembership.status === 'Active'
+                      ? 'success'
+                      : selectedMembership.status === 'Expiring Soon'
+                        ? 'warning'
+                        : selectedMembership.status === 'Expired'
+                          ? 'error'
+                          : 'default'
+                  }
+                  text={<span style={{ fontWeight: 600 }}>{selectedMembership.status}</span>}
+                />
+              </div>
+
+              <Divider style={{ margin: '12px 0' }} />
+
+              {/* Pass Details Grid */}
+              <Row gutter={[16, 14]}>
+                <Col span={8}>
+                  <div style={{ fontSize: 11.5, color: '#64748b' }}>Membership ID</div>
+                  <div style={{ fontSize: 13.5, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                    {selectedMembership.membershipId}
                   </div>
                 </Col>
-              )}
-            </Row>
-          </div>
+                <Col span={8}>
+                  <div style={{ fontSize: 11.5, color: '#64748b' }}>Plan Tier</div>
+                  <div style={{ fontSize: 13.5, fontWeight: 600 }}>
+                    {selectedMembership.membershipTier}
+                  </div>
+                </Col>
+                <Col span={8}>
+                  <div style={{ fontSize: 11.5, color: '#64748b' }}>Amount Paid</div>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: '#10b981' }}>
+                    ₹{(selectedMembership.pricing?.totalAmount || 0).toLocaleString('en-IN')}
+                  </div>
+                </Col>
+                <Col span={12}>
+                  <div style={{ fontSize: 11.5, color: '#64748b' }}>Gym Center</div>
+                  <div style={{ fontSize: 13.5, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span>{selectedMembership.gymId?.name || 'N/A'}</span>
+                    {selectedMembership.gymId?.partnerId && (
+                      <span
+                        onClick={() => {
+                          setIsModalOpen(false);
+                          navigateToGymProfile(selectedMembership);
+                        }}
+                        style={{
+                          color: isDarkMode ? '#60a5fa' : '#2563eb',
+                          textDecoration: 'underline',
+                          textUnderlineOffset: 3,
+                          cursor: 'pointer',
+                          fontWeight: 600,
+                          fontSize: 12.5,
+                        }}
+                      >
+                        {selectedMembership.gymId.partnerId}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 12, color: '#64748b' }}>
+                    {getGymLocationText(selectedMembership.gymId)}
+                  </div>
+                </Col>
+                <Col span={6}>
+                  <div style={{ fontSize: 11.5, color: '#64748b' }}>Start Date</div>
+                  <div style={{ fontSize: 13, fontWeight: 500 }}>
+                    {selectedMembership.startDate ? new Date(selectedMembership.startDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A'}
+                  </div>
+                </Col>
+                <Col span={6}>
+                  <div style={{ fontSize: 11.5, color: '#64748b' }}>Expiry Date</div>
+                  <div style={{ fontSize: 13, fontWeight: 500 }}>
+                    {selectedMembership.endDate ? new Date(selectedMembership.endDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A'}
+                  </div>
+                </Col>
+                <Col span={12}>
+                  <div style={{ fontSize: 11.5, color: '#64748b' }}>Payment Method & Source</div>
+                  <div style={{ fontSize: 13, fontWeight: 500 }}>
+                    {selectedMembership.payment?.method || 'Online (UPI)'}
+                    {selectedMembership.source ? ` • ${selectedMembership.source}` : ''}
+                  </div>
+                </Col>
+                {selectedMembership.trainerId && (
+                  <Col span={12}>
+                    <div style={{ fontSize: 11.5, color: '#64748b' }}>Assigned Trainer</div>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>
+                      {typeof selectedMembership.trainerId === 'string'
+                        ? selectedMembership.trainerId
+                        : `${selectedMembership.trainerId.name || 'Trainer'} (${selectedMembership.trainerId.specialty || 'General'})`}
+                    </div>
+                  </Col>
+                )}
+              </Row>
+
+              <Divider style={{ margin: '16px 0 12px' }} />
+
+              {/* Attendance Summary & History */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                  Attendance History ({attendanceStats?.totalCheckIns ?? attendanceLogs.length})
+                </div>
+                <div style={{ display: 'flex', gap: 14, fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                  <span>Completed: <strong style={{ color: isDarkMode ? '#ffffff' : '#0f172a' }}>{attendanceStats?.completedCheckIns ?? 0}</strong></span>
+                  <span>Active: <strong style={{ color: '#10b981' }}>{attendanceStats?.activeCheckIns ?? 0}</strong></span>
+                  {attendanceStats?.lastCheckInAt && (
+                    <span>
+                      Last Check-In:{' '}
+                      <strong style={{ color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                        {new Date(attendanceStats.lastCheckInAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <Table
+                size="small"
+                dataSource={attendanceLogs}
+                rowKey={(r) => r._id || `${r.checkInTime}-${r.method}`}
+                pagination={{ pageSize: 5, hideOnSinglePage: true }}
+                locale={{ emptyText: 'No attendance check-ins recorded for this pass yet.' }}
+                columns={[
+                  {
+                    title: 'Check-In',
+                    dataIndex: 'checkInTime',
+                    key: 'checkInTime',
+                    render: (val) =>
+                      val
+                        ? new Date(val).toLocaleString('en-GB', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '—',
+                  },
+                  {
+                    title: 'Check-Out',
+                    dataIndex: 'checkOutTime',
+                    key: 'checkOutTime',
+                    render: (val) =>
+                      val
+                        ? new Date(val).toLocaleString('en-GB', {
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '—',
+                  },
+                  {
+                    title: 'Method',
+                    dataIndex: 'method',
+                    key: 'method',
+                    render: (val) => val || 'QR',
+                  },
+                  {
+                    title: 'Area',
+                    dataIndex: 'area',
+                    key: 'area',
+                    render: (val) => val || 'General Workout',
+                  },
+                  {
+                    title: 'Status',
+                    dataIndex: 'status',
+                    key: 'status',
+                    render: (val) => (
+                      <Badge
+                        status={val === 'Completed' ? 'success' : 'processing'}
+                        text={val || 'Checked-In'}
+                      />
+                    ),
+                  },
+                ]}
+              />
+            </div>
+          </Spin>
         )}
       </Modal>
 
