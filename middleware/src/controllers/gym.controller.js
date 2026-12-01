@@ -4,6 +4,7 @@ import { Employee } from '../models/employee.model.js';
 import User, { USER_ROLES } from '../models/user.model.js';
 import Booking from '../models/booking.model.js';
 import Membership from '../models/membership.model.js';
+import { Banner } from '../models/banner.model.js';
 import Counter from '../models/counter.model.js';
 import { syncGymTrainersFromEmployees } from './employee.controller.js';
 import asyncHandler from '../utils/asyncHandler.js';
@@ -108,16 +109,50 @@ export const buildStandardCustomPricingPlans = (pricing = {}, customPlans = []) 
   const annualPrice = Number(pricing.annual || pricing.annualPrice || 11999);
 
   const planMap = {};
+  const extraCustomPlans = [];
+  const STANDARD_TIER_IDS = new Set(['monthly', 'quarterly', 'half_yearly', 'halfYearly', 'annual']);
+
   if (Array.isArray(customPlans)) {
     customPlans.forEach((p) => {
       if (!p) return;
-      const tId = p.tierId || (
-        p.badge?.toLowerCase().includes('month') || p.duration?.includes('30') ? 'monthly' :
-        p.badge?.toLowerCase().includes('quarter') || p.duration?.includes('90') ? 'quarterly' :
-        p.badge?.toLowerCase().includes('half') || p.duration?.includes('180') ? 'half_yearly' :
-        p.badge?.toLowerCase().includes('annual') || p.badge?.toLowerCase().includes('year') || p.duration?.includes('365') ? 'annual' : null
-      );
-      if (tId) planMap[tId] = p;
+      const isExplicitCustom = Boolean(p.isCustom) || String(p.tierId || '').toLowerCase() === 'custom';
+      const tId = isExplicitCustom
+        ? null
+        : (p.tierId || (
+            p.badge?.toLowerCase().includes('month') || p.duration?.includes('30') ? 'monthly' :
+            p.badge?.toLowerCase().includes('quarter') || p.duration?.includes('90') ? 'quarterly' :
+            p.badge?.toLowerCase().includes('half') || p.duration?.includes('180') ? 'half_yearly' :
+            p.badge?.toLowerCase().includes('annual') || p.badge?.toLowerCase().includes('year') || p.duration?.includes('365') ? 'annual' : null
+          ));
+      if (tId && STANDARD_TIER_IDS.has(tId) && !isExplicitCustom) {
+        planMap[tId] = p;
+      } else {
+        const paidM = Math.max(1, Number(p.paidMonths || p.months || 1));
+        const freeM = Math.max(0, Number(p.freeMonths || 0));
+        const totalM = paidM + freeM;
+        const dDays = Math.max(1, Number(p.durationDays) || totalM * 30);
+        const priceVal = Number(p.price || 0);
+        extraCustomPlans.push({
+          id: p.id || `plan-custom-${extraCustomPlans.length + 1}`,
+          tierId: 'custom',
+          isCustom: true,
+          name: p.name || `${paidM}${freeM > 0 ? `+${freeM}` : ''} Months Plan`,
+          badge: p.badge || (freeM > 0 ? `${freeM} Month${freeM > 1 ? 's' : ''} Free` : 'Custom'),
+          price: priceVal,
+          paidMonths: paidM,
+          freeMonths: freeM,
+          months: totalM,
+          durationDays: dDays,
+          duration: p.duration || `${dDays} Days`,
+          description: p.description || (freeM > 0 ? `${paidM} paid months + ${freeM} free bonus months (${dDays} days total).` : `${totalM}-month custom membership.`),
+          features: Array.isArray(p.features) && p.features.length > 0
+            ? p.features
+            : ['Access to all gym facilities', 'Free group workout classes', 'Locker and shower facility'],
+          popular: Boolean(p.popular),
+          savingsText: p.savingsText || (freeM > 0 ? `${freeM} Month${freeM > 1 ? 's' : ''} Free` : ''),
+          assignedTrainers: Array.isArray(p.assignedTrainers) ? p.assignedTrainers : [],
+        });
+      }
     });
   }
 
@@ -224,6 +259,7 @@ export const buildStandardCustomPricingPlans = (pricing = {}, customPlans = []) 
       savingsText: calcSavings(aPrice, 12),
       assignedTrainers: Array.isArray(planMap.annual?.assignedTrainers) ? planMap.annual.assignedTrainers : [],
     },
+    ...extraCustomPlans,
   ];
 };
 
@@ -1649,6 +1685,24 @@ export const getGymById = asyncHandler(async (req, res) => {
     req.user?.bookmarks?.some?.((bId) => (bId._id || bId).toString() === gym._id.toString())
   );
 
+  const activeOfferBanner = await Banner.findOne({
+    gymId: gym._id,
+    isActive: true,
+    'offer.enabled': true,
+    $or: [{ validUntil: null }, { validUntil: { $gt: new Date() } }],
+  })
+    .sort({ isPriority: -1, createdAt: -1 })
+    .select('_id title offer validUntil')
+    .lean();
+
+  sanitized.activeBannerOffer = activeOfferBanner
+    ? {
+        ...activeOfferBanner.offer,
+        bannerId: String(activeOfferBanner._id),
+        bannerTitle: activeOfferBanner.title,
+      }
+    : null;
+
   return res.status(200).json(
     ApiResponse.success(
       {
@@ -2201,7 +2255,7 @@ export const updateGymStatus = asyncHandler(async (req, res) => {
     throw ApiError.notFound('Gym not found.');
   }
 
-  const resolvedReason = rejectionReason || (approvalStatus === 'Rejected' ? 'Application Requirements Not Met' : 'Verification On Hold');
+  const resolvedReason = rejectionReason || (approvalStatus === 'Rejected' ? 'Application Requirements Not Met' : (approvalStatus === 'On Hold' ? 'Verification On Hold' : ''));
   const resolvedNote = rejectionNote !== undefined ? rejectionNote : (notes !== undefined ? notes : (remark !== undefined ? remark : ''));
   const finalRemark = resolvedNote || resolvedReason;
   const reviewerName = req.user?.fullName || req.user?.name || req.user?.email || 'Super Admin';
@@ -2216,7 +2270,7 @@ export const updateGymStatus = asyncHandler(async (req, res) => {
     gym.approvalStatus = 'Approved';
     gym.status = 'Active';
     gym.changesCount = 0;
-    gym.remark = finalRemark || 'Approved and published by Super Admin';
+    gym.remark = resolvedNote || 'Approved and published by Super Admin';
     gym.rejectionReason = '';
     gym.rejectionNote = '';
     gym.resubmissionNote = '';
@@ -2233,7 +2287,7 @@ export const updateGymStatus = asyncHandler(async (req, res) => {
           log.approvalStatus = 'Approved';
           log.reviewedBy = reviewerName;
           log.reviewedAt = new Date();
-          log.adminRemarks = finalRemark || 'Approved by Super Administrator';
+          log.adminRemarks = resolvedNote || 'Approved by Super Administrator';
         }
       });
     }

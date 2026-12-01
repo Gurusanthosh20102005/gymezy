@@ -6,7 +6,19 @@ import { sanitizeDocument } from '../utils/responseTransformer.js';
 import { User, USER_ROLES } from '../models/user.model.js';
 import Gym from '../models/gym.model.js';
 import Employee from '../models/employee.model.js';
+import PasswordResetOtp from '../models/passwordResetOtp.model.js';
 import { verifyGoogleIdToken } from '../services/firebase.service.js';
+import { sendPasswordResetOtpEmail } from '../services/email.service.js';
+import {
+  OTP_TTL_MS,
+  OTP_MAX_ATTEMPTS,
+  OTP_RESEND_COOLDOWN_MS,
+  normalizeEmail,
+  generateOtpCode,
+  hashOtp,
+  verifyOtpHash,
+  validateNewPasswordPolicy,
+} from '../services/passwordReset.service.js';
 
 /**
  * Helper to determine expected role from body parameters
@@ -266,8 +278,8 @@ export const checkPhoneAvailability = asyncHandler(async (req, res) => {
     throw ApiError.badRequest('Phone parameter is required.');
   }
 
-  if (cleanPhone.length !== 10) {
-    throw ApiError.badRequest('Invalid mobile number format. Expected a 10-digit number.');
+  if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+    throw ApiError.badRequest('Invalid mobile number format. Expected a 10-digit number starting with 6–9.');
   }
 
   const phoneQuery = {
@@ -309,7 +321,7 @@ export const registerCustomer = asyncHandler(async (req, res) => {
 
   const cleanName = (fullName || '').trim();
   const cleanEmail = (email || '').trim().toLowerCase();
-  const cleanPhone = (phone || '').trim();
+  const cleanPhone = normalizePhoneNumber(phone);
   const cleanPassword = password || '';
 
   if (!cleanName || cleanName.length < 2) {
@@ -320,8 +332,8 @@ export const registerCustomer = asyncHandler(async (req, res) => {
     throw ApiError.badRequest('A valid email address is required.');
   }
 
-  if (!cleanPhone || cleanPhone.length < 7) {
-    throw ApiError.badRequest('A valid phone number is required.');
+  if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+    throw ApiError.badRequest('Please enter a valid 10-digit mobile number starting with 6–9.');
   }
 
   if (!cleanPassword || cleanPassword.length < 6) {
@@ -654,6 +666,147 @@ export const linkGoogleAccount = asyncHandler(async (req, res) => {
       },
       'Google account linked successfully.'
     )
+  );
+});
+
+const GENERIC_FORGOT_PASSWORD_MSG =
+  'If an account exists for that email, a 6-digit verification code has been sent.';
+
+/**
+ * POST /api/v1/auth/forgot-password
+ * Public endpoint for all roles. Generates a 10-min hashed 6-digit OTP via Resend.
+ */
+export const forgotPassword = asyncHandler(async (req, res) => {
+  const email = normalizeEmail(req.body?.email);
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw ApiError.badRequest('Please enter a valid email address.');
+  }
+
+  // Enforce cooldown per email to prevent spam
+  const recentOtp = await PasswordResetOtp.findOne({ email, used: false }).sort({ createdAt: -1 }).lean();
+  if (recentOtp && Date.now() - new Date(recentOtp.createdAt).getTime() < OTP_RESEND_COOLDOWN_MS) {
+    return res.status(200).json(ApiResponse.success({ sent: true }, GENERIC_FORGOT_PASSWORD_MSG));
+  }
+
+  const [user, employee] = await Promise.all([
+    User.findOne({ email }).select('fullName email isActive').lean(),
+    Employee.findOne({ email }).select('name email status').lean(),
+  ]);
+
+  if (!user && !employee) {
+    return res.status(200).json(ApiResponse.success({ sent: true }, GENERIC_FORGOT_PASSWORD_MSG));
+  }
+
+  const otp = generateOtpCode();
+  const otpHash = hashOtp(email, otp);
+
+  // Invalidate prior unused OTPs for this email
+  await PasswordResetOtp.updateMany({ email, used: false }, { $set: { used: true } });
+
+  await PasswordResetOtp.create({
+    email,
+    otpHash,
+    attempts: 0,
+    maxAttempts: OTP_MAX_ATTEMPTS,
+    used: false,
+    expiresAt: new Date(Date.now() + OTP_TTL_MS),
+  });
+
+  await sendPasswordResetOtpEmail({
+    to: email,
+    otp,
+    recipientName: user?.fullName || employee?.name || 'there',
+  });
+
+  return res.status(200).json(ApiResponse.success({ sent: true }, GENERIC_FORGOT_PASSWORD_MSG));
+});
+
+/**
+ * Validate an OTP record without consuming it (or consume on reset).
+ */
+async function validateOtpSubmission(email, otp) {
+  const cleanEmail = normalizeEmail(email);
+  const cleanOtp = String(otp || '').trim();
+  if (!cleanEmail || !/^\d{6}$/.test(cleanOtp)) {
+    throw ApiError.badRequest('A valid email and 6-digit verification code are required.');
+  }
+
+  const record = await PasswordResetOtp.findOne({
+    email: cleanEmail,
+    used: false,
+    expiresAt: { $gt: new Date() },
+  }).sort({ createdAt: -1 });
+
+  if (!record) {
+    throw ApiError.badRequest('Invalid or expired verification code.');
+  }
+
+  if (record.attempts >= (record.maxAttempts || OTP_MAX_ATTEMPTS)) {
+    record.used = true;
+    await record.save();
+    throw ApiError.tooManyRequests('Too many failed attempts. Please request a new verification code.');
+  }
+
+  const isMatch = verifyOtpHash(cleanEmail, cleanOtp, record.otpHash);
+  if (!isMatch) {
+    record.attempts += 1;
+    if (record.attempts >= (record.maxAttempts || OTP_MAX_ATTEMPTS)) {
+      record.used = true;
+    }
+    await record.save();
+    throw ApiError.badRequest('Invalid or expired verification code.');
+  }
+
+  return record;
+}
+
+/**
+ * POST /api/v1/auth/verify-reset-otp
+ * Verifies a 6-digit OTP before showing/submitting the new password.
+ */
+export const verifyResetOtp = asyncHandler(async (req, res) => {
+  await validateOtpSubmission(req.body?.email, req.body?.otp);
+  return res.status(200).json(ApiResponse.success({ verified: true }, 'Verification code confirmed.'));
+});
+
+/**
+ * POST /api/v1/auth/reset-password
+ * Verifies OTP, enforces >=12-char NIST password policy, updates password, and revokes sessions.
+ */
+export const resetPassword = asyncHandler(async (req, res) => {
+  const email = normalizeEmail(req.body?.email);
+  const { otp, newPassword } = req.body || {};
+
+  const policy = validateNewPasswordPolicy(newPassword);
+  if (!policy.valid) {
+    throw ApiError.badRequest(policy.message);
+  }
+
+  const otpRecord = await validateOtpSubmission(email, otp);
+
+  const user = await User.findOne({ email }).select('+password');
+  const employee = await Employee.findOne({ email });
+
+  if (!user && !employee) {
+    throw ApiError.badRequest('Invalid or expired verification code.');
+  }
+
+  if (user) {
+    user.password = newPassword;
+    user.tokenVersion = Number(user.tokenVersion || 0) + 1;
+    await user.save();
+  }
+
+  if (employee) {
+    employee.password = newPassword;
+    await employee.save();
+  }
+
+  otpRecord.used = true;
+  await otpRecord.save();
+
+  return res.status(200).json(
+    ApiResponse.success({ reset: true }, 'Password reset successfully. Please sign in with your new password.')
   );
 });
 

@@ -251,7 +251,7 @@ const STEP_FIELDS = {
   1: ['subscriptionType', 'gymName', 'tagline', 'ownerName', 'phone', 'email', 'password', 'confirmPassword', 'gstNumber', 'panNumber'],
   2: ['address', 'area', 'city', 'state', 'pincode', 'landmark'],
   3: ['floorSpaceSqFt', 'maxFloorCapacity', 'logo', 'facilities', 'aboutText'],
-  4: ['workouts', 'monthlyPrice'],
+  4: ['workouts', 'singleSessionPrice', 'monthlyPrice'],
   5: ['accountHolder', 'bankName', 'accountNumber', 'confirmAccountNumber', 'ifscCode', 'upiId', 'agreedToTerms'],
 };
 
@@ -279,6 +279,7 @@ const STEP_REQUIRED_FIELDS = {
   ],
   4: [
     { field: 'workouts', label: 'Workouts (Min 1)' },
+    { field: 'singleSessionPrice', label: 'Single Session Price' },
     { field: 'monthlyPrice', label: 'Monthly Pass Price' },
   ],
   5: [
@@ -370,6 +371,9 @@ const validateField = (field, value, form) => {
       return '';
     case 'workouts':
       if (!value || value.length === 0) return 'Select at least 1 workout discipline';
+      return '';
+    case 'singleSessionPrice':
+      if (!value || Number(value) < 1) return 'Single session day pass price is required';
       return '';
     case 'monthlyPrice':
       if (!value || Number(value) < 1) return 'Monthly membership price is required';
@@ -2731,8 +2735,27 @@ export const Register = () => {
               <Divider style={{ margin: '24px 0 20px 0', borderColor: isDarkMode ? '#27272a' : '#f1f5f9' }} />
 
               <div style={{ fontSize: 14, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a', marginBottom: 16 }}>
-                Membership & Access Pricing (4 Standard Tiers)
+                Passes & Membership Pricing (₹)
               </div>
+
+              <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+                <Col xs={24} sm={12}>
+                  <label style={labelStyle}>
+                    Single Session Day Pass (₹) <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <InputNumber
+                    min={1}
+                    max={10000}
+                    value={formData.singleSessionPrice}
+                    onChange={(val) => updateField('singleSessionPrice', val)}
+                    style={{ width: '100%', height: 44, borderRadius: 8 }}
+                  />
+                  <span style={{ fontSize: 11, color: '#94a3b8', display: 'block', marginTop: 4 }}>
+                    Walk-in instant entry pass price
+                  </span>
+                  {renderFieldError('singleSessionPrice')}
+                </Col>
+              </Row>
 
               <Row gutter={[16, 16]}>
                 <Col xs={24} sm={12}>

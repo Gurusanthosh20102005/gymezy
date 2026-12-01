@@ -347,14 +347,7 @@ export const MembersManagement = ({
       .catch((err) => console.warn('Failed to load gym pricing plans:', err?.message));
   }, [gymId]);
 
-  const standardFallbackPlans = [
-    { key: 'monthly', name: 'Monthly Plan', label: 'Monthly Plan (30 Days)', tier: 'Monthly', durationDays: 30, price: 1599, features: ['Standard gym floor access', 'Peak hours access'] },
-    { key: 'quarterly', name: 'Quarterly Plan', label: 'Quarterly Plan (90 Days)', tier: 'Quarterly', durationDays: 90, price: 4499, features: ['Unlimited gym access', 'Locker facility', 'Diet consultation'] },
-    { key: 'half_yearly', name: 'Half Yearly Plan', label: 'Half Yearly Plan (180 Days)', tier: 'Half-Yearly', durationDays: 180, price: 7999, features: ['Unlimited gym access', 'All gym facilities', '1 Free guest pass'] },
-    { key: 'annual', name: 'Annual Plan', label: 'Annual Plan (365 Days)', tier: 'Annual', durationDays: 365, price: 14999, features: ['VIP all-access pass', 'Personal trainer sessions', 'Free sauna'] },
-  ];
-
-  const activePlans = gymPlans.length > 0 ? gymPlans : standardFallbackPlans;
+  const activePlans = gymPlans;
 
   const selectedPlanObj = useMemo(() => {
     return activePlans.find((p) => p.key === selectedPlanKey) || activePlans[0];
@@ -2352,14 +2345,13 @@ export const MembersManagement = ({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 <CalendarOutlined style={{ color: isDarkMode ? '#888888' : '#64748b' }} />
-                <span>{selectedDateRange === '21 Jul 2025 - 21 Jul 2025' ? 'Date Range' : selectedDateRange}</span>
+                <span>{selectedDateRange === 'All Dates' ? 'Date Range' : selectedDateRange}</span>
               </div>
               <DownOutlined style={{ fontSize: 9, color: isDarkMode ? '#888888' : '#64748b' }} />
             </div>
           </Dropdown>
 
           <Button
-            icon={<ReloadOutlined />}
             onClick={clearFilters}
             style={{
               height: 40,
@@ -3119,7 +3111,6 @@ export const MembersManagement = ({
                     Filter
                   </Button>
                   <Button
-                    icon={<ReloadOutlined />}
                     onClick={clearCancelFilters}
                     style={{
                       height: 42,

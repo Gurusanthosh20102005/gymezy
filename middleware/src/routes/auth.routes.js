@@ -10,6 +10,9 @@ import {
   checkEmailAvailability,
   checkPhoneAvailability,
   updateProfile,
+  forgotPassword,
+  verifyResetOtp,
+  resetPassword,
 } from '../controllers/auth.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 
@@ -19,6 +22,9 @@ const router = Router();
 router.post('/login', login);
 router.post('/google-login', googleLogin);
 router.post('/register', registerCustomer);
+router.post('/forgot-password', forgotPassword);
+router.post('/verify-reset-otp', verifyResetOtp);
+router.post('/reset-password', resetPassword);
 router.post('/logout', logoutUser);
 router.get('/check-email', checkEmailAvailability);
 router.post('/check-email', checkEmailAvailability);

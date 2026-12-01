@@ -24,6 +24,7 @@ import { AppColors } from '../theme/appTheme';
 import { useToast } from '../widgets/CustomScaffoldMessage';
 import { useAuth } from '../context/AuthContext';
 import { signInWithGoogle } from '../services/googleAuthService';
+import ForgotPasswordModal from '../widgets/ForgotPasswordModal';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -43,6 +44,7 @@ export const LoginScreen = ({ navigation }) => {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [errors, setErrors] = useState({});
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [showForgotModal, setShowForgotModal] = useState(false);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -228,7 +230,7 @@ export const LoginScreen = ({ navigation }) => {
 
       <KeyboardAvoidingView
         style={styles.keyboardAvoid}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           ref={scrollViewRef}
@@ -452,14 +454,7 @@ export const LoginScreen = ({ navigation }) => {
                 </Text>
               </TouchableOpacity>
 
-              <TouchableOpacity
-                onPress={() =>
-                  Alert.alert(
-                    'Password Reset',
-                    'A password reset link or OTP will be sent to your registered email or phone.'
-                  )
-                }
-              >
+              <TouchableOpacity onPress={() => setShowForgotModal(true)}>
                 <Text
                   style={[
                     styles.forgotText,
@@ -544,6 +539,12 @@ export const LoginScreen = ({ navigation }) => {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      <ForgotPasswordModal
+        visible={showForgotModal}
+        onClose={() => setShowForgotModal(false)}
+        isDark={isDark}
+        showToast={showToast}
+      />
     </View>
   );
 };

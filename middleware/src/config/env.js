@@ -22,4 +22,6 @@ export const ENV = {
   RAZORPAY_KEY_SECRET: (process.env.RAZORPAY_KEY_SECRET || '').trim(),
   RAZORPAY_WEBHOOK_SECRET: (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim(),
   PLATFORM_COMMISSION_PERCENT: Number.parseFloat(process.env.PLATFORM_COMMISSION_PERCENT || '10'),
+  RESEND_API_KEY: (process.env.RESEND_API_KEY || '').trim(),
+  RESEND_FROM_EMAIL: (process.env.RESEND_FROM_EMAIL || 'GYMEZY <no-reply@mail.gymezy.com>').trim(),
 };

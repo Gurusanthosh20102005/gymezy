@@ -4,6 +4,7 @@ import {
   Row,
   Col,
   Input,
+  InputNumber,
   Select,
   Button,
   Table,
@@ -196,6 +197,10 @@ export const BannerManagement = () => {
       badgeText: 'FEATURED DEAL',
       isPriority: false,
       isActive: true,
+      offerEnabled: false,
+      offerTargetTier: 'Half Yearly',
+      offerDiscountType: 'PERCENT',
+      offerDiscountValue: 30,
     });
     setIsModalOpen(true);
   };
@@ -218,6 +223,10 @@ export const BannerManagement = () => {
       gymId: banner.gymId?._id || banner.gymId,
       isPriority: Boolean(banner.isPriority),
       isActive: Boolean(banner.isActive),
+      offerEnabled: Boolean(banner.offer?.enabled),
+      offerTargetTier: banner.offer?.targetTier || 'Half Yearly',
+      offerDiscountType: banner.offer?.discountType || 'PERCENT',
+      offerDiscountValue: Number(banner.offer?.discountValue || 0),
     });
     setIsModalOpen(true);
   };
@@ -258,6 +267,14 @@ export const BannerManagement = () => {
         isPriority: Boolean(values.isPriority),
         isActive: Boolean(values.isActive),
         image: previewImage,
+        offer: values.offerEnabled
+          ? {
+              enabled: true,
+              targetTier: values.offerTargetTier || 'ALL',
+              discountType: values.offerDiscountType || 'PERCENT',
+              discountValue: Number(values.offerDiscountValue || 0),
+            }
+          : { enabled: false },
       };
 
       if (editingBanner) {
@@ -813,6 +830,56 @@ export const BannerManagement = () => {
                     + {b}
                   </Tag>
                 ))}
+              </div>
+
+              {/* Tag Membership / Session / Group Class Offer */}
+              <div style={{ padding: '12px 14px', borderRadius: 10, border: '1px solid var(--border-color, #e2e8f0)', marginBottom: 16 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <span style={{ fontWeight: 700, fontSize: 13 }}>Tag Plan / Session / Group Class Offer</span>
+                  <Form.Item name="offerEnabled" valuePropName="checked" style={{ marginBottom: 0 }}>
+                    <Switch checkedChildren="ON" unCheckedChildren="OFF" />
+                  </Form.Item>
+                </div>
+                <Form.Item noStyle shouldUpdate={(prev, cur) => prev.offerEnabled !== cur.offerEnabled}>
+                  {({ getFieldValue }) =>
+                    getFieldValue('offerEnabled') ? (
+                      <Row gutter={10}>
+                        <Col span={10}>
+                          <Form.Item name="offerTargetTier" label="Target Plan / Pass" style={{ marginBottom: 0 }}>
+                            <Select>
+                              <Select.Option value="ALL">All Plans & Passes</Select.Option>
+                              <Select.Option value="Monthly">Monthly Membership</Select.Option>
+                              <Select.Option value="Quarterly">Quarterly (3 Months)</Select.Option>
+                              <Select.Option value="Half Yearly">Half Yearly (6 Months)</Select.Option>
+                              <Select.Option value="Annual">Annual (12 Months)</Select.Option>
+                              <Select.Option value="Custom">Custom Promo Plan</Select.Option>
+                              <Select.Option value="SINGLE_SESSION">Single Session Pass</Select.Option>
+                              <Select.Option value="GROUP_CLASS">Group Class / Batch</Select.Option>
+                            </Select>
+                          </Form.Item>
+                        </Col>
+                        <Col span={7}>
+                          <Form.Item name="offerDiscountType" label="Type" style={{ marginBottom: 0 }}>
+                            <Select>
+                              <Select.Option value="PERCENT">Percent (%)</Select.Option>
+                              <Select.Option value="FLAT">Flat (₹)</Select.Option>
+                            </Select>
+                          </Form.Item>
+                        </Col>
+                        <Col span={7}>
+                          <Form.Item
+                            name="offerDiscountValue"
+                            label="Discount"
+                            rules={[{ required: true, message: 'Enter discount' }]}
+                            style={{ marginBottom: 0 }}
+                          >
+                            <InputNumber min={1} max={99999} style={{ width: '100%' }} placeholder="30" />
+                          </Form.Item>
+                        </Col>
+                      </Row>
+                    ) : null
+                  }
+                </Form.Item>
               </div>
 
               {/* Priority & Status Switches */}

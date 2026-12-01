@@ -6,6 +6,8 @@ import { Section } from '../models/section.model.js';
 import { Wallet } from '../models/wallet.model.js';
 import { User } from '../models/user.model.js';
 import { PaymentTransaction } from '../models/paymentTransaction.model.js';
+import { Banner } from '../models/banner.model.js';
+import { computeBannerDiscount } from '../services/bannerOffer.service.js';
 import { ProrationEngine } from '../services/proration.service.js';
 import {
   createRazorpayOrder,
@@ -15,7 +17,13 @@ import {
 import { ENV } from '../config/env.js';
 import { ApiError } from '../utils/apiError.js';
 import { ApiResponse } from '../utils/apiResponse.js';
-import { createMembership, requestSwitchPlan, resolveTargetPlanDetails } from './membership.controller.js';
+import {
+  createMembership,
+  requestSwitchPlan,
+  resolveTargetPlanDetails,
+  resolvePlanForPurchase,
+  getTrainerFeeForPlan,
+} from './membership.controller.js';
 import { createBooking } from './booking.controller.js';
 import { topUpWallet } from './wallet.controller.js';
 
@@ -74,9 +82,11 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
   if (flowType === 'MEMBERSHIP_PURCHASE') {
     const gym = await resolveGymDoc(payload.gymId);
     const tier = payload.membershipTier;
-    const priceKey = TIER_PRICE_KEYS[tier];
-    if (!priceKey) throw ApiError.badRequest('Invalid membership tier.');
-    const basePrice = Number(gym.pricingPlans?.[priceKey] || 0);
+    if (!tier) throw ApiError.badRequest('Invalid membership tier.');
+    const resolvedPlan = resolvePlanForPurchase(gym, tier, payload.planId);
+    if (resolvedPlan.basePrice <= 0) {
+      throw ApiError.badRequest('Selected membership plan pricing is not configured for this gym.');
+    }
 
     let trainerFee = 0;
     if (payload.trainerId && payload.trainerId !== 'No Personal Trainer') {
@@ -87,13 +97,26 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
       if (!trainer || trainer.status !== 'Active') {
         throw ApiError.badRequest('Selected personal trainer is unavailable.');
       }
-      trainerFee = Number(trainer.trainerPricing?.[priceKey] || 0);
+      trainerFee = getTrainerFeeForPlan(trainer, resolvedPlan.membershipTier, resolvedPlan.paidMonths);
       if (trainerFee <= 0) {
         throw ApiError.badRequest('Selected trainer does not support this membership tier.');
       }
     }
 
-    const totalPaise = Math.round((basePrice + trainerFee) * 100);
+    let effectiveBasePrice = resolvedPlan.basePrice;
+    if (payload.bannerId && mongoose.Types.ObjectId.isValid(payload.bannerId)) {
+      const banner = await Banner.findById(payload.bannerId).lean();
+      const offerRes = computeBannerDiscount({
+        basePrice: resolvedPlan.basePrice,
+        targetType: resolvedPlan.membershipTier,
+        planId: resolvedPlan.planId,
+        gymId: gym._id,
+        banner,
+      });
+      effectiveBasePrice = offerRes.finalBasePrice;
+    }
+
+    const totalPaise = Math.round((effectiveBasePrice + trainerFee) * 100);
     let walletAppliedPaise = 0;
     if (payload.applyWallet || payload.useWallet) {
       const wallet = await Wallet.findOne({ userId, gymId: gym._id }).select('balancePaise').lean();
@@ -113,11 +136,12 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
 
   if (flowType === 'BOOKING_PASS') {
     const gym = await resolveGymDoc(payload.gymId);
-    let baseSubtotal = 0;
+    let baseOnlySubtotal = 0;
+    let trainerSubtotal = 0;
     if (payload.sectionId) {
       const section = await Section.findById(payload.sectionId).select('cost').lean();
       if (!section) throw ApiError.notFound('Selected section/batch not found.');
-      baseSubtotal = Number(section.cost || 0);
+      baseOnlySubtotal = Number(section.cost || 0);
     } else {
       const daysCount = Array.isArray(payload.customDates) && payload.customDates.length > 0
         ? payload.customDates.length
@@ -128,8 +152,21 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
         const trainer = await Employee.findById(payload.trainerId).select('trainerPricing').lean();
         trainerFee = Number(trainer?.trainerPricing?.singleSession || 0);
       }
-      baseSubtotal = daysCount * (dayPrice + trainerFee);
+      baseOnlySubtotal = daysCount * dayPrice;
+      trainerSubtotal = daysCount * trainerFee;
     }
+    let effectiveBaseSubtotal = baseOnlySubtotal;
+    if (payload.bannerId && mongoose.Types.ObjectId.isValid(payload.bannerId)) {
+      const banner = await Banner.findById(payload.bannerId).lean();
+      const offerRes = computeBannerDiscount({
+        basePrice: baseOnlySubtotal,
+        targetType: payload.sectionId ? 'GROUP_CLASS' : 'SINGLE_SESSION',
+        gymId: gym._id,
+        banner,
+      });
+      effectiveBaseSubtotal = offerRes.finalBasePrice;
+    }
+    const baseSubtotal = effectiveBaseSubtotal + trainerSubtotal;
     const totalPaise = Math.round(Math.max(0, baseSubtotal) * 100);
     let walletAppliedPaise = 0;
     if (payload.applyWallet || payload.useWallet) {
@@ -232,7 +269,7 @@ async function fulfillTransaction(txn, userContext) {
       transactionId: txn.paymentId,
       razorpayOrderId: txn.orderId,
       razorpayPaymentId: txn.paymentId,
-      status: 'Paid',
+      status: 'Completed',
     },
   };
 

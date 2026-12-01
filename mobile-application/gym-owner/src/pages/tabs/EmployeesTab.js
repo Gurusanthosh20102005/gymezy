@@ -49,6 +49,9 @@ export const EmployeesTab = ({ topInset, navigation }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [showFilterModal, setShowFilterModal] = useState(false);
 
   // Modals
   const [selectedEmployee, setSelectedEmployee] = useState(null);
@@ -65,10 +68,10 @@ export const EmployeesTab = ({ topInset, navigation }) => {
 
   const debouncedSearch = useDebounce(searchQuery, 300);
 
-  // Reset to page 1 on search change
+  // Reset to page 1 on search or filter change
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch]);
+  }, [debouncedSearch, roleFilter, statusFilter]);
 
   // Fetch Employees from Middleware (SSOT Server Search & Pagination)
   const fetchEmployees = useCallback(async () => {
@@ -87,6 +90,12 @@ export const EmployeesTab = ({ topInset, navigation }) => {
       if (debouncedSearch && debouncedSearch.trim()) {
         params.search = debouncedSearch.trim();
       }
+      if (roleFilter !== 'ALL') {
+        params.role = roleFilter;
+      }
+      if (statusFilter !== 'ALL') {
+        params.status = statusFilter;
+      }
 
       const res = await apiService.getEmployees(params);
       const list = res?.employees || (Array.isArray(res) ? res : []);
@@ -103,7 +112,7 @@ export const EmployeesTab = ({ topInset, navigation }) => {
       setIsLoading(false);
       setRefreshing(false);
     }
-  }, [gym?._id, gym?.id, gym?.partnerId, user?.gymId, user?.partnerId, debouncedSearch, page]);
+  }, [gym?._id, gym?.id, gym?.partnerId, user?.gymId, user?.partnerId, debouncedSearch, roleFilter, statusFilter, page]);
 
   useEffect(() => {
     fetchEmployees();
@@ -156,7 +165,7 @@ export const EmployeesTab = ({ topInset, navigation }) => {
   const handleDeactivate = (emp) => {
     Alert.alert(
       'Deactivate Employee',
-      `Are you sure you want to request deactivation for ${emp.name}? This will be submitted to Super Admin.`,
+      `Are you sure you want to deactivate ${emp.name}?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -298,29 +307,68 @@ export const EmployeesTab = ({ topInset, navigation }) => {
           ))}
         </View>
 
-        {/* 4. Search Bar */}
-        <View
-          style={[
-            styles.searchContainer,
-            {
-              backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
-              borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-            },
-          ]}
-        >
-          <MaterialIcons name="search" size={20} color={isDark ? 'rgba(255,255,255,0.4)' : '#94A3B8'} />
-          <TextInput
-            style={[styles.searchInput, { color: isDark ? '#FFFFFF' : '#0F172A' }]}
-            placeholder="Search by name, role, ID, or phone..."
-            placeholderTextColor={isDark ? 'rgba(255,255,255,0.3)' : '#94A3B8'}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <MaterialIcons name="close" size={18} color={isDark ? '#FFFFFF' : '#64748B'} />
-            </TouchableOpacity>
-          )}
+        {/* 4. Search Bar & Filter Icon */}
+        <View style={styles.searchFilterRow}>
+          <View
+            style={[
+              styles.searchContainer,
+              {
+                flex: 1,
+                marginBottom: 0,
+                backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+                borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+              },
+            ]}
+          >
+            <MaterialIcons name="search" size={20} color={isDark ? 'rgba(255,255,255,0.4)' : '#94A3B8'} />
+            <TextInput
+              style={[styles.searchInput, { color: isDark ? '#FFFFFF' : '#0F172A' }]}
+              placeholder="Search by name, role, ID, or phone..."
+              placeholderTextColor={isDark ? 'rgba(255,255,255,0.3)' : '#94A3B8'}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <MaterialIcons name="close" size={18} color={isDark ? '#FFFFFF' : '#64748B'} />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => setShowFilterModal(true)}
+            style={[
+              styles.filterIconBtn,
+              {
+                backgroundColor:
+                  roleFilter !== 'ALL' || statusFilter !== 'ALL'
+                    ? AppColors.primaryColor
+                    : isDark
+                    ? AppColors.darkCard
+                    : '#FFFFFF',
+                borderColor:
+                  roleFilter !== 'ALL' || statusFilter !== 'ALL'
+                    ? AppColors.primaryColor
+                    : isDark
+                    ? AppColors.darkBorder
+                    : '#E2E8F0',
+              },
+            ]}
+          >
+            <MaterialIcons
+              name="tune"
+              size={20}
+              color={
+                roleFilter !== 'ALL' || statusFilter !== 'ALL'
+                  ? '#FFFFFF'
+                  : isDark
+                  ? '#FFFFFF'
+                  : '#0F172A'
+              }
+            />
+            {(roleFilter !== 'ALL' || statusFilter !== 'ALL') && <View style={styles.filterDot} />}
+          </TouchableOpacity>
         </View>
 
         {/* 6. Employee Cards List */}
@@ -349,11 +397,11 @@ export const EmployeesTab = ({ topInset, navigation }) => {
               No Employees Found
             </Text>
             <Text style={[styles.emptySub, { color: isDark ? 'rgba(255,255,255,0.5)' : '#64748B' }]}>
-              {searchQuery
+              {searchQuery || roleFilter !== 'ALL' || statusFilter !== 'ALL'
                 ? 'Try adjusting your search query or filter criteria.'
                 : 'Get started by adding your first trainer or gym staff member.'}
             </Text>
-            {!searchQuery && (
+            {!searchQuery && roleFilter === 'ALL' && statusFilter === 'ALL' && (
               <TouchableOpacity
                 style={styles.emptyAddBtn}
                 onPress={() => {
@@ -1172,6 +1220,149 @@ export const EmployeesTab = ({ topInset, navigation }) => {
         onClose={() => setShowTempStaffModal(false)}
         onSuccess={() => fetchEmployees()}
       />
+
+      {/* 10. Role & Status Filter Sheet */}
+      <Modal
+        visible={showFilterModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowFilterModal(false)}
+      >
+        <View style={styles.filterSheetOverlay}>
+          <View
+            style={[
+              styles.filterSheetCard,
+              {
+                backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+                paddingBottom: Math.max(insets.bottom, 16) + 12,
+              },
+            ]}
+          >
+            <View style={styles.filterSheetHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <MaterialIcons name="tune" size={20} color={AppColors.primaryColor} />
+                <Text style={[styles.filterSheetTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                  Filter Employees
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowFilterModal(false)}>
+                <MaterialIcons name="close" size={22} color={isDark ? '#94A3B8' : '#64748B'} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={[styles.filterSectionLabel, { color: isDark ? '#CBD5E1' : '#475569' }]}>
+              Role
+            </Text>
+            <View style={styles.filterChipRow}>
+              {[
+                { label: 'All Roles', value: 'ALL' },
+                { label: 'Manager', value: 'Manager' },
+                { label: 'Trainer', value: 'Trainer' },
+              ].map((opt) => {
+                const active = roleFilter === opt.value;
+                return (
+                  <TouchableOpacity
+                    key={opt.value}
+                    onPress={() => setRoleFilter(opt.value)}
+                    style={[
+                      styles.filterChip,
+                      {
+                        backgroundColor: active
+                          ? AppColors.primaryColor
+                          : isDark
+                          ? 'rgba(255,255,255,0.06)'
+                          : '#F8FAFC',
+                        borderColor: active
+                          ? AppColors.primaryColor
+                          : isDark
+                          ? AppColors.darkBorder
+                          : '#E2E8F0',
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        { color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#334155' },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={[styles.filterSectionLabel, { color: isDark ? '#CBD5E1' : '#475569', marginTop: 14 }]}>
+              Status
+            </Text>
+            <View style={styles.filterChipRow}>
+              {[
+                { label: 'All Status', value: 'ALL' },
+                { label: 'Active', value: 'Active' },
+                { label: 'On Leave', value: 'On Leave' },
+                { label: 'Inactive', value: 'Inactive' },
+              ].map((opt) => {
+                const active = statusFilter === opt.value;
+                return (
+                  <TouchableOpacity
+                    key={opt.value}
+                    onPress={() => setStatusFilter(opt.value)}
+                    style={[
+                      styles.filterChip,
+                      {
+                        backgroundColor: active
+                          ? AppColors.primaryColor
+                          : isDark
+                          ? 'rgba(255,255,255,0.06)'
+                          : '#F8FAFC',
+                        borderColor: active
+                          ? AppColors.primaryColor
+                          : isDark
+                          ? AppColors.darkBorder
+                          : '#E2E8F0',
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        { color: active ? '#FFFFFF' : isDark ? '#E2E8F0' : '#334155' },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View style={styles.filterSheetActions}>
+              <TouchableOpacity
+                onPress={() => {
+                  setRoleFilter('ALL');
+                  setStatusFilter('ALL');
+                  setShowFilterModal(false);
+                }}
+                style={[
+                  styles.filterResetBtn,
+                  { borderColor: isDark ? AppColors.darkBorder : '#CBD5E1' },
+                ]}
+              >
+                <Text style={[styles.filterResetBtnText, { color: isDark ? '#E2E8F0' : '#475569' }]}>
+                  Clear Filters
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setShowFilterModal(false)}
+                style={[styles.filterApplyBtn, { backgroundColor: AppColors.primaryColor }]}
+              >
+                <Text style={styles.filterApplyBtnText}>Apply</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -1268,6 +1459,100 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 2,
     textAlign: 'center',
+  },
+  searchFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+  },
+  filterIconBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  filterDot: {
+    position: 'absolute',
+    top: 9,
+    right: 9,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#F59E0B',
+  },
+  filterSheetOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  filterSheetCard: {
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+  },
+  filterSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  filterSheetTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  filterSectionLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  filterChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  filterChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  filterChipText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  filterSheetActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 22,
+  },
+  filterResetBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterResetBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  filterApplyBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterApplyBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '700',
   },
   searchContainer: {
     flexDirection: 'row',

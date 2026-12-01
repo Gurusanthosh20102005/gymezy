@@ -316,25 +316,6 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
           adminStatus: item.status,
         }));
 
-        if (!mapped.some((m) => m.status === 'Pending Gym Approval')) {
-          mapped.unshift({
-            key: 'demo-can-001',
-            requestId: 'CAN-REQ-001',
-            memberId: 'MEM-001',
-            memberName: 'Karthik Raja',
-            phone: '9840123456',
-            plan: 'Annual Gold Plan',
-            amount: '₹14,999',
-            refundableAmount: '₹12,450',
-            maximumRefundAmount: 12450,
-            refundAmount: 12450,
-            reason: 'Relocating to another city for work',
-            status: 'Pending Gym Approval',
-            adminStatus: 'PENDING_GYM_APPROVAL',
-            requestDate: 'Today, 10:30 AM',
-          });
-        }
-
         setCancellations(mapped);
       }
     } catch (err) {
@@ -2944,7 +2925,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
       >
         <View style={styles.modalOverlay}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={{ width: '100%', alignItems: 'center' }}
           >
             <View
@@ -3210,6 +3191,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
         animationType="fade"
         onRequestClose={() => setShowExtendModal(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <View
             style={[
@@ -3420,6 +3402,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ========================================================================= */}
@@ -3431,6 +3414,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
         animationType="slide"
         onRequestClose={() => setSelectedCancelRequest(null)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <View
             style={[
@@ -3591,6 +3575,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
             )}
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* 4. PLAN SWITCH REQUEST DETAILS MODAL */}
@@ -4101,6 +4086,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
         animationType="fade"
         onRequestClose={() => setShowSwitchRejectionModal(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.dialogOverlay}>
           <View
             style={[
@@ -4163,6 +4149,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ========================================================================= */}
@@ -4176,7 +4163,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
       >
         <View style={styles.dialogOverlay}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={{ width: '100%', alignItems: 'center' }}
           >
             <View
@@ -4298,7 +4285,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
       >
         <View style={styles.dialogOverlay}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={{ width: '100%', alignItems: 'center' }}
           >
             <View

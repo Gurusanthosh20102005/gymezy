@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useTheme } from '../theme/ThemeContext';
@@ -149,6 +150,7 @@ export const AddEmployeeModal = ({
   // Basic Form States
   const [name, setName] = useState('');
   const [role, setRole] = useState(defaultRole);
+  const [gender, setGender] = useState('Male');
   const [countryCode, setCountryCode] = useState('+91');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -210,6 +212,7 @@ export const AddEmployeeModal = ({
         setName(initialEmployee.name || '');
         const empRole = initialEmployee.role === 'Manager' ? 'Manager (Operational Admin)' : (initialEmployee.role || defaultRole);
         setRole(empRole);
+        setGender(initialEmployee.gender || 'Male');
         if (initialEmployee.phone) {
           const parts = initialEmployee.phone.split(' ');
           if (parts.length > 1 && parts[0].startsWith('+')) {
@@ -525,6 +528,7 @@ export const AddEmployeeModal = ({
         previousExp: prevEmployments[0]?.experience || prevExp,
         description: aboutMe.trim(),
         aboutMe: aboutMe.trim(),
+        gender: gender || 'Male',
         experience: experience.trim() || prevEmployments[0]?.experience || prevExp || '',
         servicesOffered: Array.isArray(servicesOffered) ? servicesOffered : [],
         certifications: Array.isArray(certifications) ? certifications : [],
@@ -579,6 +583,7 @@ export const AddEmployeeModal = ({
         animationType="slide"
         onRequestClose={handleClose}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <View
             style={[
@@ -757,6 +762,35 @@ export const AddEmployeeModal = ({
               <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
                 Role <Text style={{ color: '#EF4444' }}>*</Text>
               </Text>
+              <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155', marginTop: 2 }]}>
+                Gender *
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
+                {['Male', 'Female', 'Other'].map((g) => {
+                  const active = gender === g;
+                  return (
+                    <TouchableOpacity
+                      key={g}
+                      onPress={() => setGender(g)}
+                      activeOpacity={0.75}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 10,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        alignItems: 'center',
+                        borderColor: active ? AppColors.primaryColor : (isDark ? AppColors.darkBorder : '#CBD5E1'),
+                        backgroundColor: active ? AppColors.primaryColor : (isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC'),
+                      }}
+                    >
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: active ? '#FFFFFF' : (isDark ? '#E2E8F0' : '#0F172A') }}>
+                        {g}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
               <TouchableOpacity
                 style={[
                   styles.formInput,
@@ -2144,6 +2178,7 @@ export const AddEmployeeModal = ({
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Attach Document Modal */}
@@ -2153,6 +2188,7 @@ export const AddEmployeeModal = ({
         animationType="slide"
         onRequestClose={() => setShowAttachDocModal(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <View
             style={[
@@ -2182,6 +2218,7 @@ export const AddEmployeeModal = ({
               <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
                 Document / Certificate Type <Text style={{ color: '#EF4444' }}>*</Text>
               </Text>
+
               <TouchableOpacity
                 style={[
                   styles.formInput,
@@ -2400,6 +2437,7 @@ export const AddEmployeeModal = ({
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );

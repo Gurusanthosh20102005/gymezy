@@ -1,3 +1,4 @@
+<!-- covers: middleware/src/models/employee.model.js, middleware/src/controllers/employee.controller.js, web-application/gym-owner/src/owner/components/EmployeeManagement.jsx, mobile-application/gym-owner/src/widgets/AddEmployeeModal.js, mobile-application/gym-owner/src/widgets/AddTempStaffModal.js, mobile-application/gym-owner/src/pages/tabs/EmployeesTab.js -->
 # GYMEZY Employee Onboarding & Manager Delegation Specification
 
 This document details the architecture, lifecycle, permission delegation engine, and operational workflows for **Full-Time and Part-Time Employee Onboarding** and the **Manager Role** across the GYMEZY platform.
@@ -91,11 +92,12 @@ graph TD
 
 | Feature | Full-Time Employee | Part-Time / Temporary Employee |
 |---|---|---|
-| **Compensation Model** | Fixed Monthly Salary (`payFreq: 'Monthly'`) | Hourly (`'Hourly'`), Per-Session (`'Session'`), or Daily (`'Daily'`) |
-| **Schedule Grid** | Standard 6-day or 5-day regular shifts (e.g. 09:00 AM – 06:00 PM) | Day-wise customized hours (`dayWiseHours: [{ day, startTime, endTime }]`) |
-| **KYC & Documents** | Mandatory Aadhaar/PAN upload, emergency contact verification | Optional lightweight document attachment |
+| **Personal Fields** | `Name`, `Gender` (`Male`/`Female`/`Other`), `Phone`, `Email`, `Role`, `Password` (Managers) | `Name`, `Phone`, `Email`, `Role` (`Trainer` in Mobile; selectable in Web), `Employment Type` (`Temporary` or `Part-Time`) |
+| **Compensation Model** | Fixed Monthly Salary (`payFreq: 'Monthly'`) | Hourly (`'Hourly'`), Per-Session (`'Session'`), Daily (`'Daily'`), Weekly, or Monthly |
+| **Schedule / Period** | Standard regular shifts (`workingDays`, `workingTimeStart`, `workingTimeEnd`) | `Temporary`: `startDate` & `endDate` engagement period; `Part-Time`: `workingDays` + optional `dayWiseHours` |
+| **KYC & Documents** | Aadhaar/PAN/Passport upload, emergency contact verification | Optional lightweight document attachment |
 | **Trainer Showcase** | Public bio, certifications, ratings, and tier pricing catalog | Hourly or per-session rate for substitute coverage |
-| **Manager Onboarding Gate** | Subject to `requireStaffApproval` review queue if submitted by Manager | **Auto-Approved (`approvalStatus: 'Approved'`)** to prevent front-desk staffing delays |
+| **Manager Onboarding Gate** | Subject to `requireStaffApproval` review queue (routed to **Gym Admin**, never Super Admin) | **Auto-Approved (`approvalStatus: 'Approved'`)** to prevent front-desk staffing delays |
 
 ---
 
@@ -282,7 +284,7 @@ sequenceDiagram
 
 ### 6.2 Review Employee Onboarding / Edit Approval
 - **Endpoint**: `PATCH /api/v1/employees/:id/approval`
-- **Access**: Gym Owner, Gym Admin, Super Admin
+- **Access**: Gym Owner, Gym Admin (Super Admin is not required for employee onboarding, edits, or deactivations)
 
 #### Request Payload
 ```json

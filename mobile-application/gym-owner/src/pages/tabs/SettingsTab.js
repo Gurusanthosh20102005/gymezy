@@ -10,6 +10,8 @@ import {
   Alert,
   TextInput,
   Modal,
+  KeyboardAvoidingView,
+  Platform,
   ActivityIndicator,
   RefreshControl,
   Linking,
@@ -289,7 +291,6 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
   const [basicPhone, setBasicPhone] = useState('');
   const [basicEmail, setBasicEmail] = useState('');
   const [basicBusinessType, setBasicBusinessType] = useState('Private Limited');
-  const [basicYearEstablished, setBasicYearEstablished] = useState('');
   const [basicAddress, setBasicAddress] = useState('');
   const [basicArea, setBasicArea] = useState('');
   const [basicCity, setBasicCity] = useState('');
@@ -357,6 +358,10 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
   const [planPrice, setPlanPrice] = useState('');
   const [planDuration, setPlanDuration] = useState('30 Days');
   const [planBadge, setPlanBadge] = useState('Monthly');
+  const [planPaidMonths, setPlanPaidMonths] = useState('1');
+  const [planFreeMonths, setPlanFreeMonths] = useState('0');
+  const [planDescription, setPlanDescription] = useState('');
+  const [planPopular, setPlanPopular] = useState(false);
   const [planFeatures, setPlanFeatures] = useState('');
 
   // Selected Facilities, Workouts, Amenities, Rules & Safety
@@ -402,7 +407,6 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         setBasicPhone(data.phone || '');
         setBasicEmail(data.email || '');
         setBasicBusinessType(data.businessType || 'Private Limited');
-        setBasicYearEstablished(String(data.yearEstablished || ''));
         setBasicAddress(data.address || data.fullAddress || '');
         setBasicArea(data.area || '');
         setBasicCity(data.city || '');
@@ -642,7 +646,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
   // -------------------------------------------------------------------------
   // MEDIA UPLOADS: BRAND LOGO, COVER PHOTO & GALLERY
   // -------------------------------------------------------------------------
-  const handleSaveGymUpdate = async (payload, successMsg = 'Changes submitted for Super Admin review.') => {
+  const handleSaveGymUpdate = async (payload, successMsg = 'Changes saved successfully.') => {
     if (!targetGymId) {
       showToast({ message: 'Gym ID not found. Please log in again.', isError: true });
       return;
@@ -768,7 +772,6 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         phone: basicPhone.trim(),
         email: basicEmail.trim(),
         businessType: basicBusinessType,
-        yearEstablished: Number(basicYearEstablished) || undefined,
         address: basicAddress.trim(),
         area: basicArea.trim(),
         city: basicCity.trim(),
@@ -782,7 +785,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         googleMapsUrl: basicMapsUrl.trim(),
         aboutText: basicAbout.trim(),
       };
-      await handleSaveGymUpdate(payload, 'Gym profile details submitted for Super Admin review.');
+      await handleSaveGymUpdate(payload, 'Gym profile details updated successfully.');
       setActiveSection('MAIN');
     } finally {
       setIsSavingBasic(false);
@@ -877,7 +880,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         upiId: upiId.trim(),
       },
     };
-    await handleSaveGymUpdate(payload, 'Bank details submitted for Super Admin review.');
+    await handleSaveGymUpdate(payload, 'Bank details updated successfully.');
     setShowEditBankModal(false);
   };
 
@@ -962,56 +965,108 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
     setEditingPlan(null);
     setPlanName('');
     setPlanPrice('');
-    setPlanDuration('30 Days');
+    setPlanPaidMonths('8');
+    setPlanFreeMonths('2');
+    setPlanDuration('300 Days');
     setPlanBadge('Monthly');
+    setPlanDescription('');
+    setPlanPopular(false);
     setPlanFeatures('');
     setShowAddPlanModal(true);
   };
 
   const handleOpenEditPlan = (plan) => {
     setEditingPlan(plan);
+    const paidM = Math.max(1, Number(plan.paidMonths || plan.months || 1));
+    const freeM = Math.max(0, Number(plan.freeMonths || 0));
+    const dDays = Math.max(1, Number(plan.durationDays) || (paidM + freeM) * 30);
     setPlanName(plan.name || plan.badge || '');
     setPlanPrice(String(plan.price ?? ''));
-    setPlanDuration(plan.duration || '30 Days');
+    setPlanPaidMonths(String(paidM));
+    setPlanFreeMonths(String(freeM));
+    setPlanDuration(plan.duration || `${dDays} Days`);
     setPlanBadge(plan.badge || 'Monthly');
-    setPlanFeatures(Array.isArray(plan.features) ? plan.features.join('\n') : (plan.description || ''));
+    setPlanDescription(plan.description || '');
+    setPlanPopular(Boolean(plan.popular));
+    setPlanFeatures(Array.isArray(plan.features) ? plan.features.join('\n') : '');
     setShowAddPlanModal(true);
   };
 
   const handleSavePricingPlan = async () => {
-    if (!planName.trim() || !String(planPrice).trim()) {
-      showToast({ message: 'Plan name and price are required', isError: true });
+    const trimmedName = planName.trim();
+    const numericPrice = Number(planPrice);
+    const paidM = Number(planPaidMonths);
+    const freeM = Number(planFreeMonths || 0);
+
+    if (/[\p{Extended_Pictographic}\uFE0F]/u.test(trimmedName) || /[\p{Extended_Pictographic}\uFE0F]/u.test(planFeatures || '') || /[\p{Extended_Pictographic}\uFE0F]/u.test(planDescription || '')) {
+      showToast({ message: 'Emojis are not allowed in plan name, description, or features.', isError: true });
       return;
     }
+    if (trimmedName.length < 2 || trimmedName.length > 60) {
+      showToast({ message: 'Plan name must be 2 to 60 characters.', isError: true });
+      return;
+    }
+    if (!Number.isFinite(numericPrice) || numericPrice < 1 || numericPrice > 500000) {
+      showToast({ message: 'Price must be between ₹1 and ₹5,00,000.', isError: true });
+      return;
+    }
+    if (!Number.isInteger(paidM) || paidM < 1 || paidM > 36) {
+      showToast({ message: 'Paid months must be a whole number from 1 to 36.', isError: true });
+      return;
+    }
+    if (!Number.isInteger(freeM) || freeM < 0 || freeM > 24) {
+      showToast({ message: 'Free bonus months must be a whole number from 0 to 24.', isError: true });
+      return;
+    }
+    const totalM = paidM + freeM;
+    const computedDays = totalM * 30;
+    const promoBadge = freeM > 0 ? `${freeM} Month${freeM > 1 ? 's' : ''} Free` : (planBadge || 'Custom');
     const parsedFeatures = planFeatures
       ? planFeatures.split('\n').map((f) => f.trim()).filter(Boolean)
-      : (editingPlan?.features || []);
+      : [];
     const currentPlans = normalizedPricingPlans;
 
     let updatedPlans;
     if (editingPlan) {
+      const isStandard = ['monthly', 'quarterly', 'half_yearly', 'halfYearly', 'annual'].includes(editingPlan.tierId) && !editingPlan.isCustom;
       updatedPlans = currentPlans.map((p, idx) => {
         const isMatch = (editingPlan.id && p.id === editingPlan.id) || (!editingPlan.id && p.name === editingPlan.name);
         if (!isMatch && idx !== currentPlans.indexOf(editingPlan)) return p;
         return {
           ...p,
           id: p.id || `plan-${Date.now()}`,
+          tierId: isStandard ? p.tierId : 'custom',
+          isCustom: !isStandard,
           name: planName.trim(),
           price: Number(planPrice) || 0,
-          duration: planDuration.trim() || '30 Days',
-          badge: planBadge || p.badge || 'Monthly',
-          description: parsedFeatures.join(', '),
+          paidMonths: paidM,
+          freeMonths: freeM,
+          months: totalM,
+          durationDays: isStandard ? (p.durationDays || computedDays) : computedDays,
+          duration: planDuration.trim() || `${computedDays} Days`,
+          badge: isStandard ? (planBadge || p.badge) : (planBadge === 'Custom Promo' ? promoBadge : planBadge),
+          savingsText: freeM > 0 ? promoBadge : (p.savingsText || ''),
+          description: planDescription.trim() || parsedFeatures.join(', '),
+          popular: planPopular,
           features: parsedFeatures,
         };
       });
     } else {
       const newPlanObj = {
-        id: `plan-${Date.now()}`,
+        id: `plan-custom-${Date.now()}`,
+        tierId: 'custom',
+        isCustom: true,
         name: planName.trim(),
         price: Number(planPrice) || 0,
-        duration: planDuration.trim() || '30 Days',
-        badge: planBadge || 'Monthly',
-        description: parsedFeatures.join(', '),
+        paidMonths: paidM,
+        freeMonths: freeM,
+        months: totalM,
+        durationDays: computedDays,
+        duration: planDuration.trim() || `${computedDays} Days`,
+        badge: planBadge === 'Custom Promo' ? promoBadge : planBadge,
+        savingsText: freeM > 0 ? promoBadge : '',
+        description: planDescription.trim() || parsedFeatures.join(', '),
+        popular: planPopular,
         features: parsedFeatures,
       };
       updatedPlans = [...currentPlans, newPlanObj];
@@ -1078,7 +1133,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
   const handleDeleteEmployee = async (emp) => {
     Alert.alert(
       'Deactivate Employee',
-      `Are you sure you want to deactivate ${emp.name}? This will submit a request for Super Admin approval.`,
+      `Are you sure you want to deactivate ${emp.name}?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -1086,8 +1141,8 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
           style: 'destructive',
           onPress: async () => {
             try {
-              await apiService.deleteEmployee(emp._id || emp.id);
-              showToast({ message: 'Deactivation request submitted for Super Admin review.', isSuccess: true });
+              const res = await apiService.deleteEmployee(emp._id || emp.id);
+              showToast({ message: res?.message || 'Employee deactivated successfully.', isSuccess: true });
               await fetchEmployeesData();
               setSelectedEmpDetail(null);
             } catch (err) {
@@ -1294,7 +1349,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             onPress={() => setActiveSection('GYM_PROFILE')}
             activeOpacity={0.7}
           >
-            <View style={[styles.menuIconBox, { backgroundColor: 'rgba(99, 102, 241, 0.1)' }]}>
+            <View style={styles.menuIconBox}>
               <MaterialIcons name="fitness-center" size={20} color="#6366F1" />
             </View>
             <View style={styles.menuTextBox}>
@@ -1316,7 +1371,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             onPress={() => setActiveSection('BASIC_PROFILE')}
             activeOpacity={0.7}
           >
-            <View style={[styles.menuIconBox, { backgroundColor: 'rgba(59, 130, 246, 0.1)' }]}>
+            <View style={styles.menuIconBox}>
               <MaterialIcons name="storefront" size={20} color="#3B82F6" />
             </View>
             <View style={styles.menuTextBox}>
@@ -1338,7 +1393,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             onPress={() => setShowEditBankModal(true)}
             activeOpacity={0.7}
           >
-            <View style={[styles.menuIconBox, { backgroundColor: 'rgba(16, 185, 129, 0.1)' }]}>
+            <View style={styles.menuIconBox}>
               <MaterialIcons name="account-balance" size={20} color="#10B981" />
             </View>
             <View style={styles.menuTextBox}>
@@ -1354,13 +1409,35 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
 
           <View style={[styles.menuDivider, { backgroundColor: isDark ? AppColors.darkBorder : '#F1F5F9' }]} />
 
+          {/* Transactions & Payments */}
+          <TouchableOpacity
+            style={styles.menuItemRow}
+            onPress={() => navigation?.navigate('Transactions')}
+            activeOpacity={0.7}
+          >
+            <View style={styles.menuIconBox}>
+              <MaterialIcons name="receipt-long" size={20} color="#0EA5E9" />
+            </View>
+            <View style={styles.menuTextBox}>
+              <Text style={[styles.menuTitleText, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                Transactions & Payments
+              </Text>
+              <Text style={[styles.menuSubText, { color: isDark ? 'rgba(255,255,255,0.55)' : '#64748B' }]}>
+                Collections, payment modes & settlement logs
+              </Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={20} color={isDark ? 'rgba(255,255,255,0.4)' : '#94A3B8'} />
+          </TouchableOpacity>
+
+          <View style={[styles.menuDivider, { backgroundColor: isDark ? AppColors.darkBorder : '#F1F5F9' }]} />
+
           {/* Social & Online Presence */}
           <TouchableOpacity
             style={styles.menuItemRow}
             onPress={() => setShowSocialLinksModal(true)}
             activeOpacity={0.7}
           >
-            <View style={[styles.menuIconBox, { backgroundColor: 'rgba(236, 72, 153, 0.1)' }]}>
+            <View style={styles.menuIconBox}>
               <MaterialIcons name="share" size={20} color="#EC4899" />
             </View>
             <View style={styles.menuTextBox}>
@@ -1393,16 +1470,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         >
           {/* Push Notifications Row */}
           <View style={styles.menuItemRow}>
-            <View
-              style={[
-                styles.menuIconBox,
-                {
-                  backgroundColor: isNotificationsEnabled
-                    ? 'rgba(16, 185, 129, 0.12)'
-                    : 'rgba(239, 68, 68, 0.12)',
-                },
-              ]}
-            >
+            <View style={styles.menuIconBox}>
               <MaterialIcons
                 name={isNotificationsEnabled ? 'notifications-active' : 'notifications-off'}
                 size={20}
@@ -1442,7 +1510,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
 
           {/* Dark Mode Row */}
           <View style={styles.menuItemRow}>
-            <View style={[styles.menuIconBox, { backgroundColor: 'rgba(245, 158, 11, 0.1)' }]}>
+            <View style={styles.menuIconBox}>
               <MaterialIcons name={isDark ? 'dark-mode' : 'light-mode'} size={20} color="#F59E0B" />
             </View>
             <View style={styles.menuTextBox}>
@@ -1471,7 +1539,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
 
           {/* Google One-Tap SSO Row */}
           <View style={styles.menuItemRow}>
-            <View style={[styles.menuIconBox, { backgroundColor: 'rgba(59, 130, 246, 0.1)' }]}>
+            <View style={styles.menuIconBox}>
               <MaterialIcons name="verified-user" size={20} color="#3B82F6" />
             </View>
             <View style={styles.menuTextBox}>
@@ -2490,7 +2558,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
           {isSavingBasic ? (
             <ActivityIndicator color="#FFFFFF" size="small" />
           ) : (
-            <Text style={styles.submitBtnText}>Submit Changes for Super Admin Approval</Text>
+            <Text style={styles.submitBtnText}>Save Changes</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -3054,8 +3122,9 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         animationType="slide"
         onRequestClose={() => setShowEditTimingsModal(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
-          <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: 540, paddingBottom: modalSheetBottomPadding }]}>
+          <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: '88%', paddingBottom: modalSheetBottomPadding }]}>
             <View style={styles.pickerModalHeader}>
               <Text style={[styles.pickerModalTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
                 Edit Gym Operating Hours
@@ -3267,6 +3336,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ==================== MODAL: BANK & SETTLEMENTS ==================== */}
@@ -3276,8 +3346,9 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         animationType="slide"
         onRequestClose={() => setShowEditBankModal(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
-          <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: 520, paddingBottom: modalSheetBottomPadding }]}>
+          <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: '88%', paddingBottom: modalSheetBottomPadding }]}>
             <View style={styles.pickerModalHeader}>
               <Text style={[styles.pickerModalTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
                 Bank & Instant Settlements
@@ -3387,7 +3458,20 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
               <Text style={[styles.inputLabel, { color: isDark ? '#FFF' : '#0F172A', marginTop: 8 }]}>IFSC Code *</Text>
               <TextInput
                 value={ifscCode}
-                onChangeText={(val) => setIfscCode(val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11))}
+                onChangeText={(val) => {
+                  const bankPrefix = BANKS.find((b) => b.name === bankName)?.ifscPrefix || '';
+                  const raw = val.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                  if (bankPrefix) {
+                    if (!raw.startsWith(bankPrefix)) {
+                      const branchPart = raw.replace(new RegExp(`^${bankPrefix.slice(0, 3)}|^${bankPrefix.slice(0, 2)}|^${bankPrefix.slice(0, 1)}`, 'i'), '');
+                      setIfscCode((bankPrefix + branchPart).slice(0, 11));
+                    } else {
+                      setIfscCode(raw.slice(0, 11));
+                    }
+                  } else {
+                    setIfscCode(raw.slice(0, 11));
+                  }
+                }}
                 onBlur={() => setBankTouched((prev) => ({ ...prev, ifscCode: true }))}
                 placeholder="HDFC0001234"
                 autoCapitalize="characters"
@@ -3414,7 +3498,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
                 style={[styles.modalInput, { color: isDark ? '#FFF' : '#0F172A', borderColor: isDark ? AppColors.darkBorder : '#E2E8F0' }]}
               />
 
-              <Text style={[styles.inputLabel, { color: isDark ? '#FFF' : '#0F172A', marginTop: 8 }]}>Instant Settlement UPI ID</Text>
+              <Text style={[styles.inputLabel, { color: isDark ? '#FFF' : '#0F172A', marginTop: 8 }]}>Instant Settlement UPI ID (Optional)</Text>
               <TextInput
                 value={upiId}
                 onChangeText={setUpiId}
@@ -3443,6 +3527,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ==================== MODAL: BANK PICKER (MATCHES ONBOARDING) ==================== */}
@@ -3452,8 +3537,9 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         animationType="slide"
         onRequestClose={() => setBankPickerModalVisible(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
-          <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: 540, paddingBottom: modalSheetBottomPadding }]}>
+          <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: '88%', paddingBottom: modalSheetBottomPadding }]}>
             <View style={styles.pickerModalHeader}>
               <Text style={[styles.pickerModalTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
                 Select Bank
@@ -3553,6 +3639,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ==================== MODAL: SOCIAL & ONLINE LINKS ==================== */}
@@ -3562,8 +3649,9 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         animationType="slide"
         onRequestClose={() => setShowSocialLinksModal(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
-          <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: 580, paddingBottom: modalSheetBottomPadding }]}>
+          <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: '88%', paddingBottom: modalSheetBottomPadding }]}>
             <View style={styles.pickerModalHeader}>
               <Text style={[styles.pickerModalTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
                 Social & Online Links
@@ -3641,6 +3729,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ==================== MODAL: ADD PRICING PLAN ==================== */}
@@ -3650,23 +3739,32 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         animationType="slide"
         onRequestClose={() => setShowAddPlanModal(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: 480, paddingBottom: modalSheetBottomPadding }]}>
-            <View style={styles.pickerModalHeader}>
-              <Text style={[styles.pickerModalTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
-                {editingPlan ? 'Edit Membership Plan' : 'Add Membership Plan'}
-              </Text>
-              <TouchableOpacity onPress={() => { setShowAddPlanModal(false); setEditingPlan(null); }}>
-                <MaterialIcons name="close" size={22} color={isDark ? '#94A3B8' : '#64748B'} />
-              </TouchableOpacity>
-            </View>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={{ flex: 1 }}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: '85%', paddingBottom: modalSheetBottomPadding }]}>
+              <View style={styles.pickerModalHeader}>
+                <Text style={[styles.pickerModalTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                  {editingPlan ? 'Edit Membership Plan' : 'Add Membership Plan'}
+                </Text>
+                <TouchableOpacity onPress={() => { setShowAddPlanModal(false); setEditingPlan(null); }}>
+                  <MaterialIcons name="close" size={22} color={isDark ? '#94A3B8' : '#64748B'} />
+                </TouchableOpacity>
+              </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} style={{ marginTop: 10 }}>
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ paddingBottom: 24 }}
+                style={{ marginTop: 10 }}
+              >
               <Text style={[styles.inputLabel, { color: isDark ? '#FFF' : '#0F172A' }]}>Plan Name *</Text>
               <TextInput
                 value={planName}
                 onChangeText={setPlanName}
-                placeholder="e.g. 1-Month Fitness Pass"
+                placeholder="e.g. 8 + 2 Months Monsoon Offer"
                 placeholderTextColor="#94A3B8"
                 style={[styles.modalInput, { color: isDark ? '#FFF' : '#0F172A', borderColor: isDark ? AppColors.darkBorder : '#E2E8F0' }]}
               />
@@ -3688,12 +3786,84 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
                   <TextInput
                     value={planDuration}
                     onChangeText={setPlanDuration}
-                    placeholder="30 Days"
+                    placeholder="300 Days"
                     placeholderTextColor="#94A3B8"
                     style={[styles.modalInput, { color: isDark ? '#FFF' : '#0F172A', borderColor: isDark ? AppColors.darkBorder : '#E2E8F0' }]}
                   />
                 </View>
               </View>
+
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.inputLabel, { color: isDark ? '#FFF' : '#0F172A' }]}>Paid Months *</Text>
+                  <TextInput
+                    value={planPaidMonths}
+                    onChangeText={(val) => {
+                      setPlanPaidMonths(val);
+                      const p = Math.max(1, Number(val) || 1);
+                      const f = Math.max(0, Number(planFreeMonths) || 0);
+                      setPlanDuration(`${(p + f) * 30} Days`);
+                    }}
+                    placeholder="8"
+                    keyboardType="number-pad"
+                    placeholderTextColor="#94A3B8"
+                    style={[styles.modalInput, { color: isDark ? '#FFF' : '#0F172A', borderColor: isDark ? AppColors.darkBorder : '#E2E8F0' }]}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.inputLabel, { color: isDark ? '#FFF' : '#0F172A' }]}>Free Bonus Months</Text>
+                  <TextInput
+                    value={planFreeMonths}
+                    onChangeText={(val) => {
+                      setPlanFreeMonths(val);
+                      const p = Math.max(1, Number(planPaidMonths) || 1);
+                      const f = Math.max(0, Number(val) || 0);
+                      setPlanDuration(`${(p + f) * 30} Days`);
+                    }}
+                    placeholder="2"
+                    keyboardType="number-pad"
+                    placeholderTextColor="#94A3B8"
+                    style={[styles.modalInput, { color: isDark ? '#FFF' : '#0F172A', borderColor: isDark ? AppColors.darkBorder : '#E2E8F0' }]}
+                  />
+                </View>
+              </View>
+
+              <Text style={[styles.inputLabel, { color: isDark ? '#FFF' : '#0F172A', marginTop: 8 }]}>Category / Badge *</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {['Monthly', 'Quarterly', 'Semi-Annual', 'Annual VIP'].map((cat) => {
+                    const active = planBadge === cat;
+                    return (
+                      <TouchableOpacity
+                        key={cat}
+                        onPress={() => setPlanBadge(cat)}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 7,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: active ? AppColors.primaryColor : (isDark ? AppColors.darkBorder : '#E2E8F0'),
+                          backgroundColor: active ? AppColors.primaryColor : 'transparent',
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#FFF' : (isDark ? '#E2E8F0' : '#334155') }}>
+                          {cat}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+
+              <Text style={[styles.inputLabel, { color: isDark ? '#FFF' : '#0F172A', marginTop: 4 }]}>Short Description</Text>
+              <TextInput
+                value={planDescription}
+                onChangeText={setPlanDescription}
+                placeholder="Brief summary of what's included..."
+                maxLength={200}
+                placeholderTextColor="#94A3B8"
+                style={[styles.modalInput, { color: isDark ? '#FFF' : '#0F172A', borderColor: isDark ? AppColors.darkBorder : '#E2E8F0' }]}
+              />
 
               <Text style={[styles.inputLabel, { color: isDark ? '#FFF' : '#0F172A', marginTop: 8 }]}>Features (One per line)</Text>
               <TextInput
@@ -3707,14 +3877,29 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
               />
 
               <TouchableOpacity
+                onPress={() => setPlanPopular((prev) => !prev)}
+                style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 8 }}
+              >
+                <MaterialIcons
+                  name={planPopular ? 'check-box' : 'check-box-outline-blank'}
+                  size={20}
+                  color={planPopular ? AppColors.primaryColor : '#94A3B8'}
+                />
+                <Text style={{ fontSize: 13, fontWeight: '600', color: isDark ? '#FFF' : '#0F172A' }}>
+                  Mark as "Most Popular" Plan
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
                 style={[styles.submitBtn, { backgroundColor: AppColors.primaryColor, marginTop: 14 }]}
                 onPress={handleSavePricingPlan}
               >
-                <Text style={styles.submitBtnText}>{editingPlan ? 'Update Membership Plan' : 'Save Plan for Approval'}</Text>
+                <Text style={styles.submitBtnText}>{editingPlan ? 'Update Membership Plan' : 'Save Membership Plan'}</Text>
               </TouchableOpacity>
-            </ScrollView>
+              </ScrollView>
+            </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ==================== MODAL: FACILITIES CHECKLIST ==================== */}
@@ -3893,8 +4078,9 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         animationType="slide"
         onRequestClose={() => setShowRulesModal(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
-          <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: 580, paddingBottom: modalSheetBottomPadding }]}>
+          <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: '88%', paddingBottom: modalSheetBottomPadding }]}>
             <View style={styles.pickerModalHeader}>
               <Text style={[styles.pickerModalTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>Gym Rules & Guidelines</Text>
               <TouchableOpacity onPress={() => setShowRulesModal(false)}>
@@ -3942,6 +4128,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ==================== MODAL: SAFETY MEASURES ==================== */}
@@ -3951,8 +4138,9 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         animationType="slide"
         onRequestClose={() => setShowSafetyModal(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
-          <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: 580, paddingBottom: modalSheetBottomPadding }]}>
+          <View style={[styles.pickerModalCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: '88%', paddingBottom: modalSheetBottomPadding }]}>
             <View style={styles.pickerModalHeader}>
               <Text style={[styles.pickerModalTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>Safety Measures & Protocols</Text>
               <TouchableOpacity onPress={() => setShowSafetyModal(false)}>
@@ -4000,6 +4188,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ==================== MODAL: AUDIT LOG HISTORY ==================== */}

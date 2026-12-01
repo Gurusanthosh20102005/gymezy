@@ -7,6 +7,7 @@ import CustomersPage from './pages/customers';
 import GymOwnersPage from './pages/gym_owners';
 import AboutUsPage from './pages/about_us';
 import TrainersPage from './pages/trainers';
+import ForgotPasswordPage from './pages/ForgotPassword';
 import LeadCaptureModal from './components/LeadCaptureModal';
 import UserLeadCaptureModal from './components/UserLeadCaptureModal';
 import VideoModal from './components/VideoModal';
@@ -140,6 +141,7 @@ export default function App() {
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/gym-owners" element={<GymOwnersPage />} />
           <Route path="/trainers" element={<TrainersPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="*" element={<LandingPage />} />
         </Routes>
       </div>

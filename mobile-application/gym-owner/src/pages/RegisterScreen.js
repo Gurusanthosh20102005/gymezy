@@ -754,42 +754,57 @@ export const RegisterScreen = ({ navigation, route }) => {
         return;
       }
 
-      Geolocation.getCurrentPosition(
-        async (pos) => {
-          const { latitude, longitude } = pos.coords;
-          const geoRes = await reverseGeocodeCoordinates(latitude, longitude);
+      const onPositionSuccess = async (pos) => {
+        const { latitude, longitude } = pos.coords;
+        const geoRes = await reverseGeocodeCoordinates(latitude, longitude);
 
-          setFormData((prev) => ({
-            ...prev,
-            lat: latitude,
-            lng: longitude,
-            googleMapsUrl: `https://maps.google.com/?q=${latitude},${longitude}`,
-            address: stripEmojis(geoRes?.address || prev.address),
-            area: stripEmojis(geoRes?.area || prev.area),
-            city: stripEmojis(geoRes?.city || prev.city),
-            state: stripEmojis(geoRes?.state || prev.state),
-            pincode: geoRes?.pincode || prev.pincode,
-          }));
-          setTouched((prev) => ({
-            ...prev,
-            address: true,
-            area: true,
-            city: true,
-            state: true,
-            pincode: true,
-          }));
-          setIsGpsPinned(true);
-          setIsFetchingGps(false);
-          showToast({ message: `GPS location detected (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`, isSuccess: true });
-        },
+        setFormData((prev) => ({
+          ...prev,
+          lat: latitude,
+          lng: longitude,
+          googleMapsUrl: `https://maps.google.com/?q=${latitude},${longitude}`,
+          address: stripEmojis(geoRes?.address || prev.address),
+          area: stripEmojis(geoRes?.area || prev.area),
+          city: stripEmojis(geoRes?.city || prev.city),
+          state: stripEmojis(geoRes?.state || prev.state),
+          pincode: geoRes?.pincode || prev.pincode,
+        }));
+        setTouched((prev) => ({
+          ...prev,
+          address: true,
+          area: true,
+          city: true,
+          state: true,
+          pincode: true,
+        }));
+        setIsGpsPinned(true);
+        setIsFetchingGps(false);
+        showToast({ message: `GPS location detected (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`, isSuccess: true });
+      };
+
+      const onPositionError = (err) => {
+        setIsFetchingGps(false);
+        showToast({
+          message: err?.message || 'Could not access GPS. Please enable device location or paste Google Maps URL.',
+          isError: true,
+        });
+      };
+
+      Geolocation.getCurrentPosition(
+        onPositionSuccess,
         (err) => {
-          setIsFetchingGps(false);
-          showToast({
-            message: err?.message || 'Could not access GPS. Please enable device location or paste Google Maps URL.',
-            isError: true,
-          });
+          // Fallback to network/Wi-Fi/cached location when high-accuracy satellite GPS times out indoors
+          if (err?.code === 2 || err?.code === 3) {
+            Geolocation.getCurrentPosition(
+              onPositionSuccess,
+              onPositionError,
+              { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
+            );
+            return;
+          }
+          onPositionError(err);
         },
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
       );
     } catch (e) {
       setIsFetchingGps(false);
@@ -1206,7 +1221,7 @@ export const RegisterScreen = ({ navigation, route }) => {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[styles.container, { backgroundColor: bgColor }]}
     >
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
@@ -1741,39 +1756,15 @@ export const RegisterScreen = ({ navigation, route }) => {
               {/* Number of Branches */}
               <View style={styles.fieldGroup}>
                 <Text style={[styles.fieldLabel, { color: textColor }]}>Number of Branches</Text>
-                <View style={styles.branchesRow}>
-                  {[
-                    { key: '1', label: '1 (Single)' },
-                    { key: '2-5', label: '2–5' },
-                    { key: '6-10', label: '6–10' },
-                    { key: '10+', label: '10+' },
-                  ].map((b) => {
-                    const isSelected = formData.branches === b.key;
-                    return (
-                      <TouchableOpacity
-                        key={b.key}
-                        style={[
-                          styles.branchPill,
-                          {
-                            backgroundColor: isSelected ? primaryNavy : isDark ? '#1E293B' : '#F1F5F9',
-                            borderColor: isSelected ? primaryNavy : inputBorder,
-                          },
-                        ]}
-                        onPress={() => updateField('branches', b.key)}
-                        activeOpacity={0.7}
-                      >
-                        <Text
-                          style={[
-                            styles.branchPillText,
-                            { color: isSelected ? '#FFFFFF' : textColor, fontWeight: isSelected ? '700' : '500' },
-                          ]}
-                        >
-                          {b.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                <TextInput
+                  style={[styles.input, { backgroundColor: inputBg, borderColor: inputBorder, color: textColor }]}
+                  placeholder="e.g. 1"
+                  placeholderTextColor="#94A3B8"
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  value={String(formData.branches || '')}
+                  onChangeText={(text) => updateField('branches', text.replace(/\D/g, ''))}
+                />
               </View>
 
               {/* Business License / Registration Document (Optional) */}
@@ -3192,7 +3183,7 @@ export const RegisterScreen = ({ navigation, route }) => {
         onRequestClose={() => setBankModalVisible(false)}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.modalOverlay}
         >
           <View style={[styles.modalCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>

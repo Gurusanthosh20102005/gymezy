@@ -15,6 +15,7 @@ import {
   NativeModules,
   RefreshControl,
   Linking,
+  KeyboardAvoidingView,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -1411,6 +1412,7 @@ export const ProfileScreen = ({ navigation, onNavigateToBookings, onNavigateToMe
         animationType="slide"
         onRequestClose={() => setShowAvatarPickerModal(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <TouchableOpacity
             style={styles.modalBackdropTouch}
@@ -1563,6 +1565,7 @@ export const ProfileScreen = ({ navigation, onNavigateToBookings, onNavigateToMe
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ============================================================ */}
@@ -1574,6 +1577,7 @@ export const ProfileScreen = ({ navigation, onNavigateToBookings, onNavigateToMe
         animationType="slide"
         onRequestClose={() => setShowEditProfileModal(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <TouchableOpacity
             style={styles.modalBackdropTouch}
@@ -1793,6 +1797,7 @@ export const ProfileScreen = ({ navigation, onNavigateToBookings, onNavigateToMe
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ============================================================ */}
@@ -1804,6 +1809,7 @@ export const ProfileScreen = ({ navigation, onNavigateToBookings, onNavigateToMe
         animationType="slide"
         onRequestClose={() => setShowMeasurementsModal(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <TouchableOpacity
             style={styles.modalBackdropTouch}
@@ -1943,6 +1949,7 @@ export const ProfileScreen = ({ navigation, onNavigateToBookings, onNavigateToMe
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ============================================================ */}

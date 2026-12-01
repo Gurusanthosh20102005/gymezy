@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Switch,
   Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -99,6 +100,16 @@ export const AddTempStaffModal = ({ visible, onClose, onSuccess }) => {
 
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(defaultEndStr);
+  const [datePickerTarget, setDatePickerTarget] = useState(null); // 'start' | 'end' | null
+  const [calendarCursor, setCalendarCursor] = useState(new Date());
+
+  const openDatePicker = (target) => {
+    const raw = target === 'start' ? startDate : endDate;
+    const parsed = raw ? parseDDMMYYYYToDate(raw) : null;
+    const base = parsed && !isNaN(parsed.getTime()) ? parsed : new Date();
+    setCalendarCursor(new Date(base.getFullYear(), base.getMonth(), 1));
+    setDatePickerTarget(target);
+  };
 
   // Schedule & Working Days
   const [workingDays, setWorkingDays] = useState(['Mon', 'Wed', 'Fri']);
@@ -212,8 +223,12 @@ export const AddTempStaffModal = ({ visible, onClose, onSuccess }) => {
       if (!startRes.valid) nextErrors.startDate = startRes.message;
       const endRes = validateDateString(endDate, 'end date');
       if (!endRes.valid) nextErrors.endDate = endRes.message;
-      if (startRes.valid && endRes.valid && endRes.normalized < startRes.normalized) {
-        nextErrors.endDate = 'End date cannot be earlier than start date';
+      if (startRes.valid && endRes.valid) {
+        const startObj = parseDDMMYYYYToDate(startRes.normalized);
+        const endObj = parseDDMMYYYYToDate(endRes.normalized);
+        if (startObj && endObj && endObj < startObj) {
+          nextErrors.endDate = 'End date cannot be earlier than start date';
+        }
       }
     } else if (employmentType === 'Part-Time') {
       if (workingDays.length === 0) {
@@ -324,6 +339,7 @@ export const AddTempStaffModal = ({ visible, onClose, onSuccess }) => {
         animationType="slide"
         onRequestClose={handleClose}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <View
             style={[
@@ -676,23 +692,23 @@ export const AddTempStaffModal = ({ visible, onClose, onSuccess }) => {
                       <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>
                         Start Date (DD-MM-YYYY)
                       </Text>
-                      <TextInput
-                        value={startDate}
-                        onChangeText={(val) => {
-                          setStartDate(val);
-                          clearFieldError('startDate');
-                        }}
-                        placeholder="28-11-2026"
-                        placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+                      <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={() => openDatePicker('start')}
                         style={[
                           styles.input,
+                          styles.datePickerBtn,
                           {
                             backgroundColor: isDark ? AppColors.darkSurface : '#FFFFFF',
                             borderColor: errors.startDate ? '#EF4444' : isDark ? AppColors.darkBorder : '#E2E8F0',
-                            color: isDark ? '#FFFFFF' : '#0F172A',
                           },
                         ]}
-                      />
+                      >
+                        <Text style={{ fontSize: 13.5, fontWeight: '600', color: startDate ? (isDark ? '#FFFFFF' : '#0F172A') : '#94A3B8' }}>
+                          {startDate || 'Select Date'}
+                        </Text>
+                        <MaterialIcons name="calendar-today" size={16} color={AppColors.primaryColor} />
+                      </TouchableOpacity>
                       {errors.startDate && (
                         <Text style={{ fontSize: 11, color: '#EF4444', marginTop: 4 }}>{errors.startDate}</Text>
                       )}
@@ -702,23 +718,23 @@ export const AddTempStaffModal = ({ visible, onClose, onSuccess }) => {
                       <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>
                         End Date (DD-MM-YYYY)
                       </Text>
-                      <TextInput
-                        value={endDate}
-                        onChangeText={(val) => {
-                          setEndDate(val);
-                          clearFieldError('endDate');
-                        }}
-                        placeholder="28-12-2026"
-                        placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+                      <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={() => openDatePicker('end')}
                         style={[
                           styles.input,
+                          styles.datePickerBtn,
                           {
                             backgroundColor: isDark ? AppColors.darkSurface : '#FFFFFF',
                             borderColor: errors.endDate ? '#EF4444' : isDark ? AppColors.darkBorder : '#E2E8F0',
-                            color: isDark ? '#FFFFFF' : '#0F172A',
                           },
                         ]}
-                      />
+                      >
+                        <Text style={{ fontSize: 13.5, fontWeight: '600', color: endDate ? (isDark ? '#FFFFFF' : '#0F172A') : '#94A3B8' }}>
+                          {endDate || 'Select Date'}
+                        </Text>
+                        <MaterialIcons name="calendar-today" size={16} color={AppColors.primaryColor} />
+                      </TouchableOpacity>
                       {errors.endDate && (
                         <Text style={{ fontSize: 11, color: '#EF4444', marginTop: 4 }}>{errors.endDate}</Text>
                       )}
@@ -1243,6 +1259,126 @@ export const AddTempStaffModal = ({ visible, onClose, onSuccess }) => {
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Auxiliary Calendar Picker Modal */}
+      <Modal
+        visible={!!datePickerTarget}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDatePickerTarget(null)}
+      >
+        <View style={styles.calendarOverlay}>
+          <View style={[styles.calendarCard, { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF' }]}>
+            <View style={styles.calendarHeader}>
+              <TouchableOpacity
+                onPress={() => setCalendarCursor((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
+                style={styles.calendarNavBtn}
+              >
+                <MaterialIcons name="chevron-left" size={22} color={isDark ? '#FFFFFF' : '#0F172A'} />
+              </TouchableOpacity>
+              <Text style={[styles.calendarMonthTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                {calendarCursor.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setCalendarCursor((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}
+                style={styles.calendarNavBtn}
+              >
+                <MaterialIcons name="chevron-right" size={22} color={isDark ? '#FFFFFF' : '#0F172A'} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.calendarWeekRow}>
+              {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
+                <Text key={d} style={[styles.calendarWeekText, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+                  {d}
+                </Text>
+              ))}
+            </View>
+
+            <View style={styles.calendarGrid}>
+              {(() => {
+                const year = calendarCursor.getFullYear();
+                const month = calendarCursor.getMonth();
+                const firstDay = new Date(year, month, 1).getDay();
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+                const selectedRaw = datePickerTarget === 'start' ? startDate : endDate;
+                const todayMidnight = new Date();
+                todayMidnight.setHours(0, 0, 0, 0);
+                const parsedStart = startDate ? parseDDMMYYYYToDate(startDate) : null;
+                if (parsedStart) parsedStart.setHours(0, 0, 0, 0);
+                const minDate = datePickerTarget === 'end' && parsedStart && !isNaN(parsedStart.getTime())
+                  ? parsedStart
+                  : todayMidnight;
+
+                const cells = [];
+                for (let i = 0; i < firstDay; i++) {
+                  cells.push(<View key={`empty-${i}`} style={styles.calendarCell} />);
+                }
+                for (let day = 1; day <= daysInMonth; day++) {
+                  const dateObj = new Date(year, month, day);
+                  dateObj.setHours(0, 0, 0, 0);
+                  const isDisabled = dateObj < minDate;
+                  const formatted = formatDateDDMMYYYY(dateObj);
+                  const isSelected = formatted === selectedRaw;
+                  const isToday = formatted === todayStr;
+                  cells.push(
+                    <TouchableOpacity
+                      key={day}
+                      disabled={isDisabled}
+                      onPress={() => {
+                        if (datePickerTarget === 'start') {
+                          setStartDate(formatted);
+                          clearFieldError('startDate');
+                          const parsedEnd = endDate ? parseDDMMYYYYToDate(endDate) : null;
+                          if (parsedEnd && parsedEnd < dateObj) {
+                            setErrors((prev) => ({
+                              ...prev,
+                              endDate: 'End date cannot be earlier than start date',
+                            }));
+                          } else {
+                            clearFieldError('endDate');
+                          }
+                        } else {
+                          setEndDate(formatted);
+                          clearFieldError('endDate');
+                        }
+                        setDatePickerTarget(null);
+                      }}
+                      style={[
+                        styles.calendarCell,
+                        isSelected && !isDisabled && { backgroundColor: AppColors.primaryColor, borderRadius: 20 },
+                        !isSelected && isToday && !isDisabled && { borderWidth: 1, borderColor: AppColors.primaryColor, borderRadius: 20 },
+                        isDisabled && { opacity: 0.3 },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 13.5,
+                          fontWeight: isSelected || isToday ? '700' : '500',
+                          color: isSelected && !isDisabled ? '#FFFFFF' : isDark ? '#FFFFFF' : '#0F172A',
+                        }}
+                      >
+                        {day}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                }
+                return cells;
+              })()}
+            </View>
+
+            <TouchableOpacity
+              onPress={() => setDatePickerTarget(null)}
+              style={[styles.calendarCloseBtn, { borderColor: isDark ? AppColors.darkBorder : '#E2E8F0' }]}
+            >
+              <Text style={{ fontSize: 13.5, fontWeight: '700', color: isDark ? '#E2E8F0' : '#475569' }}>
+                Cancel
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
 
       {/* Auxiliary Time Picker Sheet */}
@@ -1318,6 +1454,67 @@ export const AddTempStaffModal = ({ visible, onClose, onSuccess }) => {
 };
 
 const styles = StyleSheet.create({
+  datePickerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  calendarOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  calendarCard: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: 20,
+    padding: 18,
+  },
+  calendarHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  calendarNavBtn: {
+    padding: 6,
+    borderRadius: 8,
+  },
+  calendarMonthTitle: {
+    fontSize: 15.5,
+    fontWeight: '800',
+  },
+  calendarWeekRow: {
+    flexDirection: 'row',
+    marginBottom: 6,
+  },
+  calendarWeekText: {
+    width: '14.285%',
+    textAlign: 'center',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  calendarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  calendarCell: {
+    width: '14.285%',
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 2,
+  },
+  calendarCloseBtn: {
+    marginTop: 14,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.65)',

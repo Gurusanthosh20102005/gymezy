@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { BANKS, getBankByName } from '../../utils/bankData';
+import { containsEmoji, stripEmojis, validateUpiId } from '../../utils/validationUtils';
 import { useDispatch, useSelector } from 'react-redux';
 import { updateGymProfile, setGymProfile } from '../../redux/slices/gymSlice';
 import {
@@ -239,16 +240,42 @@ const normalizeGymStandardPlans = (customPlans = [], flatPricing = {}) => {
   const annualPrice = Number(p.annual || 11999);
 
   const planMap = {};
+  const extraCustomPlans = [];
+  const STANDARD_TIER_IDS = new Set(['monthly', 'quarterly', 'half_yearly', 'halfYearly', 'annual']);
+
   if (Array.isArray(customPlans)) {
     customPlans.forEach((plan) => {
       if (!plan) return;
-      const tId = plan.tierId || (
-        plan.badge?.toLowerCase().includes('month') || plan.duration?.includes('30') ? 'monthly' :
-          plan.badge?.toLowerCase().includes('quarter') || plan.duration?.includes('90') ? 'quarterly' :
-            plan.badge?.toLowerCase().includes('half') || plan.duration?.includes('180') ? 'half_yearly' :
-              plan.badge?.toLowerCase().includes('annual') || plan.badge?.toLowerCase().includes('year') || plan.duration?.includes('365') ? 'annual' : null
-      );
-      if (tId) planMap[tId] = plan;
+      const isExplicitCustom = Boolean(plan.isCustom) || String(plan.tierId || '').toLowerCase() === 'custom';
+      const tId = isExplicitCustom
+        ? null
+        : (plan.tierId || (
+          plan.badge?.toLowerCase().includes('month') || plan.duration?.includes('30') ? 'monthly' :
+            plan.badge?.toLowerCase().includes('quarter') || plan.duration?.includes('90') ? 'quarterly' :
+              plan.badge?.toLowerCase().includes('half') || plan.duration?.includes('180') ? 'half_yearly' :
+                plan.badge?.toLowerCase().includes('annual') || plan.badge?.toLowerCase().includes('year') || plan.duration?.includes('365') ? 'annual' : null
+        ));
+      if (tId && STANDARD_TIER_IDS.has(tId) && !isExplicitCustom) {
+        planMap[tId] = plan;
+      } else {
+        const paidM = Math.max(1, Number(plan.paidMonths || plan.months || 1));
+        const freeM = Math.max(0, Number(plan.freeMonths || 0));
+        const totalM = paidM + freeM;
+        const dDays = Math.max(1, Number(plan.durationDays) || totalM * 30);
+        extraCustomPlans.push({
+          ...plan,
+          id: plan.id || `plan-custom-${extraCustomPlans.length + 1}`,
+          tierId: 'custom',
+          isCustom: true,
+          paidMonths: paidM,
+          freeMonths: freeM,
+          months: totalM,
+          durationDays: dDays,
+          duration: plan.duration || `${dDays} Days`,
+          badge: plan.badge || (freeM > 0 ? `${freeM} Month${freeM > 1 ? 's' : ''} Free` : 'Custom'),
+          savingsText: plan.savingsText || (freeM > 0 ? `${freeM} Month${freeM > 1 ? 's' : ''} Free` : ''),
+        });
+      }
     });
   }
 
@@ -274,6 +301,7 @@ const normalizeGymStandardPlans = (customPlans = [], flatPricing = {}) => {
       duration: '30 Days',
       months: 1,
       description: planMap.monthly?.description || 'Standard 30-day recurring membership.',
+      hasCustomDescription: Boolean(planMap.monthly?.description),
       features: Array.isArray(planMap.monthly?.features) && planMap.monthly.features.length > 0
         ? planMap.monthly.features
         : [
@@ -282,6 +310,7 @@ const normalizeGymStandardPlans = (customPlans = [], flatPricing = {}) => {
           'Locker and shower facility',
           'Trainer guidance on floor',
         ],
+      hasCustomFeatures: Array.isArray(planMap.monthly?.features) && planMap.monthly.features.length > 0,
       popular: Boolean(planMap.monthly?.popular),
       savingsText: '',
       assignedTrainers: Array.isArray(planMap.monthly?.assignedTrainers) ? planMap.monthly.assignedTrainers : [],
@@ -295,6 +324,7 @@ const normalizeGymStandardPlans = (customPlans = [], flatPricing = {}) => {
       duration: '90 Days',
       months: 3,
       description: planMap.quarterly?.description || '3-month structured fitness package.',
+      hasCustomDescription: Boolean(planMap.quarterly?.description),
       features: Array.isArray(planMap.quarterly?.features) && planMap.quarterly.features.length > 0
         ? planMap.quarterly.features
         : [
@@ -304,6 +334,7 @@ const normalizeGymStandardPlans = (customPlans = [], flatPricing = {}) => {
           '1 Guest pass per month',
           '2 Complimentary PT Sessions',
         ],
+      hasCustomFeatures: Array.isArray(planMap.quarterly?.features) && planMap.quarterly.features.length > 0,
       popular: Boolean(planMap.quarterly?.popular),
       savingsText: calcSavings(qPrice, 3),
       assignedTrainers: Array.isArray(planMap.quarterly?.assignedTrainers) ? planMap.quarterly.assignedTrainers : [],
@@ -317,6 +348,7 @@ const normalizeGymStandardPlans = (customPlans = [], flatPricing = {}) => {
       duration: '180 Days',
       months: 6,
       description: planMap.half_yearly?.description || planMap.halfYearly?.description || '6-month transformation package.',
+      hasCustomDescription: Boolean(planMap.half_yearly?.description || planMap.halfYearly?.description),
       features: Array.isArray(planMap.half_yearly?.features || planMap.halfYearly?.features) && (planMap.half_yearly?.features || planMap.halfYearly?.features).length > 0
         ? (planMap.half_yearly?.features || planMap.halfYearly?.features)
         : [
@@ -327,6 +359,7 @@ const normalizeGymStandardPlans = (customPlans = [], flatPricing = {}) => {
           'Personalized nutrition guidance',
           '4 Complimentary PT Sessions',
         ],
+      hasCustomFeatures: Array.isArray(planMap.half_yearly?.features || planMap.halfYearly?.features) && (planMap.half_yearly?.features || planMap.halfYearly?.features).length > 0,
       popular: Boolean(planMap.half_yearly?.popular || planMap.halfYearly?.popular),
       savingsText: calcSavings(hPrice, 6),
       assignedTrainers: Array.isArray(planMap.half_yearly?.assignedTrainers || planMap.halfYearly?.assignedTrainers)
@@ -342,6 +375,7 @@ const normalizeGymStandardPlans = (customPlans = [], flatPricing = {}) => {
       duration: '365 Days',
       months: 12,
       description: planMap.annual?.description || 'All-inclusive annual membership with priority perks.',
+      hasCustomDescription: Boolean(planMap.annual?.description),
       features: Array.isArray(planMap.annual?.features) && planMap.annual.features.length > 0
         ? planMap.annual.features
         : [
@@ -353,10 +387,12 @@ const normalizeGymStandardPlans = (customPlans = [], flatPricing = {}) => {
           'VIP Locker & Towel Service',
           'Unlimited Steam & Sauna',
         ],
+      hasCustomFeatures: Array.isArray(planMap.annual?.features) && planMap.annual.features.length > 0,
       popular: planMap.annual?.popular !== undefined ? Boolean(planMap.annual.popular) : true,
       savingsText: calcSavings(aPrice, 12),
       assignedTrainers: Array.isArray(planMap.annual?.assignedTrainers) ? planMap.annual.assignedTrainers : [],
     },
+    ...extraCustomPlans,
   ];
 };
 
@@ -565,7 +601,7 @@ export const GymProfileManagement = () => {
     whatsapp: '',
     website: '',
     googleBusinessUrl: '',
-    googleRating: '4.9',
+    googleRating: '',
     googleReviewCount: '0',
   });
   const [systemSettings, setSystemSettings] = useState({
@@ -852,17 +888,17 @@ export const GymProfileManagement = () => {
         instagramHandle: effectiveSocialLinks.instagramHandle || '',
         facebook: effectiveSocialLinks.facebook || '',
         youtube: effectiveSocialLinks.youtube || '',
-        whatsapp: effectiveSocialLinks.whatsapp || effectivePhone || '',
+        whatsapp: effectiveSocialLinks.whatsapp || '',
         website: effectiveSocialLinks.website || '',
         googleBusinessUrl: effectiveSocialLinks.googleBusinessUrl || data.googleMapsUrl || '',
-        googleRating: String(effectiveSocialLinks.googleRating || data.rating || '4.9'),
+        googleRating: effectiveSocialLinks.googleRating ? String(effectiveSocialLinks.googleRating) : (data.rating ? String(data.rating) : ''),
         googleReviewCount: String(effectiveSocialLinks.googleReviewCount || data.reviewsCount || '0'),
       });
     } else {
       setSocialLinks((prev) => ({
         ...prev,
-        whatsapp: effectivePhone || '',
-        googleRating: String(data.rating || '4.9'),
+        whatsapp: '',
+        googleRating: data.rating ? String(data.rating) : '',
         googleReviewCount: String(data.reviewsCount || '0'),
         googleBusinessUrl: data.googleMapsUrl || '',
       }));
@@ -944,6 +980,11 @@ export const GymProfileManagement = () => {
 
   const gymName = activeGym?.name || user?.gymName || user?.name || 'My Gym';
   const gymStatus = activeGym?.approvalStatus || activeGym?.status || activeGym?.subscriptionStatus || 'Active';
+  const isOnboardingPending =
+    gymStatus === 'Pending Approval' ||
+    gymStatus === 'Pending' ||
+    gymStatus === 'On Hold' ||
+    gymStatus === 'Rejected';
   const gymLogoUrl =
     extractImageUrl(activeGym?.logo) ||
     activeGym?.logoUrl ||
@@ -978,12 +1019,14 @@ export const GymProfileManagement = () => {
       { key: 'images', label: 'Images & Photos', done: Boolean(gymLogoUrl || gymCoverUrl || galleryPhotosList.length > 0), tab: 'images' },
       { key: 'hours', label: 'Operating Hours', done: operatingHours.length > 0 || Boolean(activeGym?.openingHours), tab: 'hours' },
       { key: 'bank', label: 'Bank Details', done: Boolean(bankDetails.accountNumber && bankDetails.ifscCode), tab: 'bank' },
-      { key: 'social', label: 'Social Links', done: Boolean(socialLinks.instagramHandle || socialLinks.website || socialLinks.whatsapp || activeGym?.googleMapsUrl), tab: 'social' },
+      ...(!isOnboardingPending
+        ? [{ key: 'social', label: 'Social Links', done: Boolean(socialLinks.instagramHandle || socialLinks.website || socialLinks.whatsapp || activeGym?.googleMapsUrl), tab: 'social' }]
+        : []),
     ];
     const completedCount = checks.filter((c) => c.done).length;
     const percentage = Math.round((completedCount / checks.length) * 100);
     return { checks, percentage };
-  }, [activeGym, user?.phone, user?.email, facilities, pricingPlans, operatingHours, bankDetails, socialLinks, gymLogoUrl, gymCoverUrl, galleryPhotosList]);
+  }, [activeGym, user?.phone, user?.email, facilities, pricingPlans, operatingHours, bankDetails, socialLinks, gymLogoUrl, gymCoverUrl, galleryPhotosList, isOnboardingPending]);
 
   // Save Gym Updates to Backend API
   const saveGymToBackend = async (updatePayload, successMsg = 'Gym profile updated successfully!') => {
@@ -1278,13 +1321,25 @@ export const GymProfileManagement = () => {
           .filter(Boolean)
         : ['All Gym Floor Access', 'Locker Room Access', 'Free Wi-Fi'];
 
+      const paidM = Math.max(1, Number(vals.paidMonths) || 1);
+      const freeM = Math.max(0, Number(vals.freeMonths) || 0);
+      const totalM = paidM + freeM;
+      const computedDays = totalM * 30;
+      const promoText = freeM > 0 ? `${freeM} Month${freeM > 1 ? 's' : ''} Free` : '';
       const newPlan = {
-        id: `plan-${Date.now()}`,
+        id: `plan-custom-${Date.now()}`,
+        tierId: 'custom',
+        isCustom: true,
         name: vals.name,
-        badge: vals.badge || 'Monthly',
+        badge: vals.badge === 'Custom Promo' ? (promoText || 'Custom') : (vals.badge || promoText || 'Custom'),
         price: Number(vals.price) || 0,
-        duration: vals.duration || '30 Days',
-        description: vals.description || 'Standard membership workout plan.',
+        paidMonths: paidM,
+        freeMonths: freeM,
+        months: totalM,
+        durationDays: computedDays,
+        duration: vals.duration || `${computedDays} Days`,
+        savingsText: promoText,
+        description: vals.description || (freeM > 0 ? `${paidM} paid months + ${freeM} free bonus months (${computedDays} days total).` : 'Custom membership workout plan.'),
         features: newFeatures,
         popular: vals.popular || false,
       };
@@ -1540,7 +1595,7 @@ export const GymProfileManagement = () => {
     { key: 'images', label: 'Images' },
     { key: 'hours', label: 'Operating Hours' },
     { key: 'bank', label: 'Bank Details' },
-    { key: 'social', label: 'Social Links' },
+    ...(!isOnboardingPending ? [{ key: 'social', label: 'Social Links' }] : []),
     { key: 'settings', label: 'Settings' },
   ];
 
@@ -1840,11 +1895,6 @@ export const GymProfileManagement = () => {
                           <Tag color="blue" style={{ borderRadius: 'var(--radius-base)', fontWeight: 600 }}>
                             {activeGym?.genderAllowed || 'Unisex'}
                           </Tag>
-                          {activeGym?.yearEstablished && (
-                            <Tag color="cyan" style={{ borderRadius: 'var(--radius-base)', fontWeight: 600 }}>
-                              Est. {activeGym.yearEstablished}
-                            </Tag>
-                          )}
                           {activeGym?.gstNumber && (
                             <Tag color="orange" style={{ borderRadius: 'var(--radius-base)', fontWeight: 600 }}>
                               GST: {activeGym.gstNumber}
@@ -2079,7 +2129,6 @@ export const GymProfileManagement = () => {
                         {[
                           { label: 'GST NUMBER', val: activeGym?.gstNumber || 'Not Specified' },
                           { label: 'PAN NUMBER', val: activeGym?.panNumber || 'Not Specified' },
-                          { label: 'ESTABLISHED ON', val: activeGym?.yearEstablished ? `Est. ${activeGym.yearEstablished}` : 'Not Specified' },
                           { label: 'FLOOR AREA', val: activeGym?.floorSpaceSqFt ? `${activeGym.floorSpaceSqFt} Sq.Ft` : 'Not Specified' },
                           { label: 'MAX FLOOR CAPACITY', val: activeGym?.maxFloorCapacity ? `${activeGym.maxFloorCapacity} Persons` : '50 Persons' },
                           { label: 'GENDER POLICY', val: activeGym?.genderAllowed || 'Unisex' },
@@ -2606,12 +2655,22 @@ export const GymProfileManagement = () => {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, flexWrap: 'wrap', gap: 12 }}>
                 <div>
                   <Title level={4} style={{ margin: 0, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                    Standard Membership Tiers ({pricingPlans.length})
+                    Membership Tiers &amp; Custom Plans ({pricingPlans.length})
                   </Title>
                   <Text style={{ color: isDarkMode ? '#888888' : '#64748b', fontSize: 13 }}>
-                    Standardized Monthly, Quarterly, Half Yearly, and Annual membership tiers.
+                    Standard Monthly, Quarterly, Half Yearly, Annual tiers plus custom promo plans (e.g. 8 + 2 Months Free).
                   </Text>
                 </div>
+                <Button
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  onClick={() => {
+                    planForm.resetFields();
+                    setIsAddPlanModalOpen(true);
+                  }}
+                >
+                  Add Custom Plan
+                </Button>
               </div>
 
               {pricingPlans.length > 0 ? (
@@ -2700,8 +2759,10 @@ export const GymProfileManagement = () => {
                               badge: plan.badge,
                               price: plan.price,
                               duration: plan.duration,
-                              description: plan.description,
-                              features: Array.isArray(plan.features) ? plan.features.join('\n') : '',
+                              description: plan.hasCustomDescription === false ? '' : (plan.description || ''),
+                              features: plan.hasCustomFeatures === false
+                                ? ''
+                                : (Array.isArray(plan.features) ? plan.features.join('\n') : ''),
                               popular: plan.popular || false,
                               assignedTrainers: (plan.assignedTrainers || []).map((t) => (typeof t === 'object' && t !== null ? (t._id || t.id || t.employeeId) : t)),
                             });
@@ -3075,12 +3136,12 @@ export const GymProfileManagement = () => {
                         prev.map((item) =>
                           item.day === 'Sunday'
                             ? {
-                                ...item,
-                                isOpen: true,
-                                openTime: '06:00 AM',
-                                closeTime: '01:00 PM',
-                                morningShift: { openTime: '06:00 AM', closeTime: '01:00 PM' },
-                              }
+                              ...item,
+                              isOpen: true,
+                              openTime: '06:00 AM',
+                              closeTime: '01:00 PM',
+                              morningShift: { openTime: '06:00 AM', closeTime: '01:00 PM' },
+                            }
                             : item
                         )
                       );
@@ -3610,7 +3671,7 @@ export const GymProfileManagement = () => {
           {/* ========================================================================= */}
           {/* TAB 7: SOCIAL LINKS & ONLINE PRESENCE */}
           {/* ========================================================================= */}
-          {activeTab === 'social' && (
+          {!isOnboardingPending && activeTab === 'social' && (
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, flexWrap: 'wrap', gap: 12 }}>
                 <div>
@@ -3673,7 +3734,13 @@ export const GymProfileManagement = () => {
                       <span style={{ fontSize: 15, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>Google Maps</span>
                     </div>
                     <div style={{ fontSize: 13, fontWeight: 800, color: '#fa8c16', marginTop: 8, display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <StarFilled style={{ color: '#fa8c16' }} /> {socialLinks.googleRating || gymData?.rating || '4.9'} / 5.0
+                      {socialLinks.googleRating || gymData?.rating ? (
+                        <>
+                          <StarFilled style={{ color: '#fa8c16' }} /> {socialLinks.googleRating || gymData?.rating} / 5.0
+                        </>
+                      ) : (
+                        <span style={{ color: isDarkMode ? '#888888' : '#64748b', fontWeight: 600 }}>Not Connected</span>
+                      )}
                     </div>
                     <div style={{ fontSize: 11, color: isDarkMode ? '#888888' : '#64748b', marginTop: 4 }}>
                       {socialLinks.googleReviewCount || gymData?.reviewsCount || 0} Verified Reviews
@@ -3696,10 +3763,10 @@ export const GymProfileManagement = () => {
                       <span style={{ fontSize: 15, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>WhatsApp</span>
                     </div>
                     <div style={{ fontSize: 13, fontWeight: 600, color: isDarkMode ? '#ffffff' : '#0f172a', marginTop: 8 }}>
-                      {socialLinks.whatsapp || gymData?.phone || 'Not Connected'}
+                      {socialLinks.whatsapp || 'Not Connected'}
                     </div>
-                    <div style={{ fontSize: 11, color: '#00bf62', marginTop: 4, fontWeight: 600 }}>
-                      Active Contact
+                    <div style={{ fontSize: 11, color: socialLinks.whatsapp ? '#00bf62' : (isDarkMode ? '#888888' : '#64748b'), marginTop: 4, fontWeight: 600 }}>
+                      {socialLinks.whatsapp ? 'Active Contact' : 'Not Configured'}
                     </div>
                   </Card>
                 </Col>
@@ -4016,7 +4083,7 @@ export const GymProfileManagement = () => {
                           </Select>
                         </Form.Item>
                       </Col>
-                      <Col span={8}>
+                      <Col span={12}>
                         <Form.Item
                           name="gstNumber"
                           label="GST Number"
@@ -4025,18 +4092,13 @@ export const GymProfileManagement = () => {
                           <Input maxLength={15} placeholder="e.g. 33AAAAA0000A1Z5" />
                         </Form.Item>
                       </Col>
-                      <Col span={8}>
+                      <Col span={12}>
                         <Form.Item
                           name="panNumber"
                           label="PAN Number"
                           normalize={(val) => (val ? val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) : '')}
                         >
                           <Input maxLength={10} placeholder="e.g. ABCDE1234F" />
-                        </Form.Item>
-                      </Col>
-                      <Col span={8}>
-                        <Form.Item name="yearEstablished" label="Year Established">
-                          <Input placeholder="e.g. 2021" />
                         </Form.Item>
                       </Col>
                       <Col span={12}>
@@ -4279,7 +4341,7 @@ export const GymProfileManagement = () => {
                   </div>
                 ),
               },
-              {
+              ...(!isOnboardingPending ? [{
                 key: 'social',
                 label: 'Social & Online Presence',
                 children: (
@@ -4315,7 +4377,7 @@ export const GymProfileManagement = () => {
                     </Row>
                   </div>
                 ),
-              },
+              }] : []),
             ]}
           />
 
@@ -4459,20 +4521,41 @@ export const GymProfileManagement = () => {
         <Form
           form={planForm}
           layout="vertical"
-          initialValues={{ badge: 'Monthly', popular: false }}
+          initialValues={{ badge: 'Monthly', paidMonths: 8, freeMonths: 2, duration: '300 Days', popular: false }}
           onFinish={handleAddPlan}
         >
           <Row gutter={16}>
             <Col span={14}>
-              <Form.Item name="name" label="Plan Name" rules={[{ required: true, message: 'Please enter plan name' }]}>
-                <Input placeholder="e.g. 6-Month Semi-Annual Fitness" />
+              <Form.Item
+                name="name"
+                label="Plan Name"
+                rules={[
+                  { required: true, message: 'Please enter plan name' },
+                  {
+                    validator: (_, value) => {
+                      const raw = String(value || '');
+                      if (!raw.trim()) {
+                        return Promise.resolve();
+                      }
+                      if (containsEmoji(raw)) {
+                        return Promise.reject(new Error('Emojis are not allowed in Plan Name.'));
+                      }
+                      const trimmed = raw.trim();
+                      if (trimmed.length < 2 || trimmed.length > 60) {
+                        return Promise.reject(new Error('Plan name must be 2 to 60 characters.'));
+                      }
+                      return Promise.resolve();
+                    },
+                  },
+                ]}
+                normalize={(value) => (typeof value === 'string' ? stripEmojis(value) : value)}
+              >
+                <Input maxLength={60} placeholder="e.g. 8 + 2 Months Monsoon Offer" />
               </Form.Item>
             </Col>
             <Col span={10}>
               <Form.Item name="badge" label="Category / Badge" rules={[{ required: true, message: 'Select category' }]}>
                 <Select>
-                  <Option value="Walk-In">Walk-In</Option>
-                  <Option value="Weekly">Weekly</Option>
                   <Option value="Monthly">Monthly</Option>
                   <Option value="Quarterly">Quarterly</Option>
                   <Option value="Semi-Annual">Semi-Annual</Option>
@@ -4482,22 +4565,101 @@ export const GymProfileManagement = () => {
             </Col>
           </Row>
           <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item name="price" label="Price (₹)" rules={[{ required: true, message: 'Please enter price' }]}>
-                <InputNumber style={{ width: '100%' }} min={0} placeholder="e.g. 10999" />
+            <Col span={8}>
+              <Form.Item
+                name="paidMonths"
+                label="Paid Months"
+                rules={[
+                  { required: true, message: 'Required' },
+                  { type: 'number', min: 1, max: 36, message: 'Enter 1 to 36 months' },
+                ]}
+              >
+                <InputNumber
+                  style={{ width: '100%' }}
+                  min={1}
+                  max={36}
+                  precision={0}
+                  onChange={(v) => {
+                    const p = Math.max(1, Number(v) || 1);
+                    const f = Math.max(0, Number(planForm.getFieldValue('freeMonths')) || 0);
+                    planForm.setFieldValue('duration', `${(p + f) * 30} Days`);
+                  }}
+                />
               </Form.Item>
             </Col>
-            <Col span={12}>
-              <Form.Item name="duration" label="Duration" rules={[{ required: true, message: 'Please enter duration' }]}>
-                <Input placeholder="e.g. 180 Days" />
+            <Col span={8}>
+              <Form.Item
+                name="freeMonths"
+                label="Free Bonus Months"
+                rules={[{ type: 'number', min: 0, max: 24, message: 'Enter 0 to 24 months' }]}
+              >
+                <InputNumber
+                  style={{ width: '100%' }}
+                  min={0}
+                  max={24}
+                  precision={0}
+                  onChange={(v) => {
+                    const p = Math.max(1, Number(planForm.getFieldValue('paidMonths')) || 1);
+                    const f = Math.max(0, Number(v) || 0);
+                    planForm.setFieldValue('duration', `${(p + f) * 30} Days`);
+                  }}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item
+                name="price"
+                label="Price (₹)"
+                rules={[
+                  { required: true, message: 'Please enter price' },
+                  { type: 'number', min: 1, max: 500000, message: 'Enter ₹1 to ₹5,00,000' },
+                ]}
+              >
+                <InputNumber style={{ width: '100%' }} min={1} max={500000} precision={0} placeholder="e.g. 7999" />
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item name="description" label="Short Description">
-            <TextArea rows={2} placeholder="Brief summary of what's included..." />
+          <Row gutter={16}>
+            <Col span={24}>
+              <Form.Item
+                name="duration"
+                label="Total Validity Duration"
+                rules={[
+                  { required: true, message: 'Please enter duration' },
+                  { pattern: /^\d+\s*Days?$/i, message: 'Format must be like "300 Days"' },
+                ]}
+              >
+                <Input placeholder="e.g. 300 Days" />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item
+            name="description"
+            label="Short Description"
+            normalize={(value) => (typeof value === 'string' ? stripEmojis(value) : value)}
+            rules={[
+              { max: 200, message: 'Short description must be 200 characters or fewer.' },
+              {
+                validator: (_, value) =>
+                  value && containsEmoji(value)
+                    ? Promise.reject(new Error('Emojis are not allowed in Short Description.'))
+                    : Promise.resolve(),
+              },
+            ]}
+          >
+            <TextArea rows={2} maxLength={200} placeholder="Brief summary of what's included..." />
           </Form.Item>
           <Form.Item
             name="features"
+            normalize={(value) => (typeof value === 'string' ? stripEmojis(value) : value)}
+            rules={[
+              {
+                validator: (_, value) =>
+                  value && containsEmoji(value)
+                    ? Promise.reject(new Error('Emojis are not allowed in Features.'))
+                    : Promise.resolve(),
+              },
+            ]}
             label={
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <span>Included Features (one per line)</span>
@@ -4554,11 +4716,33 @@ export const GymProfileManagement = () => {
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item name="description" label="Short Description">
-            <TextArea rows={2} placeholder="Brief summary of what's included..." />
+          <Form.Item
+            name="description"
+            label="Short Description"
+            normalize={(value) => (typeof value === 'string' ? stripEmojis(value) : value)}
+            rules={[
+              { max: 200, message: 'Short description must be 200 characters or fewer.' },
+              {
+                validator: (_, value) =>
+                  value && containsEmoji(value)
+                    ? Promise.reject(new Error('Emojis are not allowed in Short Description.'))
+                    : Promise.resolve(),
+              },
+            ]}
+          >
+            <TextArea rows={2} maxLength={200} placeholder="Brief summary of what's included..." />
           </Form.Item>
           <Form.Item
             name="features"
+            normalize={(value) => (typeof value === 'string' ? stripEmojis(value) : value)}
+            rules={[
+              {
+                validator: (_, value) =>
+                  value && containsEmoji(value)
+                    ? Promise.reject(new Error('Emojis are not allowed in Features.'))
+                    : Promise.resolve(),
+              },
+            ]}
             label={
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <span>Included Features (one per line)</span>
@@ -4638,7 +4822,23 @@ export const GymProfileManagement = () => {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="ifscCode" label="IFSC Code" rules={[{ required: true, message: 'Please enter IFSC Code' }]} normalize={(val) => val ? val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11) : ''}>
+              <Form.Item
+                name="ifscCode"
+                label="IFSC Code"
+                rules={[{ required: true, message: 'Please enter IFSC Code' }]}
+                normalize={(val) => {
+                  const bankPrefix = getBankByName(bankForm.getFieldValue('bankName'))?.ifscPrefix || '';
+                  const raw = (val || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                  if (bankPrefix) {
+                    if (!raw.startsWith(bankPrefix)) {
+                      const branchPart = raw.replace(new RegExp(`^${bankPrefix.slice(0, 3)}|^${bankPrefix.slice(0, 2)}|^${bankPrefix.slice(0, 1)}`, 'i'), '');
+                      return (bankPrefix + branchPart).slice(0, 11);
+                    }
+                    return raw.slice(0, 11);
+                  }
+                  return raw.slice(0, 11);
+                }}
+              >
                 <Input placeholder="e.g. HDFC0001234" maxLength={11} />
               </Form.Item>
             </Col>
@@ -4656,7 +4856,18 @@ export const GymProfileManagement = () => {
               </Form.Item>
             </Col>
             <Col span={24}>
-              <Form.Item name="upiId" label="Instant UPI Settlement ID" rules={[{ required: true, message: 'Please enter UPI ID' }]}>
+              <Form.Item
+                name="upiId"
+                label="Instant UPI Settlement ID (Optional)"
+                rules={[
+                  {
+                    validator: (_, value) => {
+                      const err = validateUpiId(value);
+                      return err ? Promise.reject(new Error(err)) : Promise.resolve();
+                    },
+                  },
+                ]}
+              >
                 <Input placeholder="e.g. fitzone.gym@hdfcbank" />
               </Form.Item>
             </Col>

@@ -750,7 +750,9 @@ export const ApplicationStatus = () => {
           gym.rejectionNote ||
           isOnHold ||
           isRejected ||
-          (adminRemark && adminRemark !== 'Approved and published by Super Admin')
+          (adminRemark &&
+            adminRemark !== 'Approved and published by Super Admin' &&
+            !(isApproved && adminRemark === 'Verification On Hold'))
         ) && (
           <div
             style={{
@@ -955,11 +957,6 @@ export const ApplicationStatus = () => {
               <div>
                 <div style={{ color: textMuted, fontSize: 11, marginBottom: 2 }}>Phone</div>
                 <div>{gym.phone || user?.phone || '—'}</div>
-              </div>
-
-              <div>
-                <div style={{ color: textMuted, fontSize: 11, marginBottom: 2 }}>Established</div>
-                <div>{gym.yearEstablished || 'N/A'}</div>
               </div>
 
               <div>
@@ -1435,19 +1432,13 @@ export const ApplicationStatus = () => {
                 children: (
                   <div style={{ paddingTop: 8 }}>
                     <Row gutter={[16, 12]}>
-                      <Col xs={24} sm={16}>
+                      <Col xs={24}>
                         <Form.Item
                           label="Gym / Studio Name"
                           name="name"
                           rules={[{ required: true, message: 'Gym name is required' }]}
                         >
                           <Input placeholder="e.g. Super Max Gym" />
-                        </Form.Item>
-                      </Col>
-
-                      <Col xs={24} sm={8}>
-                        <Form.Item label="Year Established" name="yearEstablished">
-                          <Input placeholder="2024" />
                         </Form.Item>
                       </Col>
 
@@ -1912,7 +1903,22 @@ export const ApplicationStatus = () => {
                       </Col>
 
                       <Col xs={24} sm={12}>
-                        <Form.Item label="IFSC Code" name="ifscCode" normalize={(val) => val ? val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11) : ''}>
+                        <Form.Item
+                          label="IFSC Code"
+                          name="ifscCode"
+                          normalize={(val) => {
+                            const bankPrefix = getBankByName(editForm.getFieldValue('bankName'))?.ifscPrefix || '';
+                            const raw = (val || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                            if (bankPrefix) {
+                              if (!raw.startsWith(bankPrefix)) {
+                                const branchPart = raw.replace(new RegExp(`^${bankPrefix.slice(0, 3)}|^${bankPrefix.slice(0, 2)}|^${bankPrefix.slice(0, 1)}`, 'i'), '');
+                                return (bankPrefix + branchPart).slice(0, 11);
+                              }
+                              return raw.slice(0, 11);
+                            }
+                            return raw.slice(0, 11);
+                          }}
+                        >
                           <Input placeholder="HDFC0001234" maxLength={11} />
                         </Form.Item>
                       </Col>

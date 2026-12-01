@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { Banner } from '../models/banner.model.js';
 import { Gym } from '../models/gym.model.js';
 import { formatAndCompressFile } from '../utils/mediaCompressor.js';
+import { normalizeBannerOffer, validateBannerOffer } from '../services/bannerOffer.service.js';
 import {
   tokenizeAndNormalize,
   scoreBannerRelevance,
@@ -116,6 +117,8 @@ export const getPublicBanners = async (req, res) => {
           coordinates: [gymLng, gymLat],
         },
         distanceKm,
+        offer: banner.offer || { enabled: false },
+        validUntil: banner.validUntil || null,
         gym: populatedGym || banner.gymId || null,
         createdAt: banner.createdAt,
       };
@@ -294,7 +297,14 @@ export const createBanner = async (req, res) => {
       image,
       imageUrl,
       validUntil,
+      offer,
     } = req.body;
+
+    const normalizedOffer = normalizeBannerOffer(offer);
+    const offerCheck = validateBannerOffer(normalizedOffer);
+    if (!offerCheck.valid) {
+      return res.status(400).json({ success: false, message: offerCheck.message });
+    }
 
     if (!title || !title.trim()) {
       return res.status(400).json({ success: false, message: 'Banner title is required' });
@@ -343,6 +353,7 @@ export const createBanner = async (req, res) => {
       isPriority: Boolean(isPriority),
       isActive: isActive !== undefined ? Boolean(isActive) : true,
       validUntil: validUntil ? new Date(validUntil) : null,
+      offer: normalizedOffer,
     });
 
     await banner.save();
@@ -379,7 +390,14 @@ export const updateBanner = async (req, res) => {
       image,
       imageUrl,
       validUntil,
+      offer,
     } = req.body;
+
+    const normalizedOffer = normalizeBannerOffer(offer);
+    const offerCheck = validateBannerOffer(normalizedOffer);
+    if (!offerCheck.valid) {
+      return res.status(400).json({ success: false, message: offerCheck.message });
+    }
 
     const banner = await Banner.findById(id);
     if (!banner) {
@@ -392,6 +410,7 @@ export const updateBanner = async (req, res) => {
     if (isPriority !== undefined) banner.isPriority = Boolean(isPriority);
     if (isActive !== undefined) banner.isActive = Boolean(isActive);
     if (validUntil !== undefined) banner.validUntil = validUntil ? new Date(validUntil) : null;
+    if (offer !== undefined) banner.offer = normalizedOffer;
     if (imageUrl !== undefined) banner.imageUrl = imageUrl;
 
     // If gym changed, re-map

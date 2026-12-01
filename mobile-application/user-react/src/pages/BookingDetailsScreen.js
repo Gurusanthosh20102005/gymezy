@@ -11,6 +11,7 @@ import {
   Platform,
   TextInput,
   ActivityIndicator,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
@@ -1143,6 +1144,7 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
         animationType="slide"
         onRequestClose={() => setShowRescheduleModal(false)}
       >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.sheetBackdrop}>
           <View
             style={[
@@ -1314,6 +1316,7 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
             )}
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

@@ -14,6 +14,8 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { findOrCreateWalkInCustomer } from '../utils/walkInHelper.js';
 import { isBookingCompleted, evaluateBookingStatus, calculateBookingCancellationQuote } from '../services/bookingProration.service.js';
 import { refundPaymentForReference } from '../services/razorpay.service.js';
+import { Banner } from '../models/banner.model.js';
+import { computeBannerDiscount } from '../services/bannerOffer.service.js';
 
 /**
  * Resolve User ID from token or request body
@@ -406,8 +408,21 @@ export const createBooking = asyncHandler(async (req, res) => {
   const fallbackSessionSubtotal = (resolvedDuration * baseDayPrice) + (resolvedDuration * trainerDailyFee);
 
   const subtotalVal = Number(pricing?.subtotal ?? amount ?? (section ? section.cost : fallbackSessionSubtotal));
-  const discountVal = Number(pricing?.discount ?? 0);
-  const totalVal = Number(pricing?.totalAmount ?? (subtotalVal - discountVal));
+  let discountVal = Number(pricing?.discount ?? 0);
+  if (req.body?.bannerId && mongoose.Types.ObjectId.isValid(req.body.bannerId)) {
+    const banner = await Banner.findById(req.body.bannerId).lean();
+    const baseOnly = section ? Number(section.cost || 0) : (resolvedDuration * baseDayPrice);
+    const offerRes = computeBannerDiscount({
+      basePrice: baseOnly,
+      targetType: section ? 'GROUP_CLASS' : 'SINGLE_SESSION',
+      gymId: gym._id,
+      banner,
+    });
+    if (offerRes.applied) {
+      discountVal = offerRes.discountAmount;
+    }
+  }
+  const totalVal = Math.max(1, Number(pricing?.totalAmount ?? (subtotalVal - discountVal)));
 
   const now = new Date();
   const startDay = new Date(resolvedStartDate);

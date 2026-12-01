@@ -196,6 +196,10 @@ const userSchema = new mongoose.Schema(
       type: employeeProfileSchema,
       default: () => ({}),
     },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     timestamps: true,
@@ -238,6 +242,7 @@ userSchema.methods.generateAuthToken = function () {
     role: this.role,
     fullName: this.fullName,
     gymId: this.gymId ? this.gymId.toString() : null,
+    tokenVersion: Number(this.tokenVersion || 0),
   });
 };
 
