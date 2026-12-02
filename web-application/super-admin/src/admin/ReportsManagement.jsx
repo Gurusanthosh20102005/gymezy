@@ -451,6 +451,7 @@ export const ReportsManagement = () => {
               </div>
               <RangePicker
                 value={dateRange}
+                disabledDate={(current) => current && current.isAfter(new Date(), 'day')}
                 onChange={(dates) => {
                   setDateRange(dates);
                   setCurrentPage(1);

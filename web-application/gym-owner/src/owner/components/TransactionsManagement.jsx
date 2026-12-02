@@ -854,6 +854,7 @@ export const TransactionsManagement = () => {
           <Col xs={24} sm={12} md={6}>
             <DatePicker.RangePicker
               value={dateRange}
+              disabledDate={(current) => current && current.isAfter(new Date(), 'day')}
               onChange={(vals) => setDateRange(vals || null)}
               format="DD MMM YYYY"
               placeholder={['Start Date', 'End Date']}

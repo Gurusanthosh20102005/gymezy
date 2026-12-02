@@ -49,6 +49,7 @@ export const DatePickerField = ({
   placeholder = 'DD-MM-YYYY',
   compact = false,
   minDate,
+  maxDate,
 }) => {
   const { isDark } = useTheme();
   const [open, setOpen] = useState(false);
@@ -184,7 +185,7 @@ export const DatePickerField = ({
                 const iso = toIsoDate(dateObj);
                 const isSelected = iso === value;
                 const isToday = iso === todayIso;
-                const isDisabled = Boolean(minDate && iso < minDate);
+                const isDisabled = Boolean((minDate && iso < minDate) || (maxDate && iso > maxDate));
                 return (
                   <TouchableOpacity
                     key={iso}
