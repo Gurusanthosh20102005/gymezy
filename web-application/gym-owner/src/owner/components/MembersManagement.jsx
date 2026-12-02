@@ -486,7 +486,7 @@ export const MembersManagement = ({
               m.userId?.avatar ||
               m.userId?.profilePicture ||
               m.avatar ||
-              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400&auto=format&fit=crop',
+              null,
             plan: (m.membershipTier === 'Custom' && m.planName) ? m.planName : (m.membershipTier || m.planName || 'Standard'),
             startDate: startStr,
             expiryDate: endStr,
@@ -699,9 +699,7 @@ export const MembersManagement = ({
           name: values.name,
           phone: `${values.countryCode || '+91'} ${values.phone}`,
           email: values.email || `${values.name.toLowerCase().replace(/\s+/g, '')}@gmail.com`,
-          avatar:
-            addMemberPhoto ||
-            'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?q=80&w=150&auto=format&fit=crop',
+          avatar: addMemberPhoto || null,
           plan: selectedPlanObj?.name || tier,
           startDate: start.toLocaleDateString('en-GB'),
           expiryDate: created.endDate ? new Date(created.endDate).toLocaleDateString('en-GB') : end.toLocaleDateString('en-GB'),
@@ -4123,25 +4121,27 @@ export const MembersManagement = ({
               >
                 Close
               </Button>
-              <Button
-                danger
-                icon={<StopOutlined />}
-                onClick={() => handleCancelRequest(selectedMember)}
-                style={{
-                  flex: 1.15,
-                  minWidth: 150,
-                  height: 44,
-                  borderRadius: 'var(--radius-base)',
-                  fontWeight: 600,
-                  fontSize: 13.5,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6,
-                }}
-              >
-                Cancel Membership
-              </Button>
+              {selectedMember.status !== 'Cancelled' && (
+                <Button
+                  danger
+                  icon={<StopOutlined />}
+                  onClick={() => handleCancelRequest(selectedMember)}
+                  style={{
+                    flex: 1.15,
+                    minWidth: 150,
+                    height: 44,
+                    borderRadius: 'var(--radius-base)',
+                    fontWeight: 600,
+                    fontSize: 13.5,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                  }}
+                >
+                  Cancel Membership
+                </Button>
+              )}
               {selectedMember.status !== 'Cancelled' && (
                 <Button
                   type="primary"

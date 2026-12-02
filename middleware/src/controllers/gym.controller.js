@@ -461,7 +461,7 @@ export const onboardGym = asyncHandler(async (req, res) => {
         name: t.name,
         specialty: t.specialty || 'General Fitness',
         experienceYears: Number(t.experienceYears) || 1,
-        rating: Number(t.rating) || 4.9,
+        rating: Number(t.reviewsCount) > 0 ? Number(t.rating || 0) : 0,
         monthlyFee: Number(t.monthlyFee) || 0,
         image: trainerImg || {},
       };
@@ -631,7 +631,7 @@ export const onboardGym = asyncHandler(async (req, res) => {
         avatar: t.image?.fileData || t.imageUrl || '',
         specialty: t.specialty || 'General Fitness',
         experienceYears: Number(t.experienceYears) || 1,
-        rating: Number(t.rating) || 4.9,
+        rating: Number(t.reviewsCount) > 0 ? Number(t.rating || 0) : 0,
         monthlyFee: Number(t.monthlyFee) || 0,
         status: 'Active',
         attendance: 'Present',
@@ -1603,7 +1603,6 @@ export const getGymById = asyncHandler(async (req, res) => {
     }).lean();
 
     if (approvedEmployeeTrainers && approvedEmployeeTrainers.length > 0) {
-      const defaultAvatar = 'https://images.unsplash.com/photo-1567013127542-490d757e51fc?q=80&w=400&auto=format&fit=crop';
       sanitized.trainers = approvedEmployeeTrainers.map((emp) => ({
         id: emp.id || emp.employeeId || emp._id,
         _id: emp._id,
@@ -1617,7 +1616,7 @@ export const getGymById = asyncHandler(async (req, res) => {
         servicesOffered: Array.isArray(emp.servicesOffered) ? emp.servicesOffered : [],
         certifications: Array.isArray(emp.certifications) ? emp.certifications : [],
         languages: Array.isArray(emp.languages) ? emp.languages : (emp.languages ? [emp.languages] : []),
-        rating: Number(emp.rating) || 4.9,
+        rating: Number(emp.reviewsCount) > 0 ? Number(emp.rating || 0) : 0,
         reviewsCount: Number(emp.reviewsCount) || 0,
         ratings: Array.isArray(emp.ratings) ? emp.ratings : [],
         monthlyFee: emp.trainerPricing?.monthly || emp.compensation?.payAmount || 0,
@@ -1634,8 +1633,8 @@ export const getGymById = asyncHandler(async (req, res) => {
           workingTimeStart: '09:00 AM',
           workingTimeEnd: '06:00 PM',
         },
-        avatar: emp.avatar || defaultAvatar,
-        imageUrl: emp.avatar || defaultAvatar,
+        avatar: emp.avatar || null,
+        imageUrl: emp.avatar || null,
       }));
     } else if (!Array.isArray(sanitized.trainers)) {
       sanitized.trainers = [];
@@ -1649,7 +1648,7 @@ export const getGymById = asyncHandler(async (req, res) => {
           (typeof t.avatar === 'string' && t.avatar.trim()) ||
           (typeof t.image === 'string' && t.image.trim()) ||
           t.image?.fileData ||
-          defaultAvatar;
+          null;
         return {
           ...t,
           image: trImg,
@@ -2491,7 +2490,6 @@ export const getGymTrainers = asyncHandler(async (req, res) => {
     approvalStatus: 'Approved',
   }).lean();
 
-  const defaultAvatar = 'https://images.unsplash.com/photo-1567013127542-490d757e51fc?q=80&w=400&auto=format&fit=crop';
   let trainers = [];
 
   if (approvedEmployeeTrainers && approvedEmployeeTrainers.length > 0) {
@@ -2508,7 +2506,7 @@ export const getGymTrainers = asyncHandler(async (req, res) => {
       servicesOffered: Array.isArray(emp.servicesOffered) ? emp.servicesOffered : [],
       certifications: Array.isArray(emp.certifications) ? emp.certifications : [],
       languages: Array.isArray(emp.languages) ? emp.languages : (emp.languages ? [emp.languages] : []),
-      rating: Number(emp.rating) || 4.9,
+      rating: Number(emp.reviewsCount) > 0 ? Number(emp.rating || 0) : 0,
       reviewsCount: Number(emp.reviewsCount) || 0,
       ratings: Array.isArray(emp.ratings) ? emp.ratings : [],
       monthlyFee: emp.trainerPricing?.monthly || emp.compensation?.payAmount || 0,
@@ -2525,9 +2523,9 @@ export const getGymTrainers = asyncHandler(async (req, res) => {
         workingTimeStart: '09:00 AM',
         workingTimeEnd: '06:00 PM',
       },
-      avatar: emp.avatar || defaultAvatar,
-      imageUrl: emp.avatar || defaultAvatar,
-      image: emp.avatar || defaultAvatar,
+      avatar: emp.avatar || null,
+      imageUrl: emp.avatar || null,
+      image: emp.avatar || null,
     }));
   } else if (Array.isArray(gym.trainers) && gym.trainers.length > 0) {
     trainers = gym.trainers.map((t) => ({
@@ -2543,7 +2541,7 @@ export const getGymTrainers = asyncHandler(async (req, res) => {
       servicesOffered: Array.isArray(t.servicesOffered) ? t.servicesOffered : [],
       certifications: Array.isArray(t.certifications) ? t.certifications : [],
       languages: Array.isArray(t.languages) ? t.languages : (t.languages ? [t.languages] : []),
-      rating: t.rating || 4.9,
+      rating: Number(t.reviewsCount) > 0 ? Number(t.rating || 0) : 0,
       reviewsCount: t.reviewsCount || 0,
       monthlyFee: t.monthlyFee || 0,
       tierPricing: t.tierPricing || [],
@@ -2553,9 +2551,9 @@ export const getGymTrainers = asyncHandler(async (req, res) => {
         workingTimeStart: '09:00 AM',
         workingTimeEnd: '06:00 PM',
       },
-      avatar: t.imageUrl || defaultAvatar,
-      imageUrl: t.imageUrl || defaultAvatar,
-      image: t.imageUrl || defaultAvatar,
+      avatar: t.imageUrl || null,
+      imageUrl: t.imageUrl || null,
+      image: t.imageUrl || null,
     }));
   }
 
@@ -2639,7 +2637,8 @@ export const getGymOptions = asyncHandler(async (req, res) => {
  */
 export const getGymTransactions = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const { page, limit, search, paymentMode, status, startDate, endDate } = req.query;
+  const { page, limit, search, paymentMode, status, startDate, endDate, format } = req.query;
+  const exportAll = req.query.export === 'true' || req.query.export === true || format === 'csv';
 
   let targetGym = null;
 
@@ -2668,13 +2667,53 @@ export const getGymTransactions = asyncHandler(async (req, res) => {
   const result = await fetchTransactionsFleet({
     gymId,
     page,
-    limit,
+    limit: exportAll ? 0 : limit,
     search,
     paymentMode,
     status,
     startDate,
     endDate,
+    exportAll,
   });
+
+  if (format === 'csv') {
+    const list = result.transactions || [];
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const headers = [
+      'Transaction ID',
+      'Gateway Reference',
+      'Reference ID',
+      'Service / Plan',
+      'Customer Name',
+      'Customer Phone',
+      'Customer Email',
+      'Date & Time',
+      'Amount (INR)',
+      'Refunded (INR)',
+      'Payment Mode',
+      'Status',
+    ];
+    const rows = list.map((t) => [
+      esc(t.transactionId),
+      esc(t.gatewayTxnId),
+      esc(t.referenceId),
+      esc(t.title),
+      esc(t.customerName),
+      esc(t.customerPhone),
+      esc(t.customerEmail),
+      esc(t.dateTime || t.transactionDate),
+      esc(t.amount ?? '0.00'),
+      esc(Number(t.refundedAmount || 0).toFixed(2)),
+      esc(t.paymentMode),
+      esc(t.status),
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const safeGym = (targetGym?.name || 'GYMEZY').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const dateStr = new Date().toISOString().split('T')[0];
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeGym}_transactions_${dateStr}.csv"`);
+    return res.status(200).send(csv);
+  }
 
   return res.status(200).json(
     ApiResponse.success(
@@ -2803,14 +2842,12 @@ export const getGymDashboardStats = asyncHandler(async (req, res) => {
   // Option A: Real App Users (unique customer accounts who have booked or bought passes at this gym)
   const totalActiveUsers = userIdsSet.size;
 
-  const defaultAvatar = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?q=80&w=150&auto=format&fit=crop';
-
   // Map Recent Bookings (top 4)
   const recentBookings = bookings.slice(0, 4).map((b) => {
     const user = b.userId || {};
     const userName = user.fullName || user.name || 'Member';
     const userPhone = user.phone || '—';
-    const avatar = user.avatar || user.profilePicture || defaultAvatar;
+    const avatar = user.avatar || user.profilePicture || null;
 
     let timeDisplay = b.timeSlot;
     if (!timeDisplay || timeDisplay.trim() === '') {
@@ -2845,7 +2882,7 @@ export const getGymDashboardStats = asyncHandler(async (req, res) => {
   const recentMembers = memberships.slice(0, 4).map((m) => {
     const user = m.userId || {};
     const userName = user.fullName || user.name || 'Member';
-    const avatar = user.avatar || user.profilePicture || defaultAvatar;
+    const avatar = user.avatar || user.profilePicture || null;
 
     let planDisplay = m.tier || '';
     if (!planDisplay && m.startDate && m.endDate) {

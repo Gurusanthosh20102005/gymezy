@@ -622,9 +622,7 @@ export const AddEmployeeModal = ({
         role: backendRole,
         phone: fullPhone,
         email: email.trim().toLowerCase(),
-        avatar:
-          avatar ||
-          'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?q=80&w=150&auto=format&fit=crop',
+        avatar: avatar || null,
         joinDate: initialEmployee?.joinDate || new Date().toLocaleDateString('en-GB', {
           day: '2-digit',
           month: 'short',

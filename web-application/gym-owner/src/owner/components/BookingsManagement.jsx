@@ -230,7 +230,7 @@ export const BookingsManagement = ({
             customerId: b.userId?.customerId || b.customerId || (b.userId?._id ? `CUST${String(b.userId._id).slice(-4).toUpperCase()}` : '-'),
             customerName: b.userId?.fullName || b.userId?.name || b.customerName || 'Guest Visitor',
             phone: b.userId?.phone || b.phone || '-',
-            avatar: b.userId?.avatar || b.userId?.profilePicture || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?q=80&w=150&auto=format&fit=crop',
+            avatar: b.userId?.avatar || b.userId?.profilePicture || null,
             type: b.bookingType === 'GROUP_CLASS' ? 'Group Class' : (b.bookingType === 'GYM_SESSION' ? 'Gym Session' : (isWalkIn ? 'Walk-in' : 'App Booking')),
             source: b.source || (isWalkIn ? 'WALK_IN' : 'APP'),
             date: startDateStr,

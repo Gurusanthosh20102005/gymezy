@@ -242,6 +242,7 @@ export const checkInMember = async (req, res, next) => {
         area: existingActive.area,
         member: {
           id: targetUser?._id,
+          customerId: targetUser?.customerId || (targetUser?._id ? targetUser._id.toString().slice(-8) : null),
           name: targetUser?.fullName || targetUser?.name || 'Gym Member',
           phone: targetUser?.phone || 'N/A',
           avatar: targetUser?.avatar || targetUser?.profilePicture || null,
@@ -429,6 +430,7 @@ export const checkInMember = async (req, res, next) => {
         area: attendance.area,
         member: {
           id: targetUser?._id,
+          customerId: targetUser?.customerId || (targetUser?._id ? targetUser._id.toString().slice(-8) : null),
           name: targetUser?.fullName || targetUser?.name || 'Gym Member',
           phone: targetUser?.phone || 'N/A',
           avatar: targetUser?.avatar || targetUser?.profilePicture || null,
@@ -518,6 +520,7 @@ export const checkInMember = async (req, res, next) => {
       gracePeriodActive: isInGracePeriod,
       member: {
         id: targetUser?._id,
+        customerId: targetUser?.customerId || (targetUser?._id ? targetUser._id.toString().slice(-8) : null),
         name: targetUser?.fullName || targetUser?.name || 'Gym Member',
         phone: targetUser?.phone || 'N/A',
         avatar: targetUser?.avatar || targetUser?.profilePicture || null,
@@ -620,13 +623,23 @@ export const getTodayAttendance = async (req, res, next) => {
       const bk = log.bookingId;
 
       const checkInDate = new Date(log.checkInTime);
-      const timeStr = checkInDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const timeStr = checkInDate.toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+        timeZone: 'Asia/Kolkata',
+      });
 
       let checkOutStr = '-';
       let durationStr = '-';
       if (log.checkOutTime) {
         const outDate = new Date(log.checkOutTime);
-        checkOutStr = outDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        checkOutStr = outDate.toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+          timeZone: 'Asia/Kolkata',
+        });
         const diffMins = Math.max(1, Math.round((outDate.getTime() - checkInDate.getTime()) / (1000 * 60)));
         durationStr = diffMins >= 60 ? `${Math.floor(diffMins / 60)}h ${diffMins % 60}m` : `${diffMins} mins`;
       }
@@ -899,7 +912,12 @@ export const getMyAttendanceHistory = async (req, res, next) => {
 
     const logs = (rawLogs || []).map((log) => {
       const checkInDate = new Date(log.checkInTime);
-      const timeStr = checkInDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const timeStr = checkInDate.toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+        timeZone: 'Asia/Kolkata',
+      });
 
       let checkOutStr = null;
       let durationStr = null;
@@ -907,7 +925,12 @@ export const getMyAttendanceHistory = async (req, res, next) => {
 
       if (log.checkOutTime) {
         const outDate = new Date(log.checkOutTime);
-        checkOutStr = outDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        checkOutStr = outDate.toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+          timeZone: 'Asia/Kolkata',
+        });
         durationMinutes = Math.max(1, Math.round((outDate.getTime() - checkInDate.getTime()) / (1000 * 60)));
         durationStr = durationMinutes >= 60
           ? `${Math.floor(durationMinutes / 60)}h ${durationMinutes % 60}m`

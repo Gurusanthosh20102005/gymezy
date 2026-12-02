@@ -751,7 +751,7 @@ export const BannerManagement = () => {
                   }}
                   options={(Array.isArray(gyms) ? gyms : []).map((g) => ({
                     value: g._id || g.id,
-                    label: `${g.name || 'Gym'}${g.area || g.city ? ` — ${g.area || g.city}` : ''}`,
+                    label: g.name || 'Gym',
                   }))}
                   style={{ borderRadius: 8 }}
                 />

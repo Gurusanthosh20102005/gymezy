@@ -224,7 +224,7 @@ export const CheckInScreen = ({ navigation, route }) => {
 
       setSelectedMember({
         id: memberData.membershipId || memberData.id || cleanOtp,
-        customerId: memberData.id || cleanOtp,
+        customerId: memberData.customerId || memberData.id || cleanOtp,
         membershipId: memberData.membershipId || null,
         bookingId: memberData.bookingId || null,
         bookingType: memberData.bookingType || (memberData.bookingId ? 'Section Batch' : 'Membership Pass'),
@@ -382,7 +382,7 @@ export const CheckInScreen = ({ navigation, route }) => {
 
       setSelectedMember({
         id: memberData.membershipId || memberData.id || codeToSend,
-        customerId: memberData.id || codeToSend,
+        customerId: memberData.customerId || memberData.id || codeToSend,
         membershipId: memberData.membershipId || codeToSend,
         bookingId: memberData.bookingId || null,
         bookingType: memberData.bookingType || (memberData.bookingId ? 'Section Batch' : 'Membership Pass'),
@@ -1279,7 +1279,9 @@ export const CheckInScreen = ({ navigation, route }) => {
     const isCheckout = selectedMember.action === 'CHECK_OUT';
     const timeDisplay = isCheckout
       ? (selectedMember.checkOutTime ? new Date(selectedMember.checkOutTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
-      : (selectedMember.checkInTime ? new Date(selectedMember.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      : (selectedMember.checkInTime
+          ? new Date(selectedMember.checkInTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+          : new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }));
 
     return (
       <ScrollView

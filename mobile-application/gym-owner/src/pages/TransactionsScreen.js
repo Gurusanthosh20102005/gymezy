@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Platform,
   Share,
+  Linking,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -164,38 +165,94 @@ export const TransactionsScreen = ({ navigation }) => {
   };
 
   const handleExportCSV = async () => {
-    if (transactions.length === 0) {
+    if (transactions.length === 0 && totalRecords === 0) {
       showToast({ message: 'No transactions available to export.', isError: true });
       return;
     }
-    const headers = [
-      'Transaction ID',
-      'Gateway Reference',
-      'Reference ID',
-      'Service / Plan',
-      'Customer Name',
-      'Customer Phone',
-      'Customer Email',
-      'Date & Time',
-      'Amount (INR)',
-      'Payment Mode',
-      'Status',
-    ];
-    const rows = transactions.map((t) => [
-      `"${t.transactionId || ''}"`,
-      `"${t.gatewayTxnId || ''}"`,
-      `"${t.referenceId || ''}"`,
-      `"${t.title || ''}"`,
-      `"${t.customerName || ''}"`,
-      `"${t.customerPhone || ''}"`,
-      `"${t.customerEmail || ''}"`,
-      `"${t.dateTime || t.transactionDate || ''}"`,
-      `"${t.amount || '0.00'}"`,
-      `"${t.paymentMode || ''}"`,
-      `"${t.status || ''}"`,
-    ]);
-    const csvContent = [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
     try {
+      let startDate;
+      let endDate;
+      if (dateRangeFilter !== 'all') {
+        const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const now = new Date();
+        if (dateRangeFilter === 'today') {
+          startDate = fmt(now);
+          endDate = fmt(now);
+        } else if (dateRangeFilter === 'yesterday') {
+          const y = new Date(now);
+          y.setDate(now.getDate() - 1);
+          startDate = fmt(y);
+          endDate = fmt(y);
+        } else if (dateRangeFilter === 'last7') {
+          const s = new Date(now);
+          s.setDate(now.getDate() - 6);
+          startDate = fmt(s);
+          endDate = fmt(now);
+        } else if (dateRangeFilter === 'thisMonth') {
+          const s = new Date(now.getFullYear(), now.getMonth(), 1);
+          startDate = fmt(s);
+          endDate = fmt(now);
+        } else if (dateRangeFilter === 'custom') {
+          startDate = customStartDate || undefined;
+          endDate = customEndDate || undefined;
+        }
+      }
+
+      const queryParams = new URLSearchParams();
+      queryParams.set('limit', '0');
+      queryParams.set('export', 'true');
+      queryParams.set('format', 'csv');
+      if (debouncedSearch?.trim()) queryParams.set('search', debouncedSearch.trim());
+      if (paymentModeFilter !== 'all') queryParams.set('paymentMode', paymentModeFilter);
+      if (statusFilter !== 'all') queryParams.set('status', statusFilter);
+      if (startDate) queryParams.set('startDate', startDate);
+      if (endDate) queryParams.set('endDate', endDate);
+
+      if (gymId && gymId !== 'me') {
+        const downloadUrl = `${apiService.getBaseUrl()}/gyms/${gymId}/transactions?${queryParams.toString()}`;
+        await Linking.openURL(downloadUrl);
+        showToast({ message: 'Downloading full transactions CSV...', isSuccess: true });
+        return;
+      }
+
+      const fullRes = await apiService.getGymTransactions(gymId, {
+        page: 1,
+        limit: 0,
+        export: true,
+        search: debouncedSearch?.trim() || undefined,
+        paymentMode: paymentModeFilter === 'all' ? undefined : paymentModeFilter,
+        status: statusFilter === 'all' ? undefined : statusFilter,
+        startDate,
+        endDate,
+      });
+      const exportList = Array.isArray(fullRes?.transactions) ? fullRes.transactions : transactions;
+      const headers = [
+        'Transaction ID',
+        'Gateway Reference',
+        'Reference ID',
+        'Service / Plan',
+        'Customer Name',
+        'Customer Phone',
+        'Customer Email',
+        'Date & Time',
+        'Amount (INR)',
+        'Payment Mode',
+        'Status',
+      ];
+      const rows = exportList.map((t) => [
+        `"${t.transactionId || ''}"`,
+        `"${t.gatewayTxnId || ''}"`,
+        `"${t.referenceId || ''}"`,
+        `"${t.title || ''}"`,
+        `"${t.customerName || ''}"`,
+        `"${t.customerPhone || ''}"`,
+        `"${t.customerEmail || ''}"`,
+        `"${t.dateTime || t.transactionDate || ''}"`,
+        `"${t.amount || '0.00'}"`,
+        `"${t.paymentMode || ''}"`,
+        `"${t.status || ''}"`,
+      ]);
+      const csvContent = [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
       await Share.share({
         title: `GYMEZY_Transactions_${new Date().toISOString().split('T')[0]}.csv`,
         message: csvContent,
