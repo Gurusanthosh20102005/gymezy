@@ -208,7 +208,7 @@ const bankDetailsSchema = new mongoose.Schema(
     upiId: { type: String, trim: true, default: '' },
     accountType: { type: String, trim: true, default: 'Current Account' },
     branch: { type: String, trim: true, default: '' },
-    payoutSchedule: { type: String, trim: true, default: 'Daily T+1 Automated Direct Bank Deposit' },
+    payoutSchedule: { type: String, trim: true, default: 'Monthly (1 Month) Automated Direct Bank Deposit' },
     gstInvoiceEnabled: { type: Boolean, default: true },
     razorpayLinkedAccountId: { type: String, trim: true, default: '' },
     razorpayKycStatus: {
@@ -450,7 +450,7 @@ const gymSchema = new mongoose.Schema(
       default: 'Active',
     },
     commissionRate: { type: Number, default: 10, min: 0, max: 100 },
-    settlementCycle: { type: String, default: 'Daily (T+1)', trim: true },
+    settlementCycle: { type: String, default: 'Monthly (1 Month)', trim: true },
     bankDetails: {
       type: bankDetailsSchema,
       default: () => ({}),

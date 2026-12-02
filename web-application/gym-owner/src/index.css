@@ -881,3 +881,91 @@ textarea.ant-input {
   overflow-y: hidden !important;
   field-sizing: content;
 }
+
+/* ==========================================================================
+   UNIFIED PAGINATION STYLING (MINIMAL ROUNDED TILES + ROWS PER PAGE)
+   ========================================================================== */
+.ant-pagination {
+  display: inline-flex !important;
+  align-items: center !important;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ant-pagination .ant-pagination-item {
+  min-width: 36px !important;
+  height: 36px !important;
+  line-height: 34px !important;
+  margin-inline-end: 0 !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border-color, #e2e8f0) !important;
+  background-color: var(--bg-surface-elevated, #ffffff) !important;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+
+.ant-pagination .ant-pagination-item a {
+  color: var(--text-primary, #0f172a) !important;
+}
+
+.ant-pagination .ant-pagination-item:hover {
+  border-color: var(--color-primary, #003882) !important;
+}
+
+.ant-pagination .ant-pagination-item-active {
+  border: 1.5px solid var(--color-primary, #003882) !important;
+  background-color: var(--bg-surface-elevated, #ffffff) !important;
+  font-weight: 700 !important;
+}
+
+.ant-pagination .ant-pagination-item-active a {
+  color: var(--color-primary, #003882) !important;
+}
+
+.ant-pagination .ant-pagination-prev,
+.ant-pagination .ant-pagination-next,
+.ant-pagination .ant-pagination-jump-prev,
+.ant-pagination .ant-pagination-jump-next {
+  min-width: 32px !important;
+  height: 36px !important;
+  line-height: 36px !important;
+  margin-inline-end: 0 !important;
+  border-radius: 8px !important;
+}
+
+.ant-pagination .ant-pagination-options {
+  margin-inline-start: 10px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px;
+}
+
+.ant-pagination .ant-pagination-options::before {
+  content: 'Rows per page:';
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary, #64748b);
+  white-space: nowrap;
+}
+
+.ant-pagination .ant-pagination-options-quick-jumper {
+  display: none !important;
+}
+
+.ant-pagination .ant-pagination-options-size-changer {
+  margin-inline-end: 0 !important;
+  height: 36px !important;
+  min-width: 72px !important;
+  border-radius: 8px !important;
+  border-color: var(--border-color, #e2e8f0) !important;
+  background-color: var(--bg-surface-elevated, #ffffff) !important;
+}
+
+.ant-pagination .ant-pagination-options-size-changer .ant-select-selector {
+  height: 36px !important;
+  min-width: 72px !important;
+  border-radius: 8px !important;
+  border-color: var(--border-color, #e2e8f0) !important;
+  background-color: var(--bg-surface-elevated, #ffffff) !important;
+  align-items: center !important;
+}

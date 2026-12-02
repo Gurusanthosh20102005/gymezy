@@ -8,10 +8,14 @@ import Counter from '../models/counter.model.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import { PaymentTransaction } from '../models/paymentTransaction.model.js';
+import { PlatformConfig, getPlatformConfig } from '../models/platformConfig.model.js';
+import { PayoutSettlement } from '../models/payoutSettlement.model.js';
+import { generateMonthlyPartnerSettlement } from '../services/payoutSettlement.service.js';
 import { ENV } from '../config/env.js';
 import {
   createRazorpayLinkedAccount,
   createRazorpayRouteTransfer,
+  fetchRazorpayPaymentMethod,
 } from '../services/razorpay.service.js';
 import {
   getSearchTerm,
@@ -1181,6 +1185,46 @@ export async function fetchTransactionsFleet({
     ]),
   ]);
 
+  // Lookup any Razorpay refunds recorded in PaymentTransaction for these bookings/memberships
+  const allRefIds = [
+    ...matchingBookings.map((b) => b._id),
+    ...matchingMemberships.map((m) => m._id),
+  ];
+  const allPaymentIds = [
+    ...matchingBookings.map((b) => b.payment?.transactionId).filter((id) => id && String(id).startsWith('pay_')),
+    ...matchingMemberships.map((m) => m.payment?.transactionId).filter((id) => id && String(id).startsWith('pay_')),
+  ];
+
+  const refundByRefId = new Map();
+  const refundByPaymentId = new Map();
+  if (allRefIds.length > 0 || allPaymentIds.length > 0) {
+    const orClauses = [];
+    if (allRefIds.length > 0) orClauses.push({ referenceId: { $in: allRefIds } });
+    if (allPaymentIds.length > 0) orClauses.push({ paymentId: { $in: allPaymentIds } });
+
+    const refundedTxns = await PaymentTransaction.find({
+      $or: orClauses,
+      'refunds.0': { $exists: true },
+    })
+      .select('referenceId paymentId status refunds amountPaise')
+      .lean();
+
+    for (const ptx of refundedTxns) {
+      const refundedPaise = (ptx.refunds || [])
+        .filter((r) => r.status !== 'FAILED')
+        .reduce((sum, r) => sum + (Number(r.amountPaise) || 0), 0);
+      if (refundedPaise <= 0) continue;
+      const latestRefund = ptx.refunds[ptx.refunds.length - 1] || {};
+      const info = {
+        refundedAmount: Number((refundedPaise / 100).toFixed(2)),
+        refundId: latestRefund.refundId || '',
+        refundStatus: ptx.status || 'REFUNDED',
+      };
+      if (ptx.referenceId) refundByRefId.set(String(ptx.referenceId), info);
+      if (ptx.paymentId) refundByPaymentId.set(String(ptx.paymentId), info);
+    }
+  }
+
   // Normalize into standard unified transactions
   const normalizedBookings = matchingBookings.map((b) => {
     const u = b.userId || {};
@@ -1190,6 +1234,25 @@ export async function fetchTransactionsFleet({
     const name = u.fullName || 'Member';
     const initials = name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() || 'M';
     const txnDate = b.payment?.paidAt || b.createdAt || new Date();
+    const totalAmtNum = Number(b.pricing?.totalAmount || b.pricing?.basePrice || 0);
+    const ptxRefund =
+      refundByRefId.get(String(b._id)) ||
+      (b.payment?.transactionId ? refundByPaymentId.get(String(b.payment.transactionId)) : null);
+    const cancelRefundNum =
+      (b.payment?.status === 'Refunded' || ['APPROVED', 'REFUNDED'].includes(b.cancellation?.status)) &&
+      Number(b.cancellation?.refundAmount || 0) > 0
+        ? Number(b.cancellation.refundAmount)
+        : 0;
+    const refundedAmount = ptxRefund ? ptxRefund.refundedAmount : cancelRefundNum;
+    let displayStatus = b.payment?.status || 'Completed';
+    if (refundedAmount > 0) {
+      displayStatus =
+        ptxRefund?.refundStatus === 'REFUNDED' ||
+        b.payment?.status === 'Refunded' ||
+        (totalAmtNum > 0 && refundedAmount >= totalAmtNum - 0.01)
+          ? 'Refunded'
+          : 'Partially Refunded';
+    }
 
     return {
       _id: b._id,
@@ -1219,9 +1282,11 @@ export async function fetchTransactionsFleet({
         day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true,
       }),
       rawDate: new Date(txnDate).getTime(),
-      amount: (b.pricing?.totalAmount || b.pricing?.basePrice || 0).toFixed(2),
+      amount: totalAmtNum.toFixed(2),
+      refundedAmount: Number(refundedAmount.toFixed(2)),
+      refundId: ptxRefund?.refundId || '',
       paymentMode: b.payment?.method || 'UPI',
-      status: b.payment?.status || 'Completed',
+      status: displayStatus,
       walletAmountApplied: b.payment?.walletAmountApplied || 0,
       daysBooked: b.durationDays ? `${b.durationDays} Day${b.durationDays > 1 ? 's' : ''}` : '1 Day',
     };
@@ -1235,6 +1300,29 @@ export async function fetchTransactionsFleet({
     const name = u.fullName || 'Member';
     const initials = name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() || 'M';
     const txnDate = m.payment?.paidAt || m.createdAt || new Date();
+    const totalAmtNum = Number(m.pricing?.totalAmount || m.pricing?.basePrice || 0);
+    const ptxRefund =
+      refundByRefId.get(String(m._id)) ||
+      (m.payment?.transactionId ? refundByPaymentId.get(String(m.payment.transactionId)) : null);
+    const switchRefundNum =
+      m.switchMetadata?.leftoverActionTaken === 'REFUNDED' && Number(m.switchMetadata?.leftoverCreditPaise || 0) > 0
+        ? Number((Number(m.switchMetadata.leftoverCreditPaise) / 100).toFixed(2))
+        : 0;
+    const cancelRefundNum =
+      (m.payment?.status === 'Refunded' || ['APPROVED', 'REFUNDED'].includes(m.cancellation?.status)) &&
+      Number(m.cancellation?.refundAmount || 0) > 0
+        ? Number(m.cancellation.refundAmount)
+        : 0;
+    const refundedAmount = ptxRefund ? ptxRefund.refundedAmount : Math.max(switchRefundNum, cancelRefundNum);
+    let displayStatus = m.payment?.status || 'Completed';
+    if (refundedAmount > 0) {
+      displayStatus =
+        ptxRefund?.refundStatus === 'REFUNDED' ||
+        m.payment?.status === 'Refunded' ||
+        (totalAmtNum > 0 && refundedAmount >= totalAmtNum - 0.01)
+          ? 'Refunded'
+          : 'Partially Refunded';
+    }
 
     return {
       _id: m._id,
@@ -1264,9 +1352,11 @@ export async function fetchTransactionsFleet({
         day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true,
       }),
       rawDate: new Date(txnDate).getTime(),
-      amount: (m.pricing?.totalAmount || m.pricing?.basePrice || 0).toFixed(2),
+      amount: totalAmtNum.toFixed(2),
+      refundedAmount: Number(refundedAmount.toFixed(2)),
+      refundId: ptxRefund?.refundId || '',
       paymentMode: m.payment?.method || 'UPI',
-      status: m.payment?.status || 'Completed',
+      status: displayStatus,
       walletAmountApplied: m.payment?.walletAmountApplied || 0,
       daysBooked: m.durationDays ? `${m.durationDays} Days` : `${m.membershipTier || 'Annual'} Plan`,
     };
@@ -1280,6 +1370,26 @@ export async function fetchTransactionsFleet({
   const totalRecords = combined.length;
   const paginatedTransactions = isFetchAll ? combined : combined.slice(skip, skip + safeLimit);
   const totalPages = isFetchAll ? 1 : Math.ceil(totalRecords / (safeLimit || 1)) || 1;
+
+  // Backfill any legacy/unresolved 'Razorpay' paymentMode on the current page from Razorpay API
+  const unresolvedItems = paginatedTransactions.filter(
+    (t) =>
+      (t.paymentMode === 'Razorpay' || t.paymentMode === 'Online') &&
+      typeof t.gatewayTxnId === 'string' &&
+      t.gatewayTxnId.startsWith('pay_')
+  );
+  if (unresolvedItems.length > 0) {
+    await Promise.all(
+      unresolvedItems.map(async (item) => {
+        const resolved = await fetchRazorpayPaymentMethod(item.gatewayTxnId);
+        if (resolved && resolved !== 'Razorpay') {
+          item.paymentMode = resolved;
+          const Model = item.referenceType === 'BOOKING' ? Booking : Membership;
+          Model.updateOne({ _id: item._id }, { $set: { 'payment.method': resolved } }).catch(() => {});
+        }
+      })
+    );
+  }
 
   // Compute stats
   const bStat = bookingStats[0] || { totalCount: 0, completedCount: 0, pendingCount: 0, failedCount: 0, totalAmount: 0 };
@@ -2368,4 +2478,90 @@ export const executeSettlementTransfer = asyncHandler(async (req, res) => {
   return res.status(200).json(
     ApiResponse.success(txn, 'Razorpay Route settlement transfer executed successfully.')
   );
+});
+
+/**
+ * GET /api/v1/admin/platform-config
+ * Retrieve Platform GSTIN, Legal Name, State, SAC, and Convenience Fee settings.
+ */
+export const getPlatformConfigController = asyncHandler(async (req, res) => {
+  const config = await getPlatformConfig();
+  return res.status(200).json(ApiResponse.success(config, 'Platform configuration retrieved.'));
+});
+
+/**
+ * PUT /api/v1/admin/platform-config
+ * Update Platform GSTIN, Legal Name, State, SAC, and Convenience Fee settings.
+ */
+export const updatePlatformConfigController = asyncHandler(async (req, res) => {
+  const {
+    platformLegalName,
+    platformGstin,
+    platformPan,
+    platformState,
+    platformAddress,
+    platformSacCode,
+    convenienceFeePercent,
+    convenienceFeeMinInr,
+    convenienceFeeFlatInr,
+    defaultCommissionPercent,
+  } = req.body || {};
+
+  const updateFields = { updatedBy: String(req.user?._id || req.user?.email || 'SUPER_ADMIN') };
+  if (platformLegalName !== undefined) updateFields.platformLegalName = String(platformLegalName).trim();
+  if (platformGstin !== undefined) updateFields.platformGstin = String(platformGstin).trim().toUpperCase();
+  if (platformPan !== undefined) updateFields.platformPan = String(platformPan).trim().toUpperCase();
+  if (platformState !== undefined) updateFields.platformState = String(platformState).trim();
+  if (platformAddress !== undefined) updateFields.platformAddress = String(platformAddress).trim();
+  if (platformSacCode !== undefined) updateFields.platformSacCode = String(platformSacCode).trim();
+  if (convenienceFeePercent !== undefined) updateFields.convenienceFeePercent = Math.max(0, Math.min(25, Number(convenienceFeePercent) || 0));
+  if (convenienceFeeMinInr !== undefined) updateFields.convenienceFeeMinInr = Math.max(0, Number(convenienceFeeMinInr) || 0);
+  if (convenienceFeeFlatInr !== undefined) updateFields.convenienceFeeFlatInr = Math.max(0, Number(convenienceFeeFlatInr) || 0);
+  if (defaultCommissionPercent !== undefined) updateFields.defaultCommissionPercent = Math.max(0, Math.min(50, Number(defaultCommissionPercent) || 0));
+
+  const updated = await PlatformConfig.findOneAndUpdate(
+    { key: 'DEFAULT' },
+    { $set: updateFields },
+    { new: true, upsert: true, runValidators: true }
+  ).lean();
+
+  return res.status(200).json(ApiResponse.success(updated, 'Platform GST & billing configuration updated.'));
+});
+
+/**
+ * GET /api/v1/admin/payout-settlements
+ * List monthly ECO partner payout settlements with GST TCS & TDS breakdown.
+ */
+export const listPayoutSettlements = asyncHandler(async (req, res) => {
+  const { gymId, periodMonth, status } = req.query;
+  const filter = {};
+  if (gymId && mongoose.Types.ObjectId.isValid(gymId)) filter.gymId = gymId;
+  if (periodMonth) filter.periodMonth = String(periodMonth).trim();
+  if (status && status !== 'ALL') filter.status = status;
+
+  const items = await PayoutSettlement.find(filter)
+    .populate('b2bCommissionInvoiceId', 'invoiceNumber taxableValuePaise totalTaxPaise grossAmountPaise')
+    .sort({ periodMonth: -1, createdAt: -1 })
+    .limit(100)
+    .lean();
+
+  return res.status(200).json(ApiResponse.success({ items }, 'Partner payout settlements retrieved.'));
+});
+
+/**
+ * POST /api/v1/admin/payout-settlements/generate
+ * Generate or settle monthly ECO partner payout for a gym.
+ */
+export const generatePayoutSettlement = asyncHandler(async (req, res) => {
+  const { gymId, periodMonth, markSettled = false } = req.body || {};
+  if (!gymId || !periodMonth) {
+    throw ApiError.badRequest('gymId and periodMonth (YYYY-MM) are required.');
+  }
+  const settlement = await generateMonthlyPartnerSettlement({
+    gymId,
+    periodMonth,
+    settledBy: String(req.user?._id || 'SUPER_ADMIN'),
+    markSettled: Boolean(markSettled),
+  });
+  return res.status(200).json(ApiResponse.success(settlement, 'Partner payout settlement generated.'));
 });

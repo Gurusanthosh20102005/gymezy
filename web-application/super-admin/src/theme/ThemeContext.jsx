@@ -1,6 +1,15 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { ConfigProvider } from 'antd';
+import enUS from 'antd/es/locale/en_US';
 import { lightTheme, darkTheme } from './themeConfig';
+
+const paginationLocale = {
+  ...enUS,
+  Pagination: {
+    ...(enUS?.Pagination || {}),
+    items_per_page: '',
+  },
+};
 
 const ThemeContext = createContext();
 
@@ -27,7 +36,7 @@ export const ThemeProvider = ({ children }) => {
 
   return (
     <ThemeContext.Provider value={{ isDarkMode, toggleTheme }}>
-      <ConfigProvider theme={isDarkMode ? darkTheme : lightTheme}>
+      <ConfigProvider theme={isDarkMode ? darkTheme : lightTheme} locale={paginationLocale}>
         {children}
       </ConfigProvider>
     </ThemeContext.Provider>

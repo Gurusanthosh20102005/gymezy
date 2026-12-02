@@ -590,7 +590,7 @@ export const GymProfileManagement = () => {
     accountType: 'Current Account',
     branch: '',
     upiId: '',
-    payoutSchedule: 'Daily T+1 Automated Direct Bank Deposit',
+    payoutSchedule: 'Monthly (1 Month) Automated Direct Bank Deposit',
     gstInvoiceEnabled: true,
   });
   const [socialLinks, setSocialLinks] = useState({
@@ -612,6 +612,7 @@ export const GymProfileManagement = () => {
     whatsappAlerts: true,
     audioChimeEnabled: true,
     spotWalkInsAllowed: true,
+    pushNotifications: true,
   });
   const [isSsoActive, setIsSsoActive] = useState(() => user?.isSsoEnabled !== false);
   const [isTogglingSso, setIsTogglingSso] = useState(false);
@@ -876,7 +877,7 @@ export const GymProfileManagement = () => {
         accountType: effectiveBankDetails.accountType || 'Current Account',
         branch: effectiveBankDetails.branch || effectiveCity || '',
         upiId: effectiveBankDetails.upiId || '',
-        payoutSchedule: effectiveBankDetails.payoutSchedule || 'Daily T+1 Automated Direct Bank Deposit',
+        payoutSchedule: effectiveBankDetails.payoutSchedule || 'Monthly (1 Month) Automated Direct Bank Deposit',
         gstInvoiceEnabled: effectiveBankDetails.gstInvoiceEnabled !== undefined ? Boolean(effectiveBankDetails.gstInvoiceEnabled) : true,
       });
     }
@@ -1402,7 +1403,6 @@ export const GymProfileManagement = () => {
             description: vals.description,
             features: updatedFeatures,
             popular: Boolean(vals.popular),
-            assignedTrainers: Array.isArray(vals.assignedTrainers) ? vals.assignedTrainers : [],
           }
           : p
       );
@@ -2015,19 +2015,8 @@ export const GymProfileManagement = () => {
                       <Col xs={24} md={12}>
                         <Card
                           title={
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                                <FileTextOutlined style={{ color: 'var(--color-primary)' }} /> About Gym
-                              </div>
-                              <Button
-                                type="link"
-                                size="small"
-                                icon={<EditOutlined />}
-                                onClick={() => handleOpenEditProfileModal('basic')}
-                                style={{ fontWeight: 600, padding: 0 }}
-                              >
-                                Edit
-                              </Button>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                              <FileTextOutlined style={{ color: 'var(--color-primary)' }} /> About Gym
                             </div>
                           }
                           style={{
@@ -2176,8 +2165,6 @@ export const GymProfileManagement = () => {
                         {[
                           { label: 'GST NUMBER', val: activeGym?.gstNumber || 'Not Specified' },
                           { label: 'PAN NUMBER', val: activeGym?.panNumber || 'Not Specified' },
-                          { label: 'FLOOR AREA', val: activeGym?.floorSpaceSqFt ? `${activeGym.floorSpaceSqFt} Sq.Ft` : 'Not Specified' },
-                          { label: 'MAX FLOOR CAPACITY', val: activeGym?.maxFloorCapacity ? `${activeGym.maxFloorCapacity} Persons` : '50 Persons' },
                           { label: 'GENDER POLICY', val: activeGym?.genderAllowed || 'Unisex' },
                           { label: 'ACTIVE FACILITIES', val: `${facilities.length} Categories` },
                         ].map((item, idx) => (
@@ -2776,16 +2763,6 @@ export const GymProfileManagement = () => {
                           {plan.description || 'Full gym access membership.'}
                         </Text>
 
-                        {Array.isArray(plan.assignedTrainers) && plan.assignedTrainers.length > 0 ? (
-                          <div style={{ marginBottom: 12, fontSize: 12, color: 'var(--color-primary)', fontWeight: 600 }}>
-                            {plan.assignedTrainers.length} Personal Trainer{plan.assignedTrainers.length > 1 ? 's' : ''} Assigned
-                          </div>
-                        ) : (
-                          <div style={{ marginBottom: 12, fontSize: 12, color: isDarkMode ? '#888888' : '#94a3b8' }}>
-                            All Gym Trainers Available
-                          </div>
-                        )}
-
                         <Divider style={{ margin: '10px 0' }} />
 
                         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
@@ -2811,7 +2788,6 @@ export const GymProfileManagement = () => {
                                 ? ''
                                 : (Array.isArray(plan.features) ? plan.features.join('\n') : ''),
                               popular: plan.popular || false,
-                              assignedTrainers: (plan.assignedTrainers || []).map((t) => (typeof t === 'object' && t !== null ? (t._id || t.id || t.employeeId) : t)),
                             });
                             setIsEditPlanModalOpen(true);
                           }}
@@ -3940,6 +3916,39 @@ export const GymProfileManagement = () => {
                       onChange={handleToggleSso}
                     />
                   </div>
+
+                  <Divider style={{ margin: 0 }} />
+
+                  {/* Setting 4: Push Notifications */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                          Push Notifications
+                        </div>
+                        <Tag color={systemSettings.pushNotifications !== false ? 'green' : 'default'} style={{ margin: 0 }}>
+                          {systemSettings.pushNotifications !== false ? 'Enabled' : 'Disabled'}
+                        </Tag>
+                      </div>
+                      <div style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b', marginTop: 2 }}>
+                        Receive real-time alerts for member bookings, plan switches, and cancellation requests
+                      </div>
+                    </div>
+                    <Switch
+                      checked={systemSettings.pushNotifications !== false}
+                      onChange={async (checked) => {
+                        if (checked && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+                          try {
+                            await Notification.requestPermission();
+                          } catch {
+                            // Ignore browser permission prompt errors
+                          }
+                        }
+                        const updated = { ...systemSettings, pushNotifications: checked };
+                        handleSaveSettings(updated);
+                      }}
+                    />
+                  </div>
                 </div>
               </Card>
             </div>
@@ -4761,22 +4770,6 @@ export const GymProfileManagement = () => {
           </Form.Item>
           <Form.Item name="popular" valuePropName="checked">
             <Checkbox>Mark as "Most Popular" Plan</Checkbox>
-          </Form.Item>
-          <Form.Item
-            name="assignedTrainers"
-            label="Assigned Personal Trainers (Optional)"
-            tooltip="Select specific trainers eligible for this plan. If left empty, all trainers at this facility are available."
-          >
-            <Select
-              mode="multiple"
-              placeholder="Select eligible trainers (default: all trainers)"
-              allowClear
-              optionFilterProp="label"
-              options={gymTrainersPricing.map((t) => ({
-                label: `${t.name}${t.specialty ? ` (${t.specialty})` : ''}`,
-                value: t.employeeId || t.id || t._id,
-              }))}
-            />
           </Form.Item>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 16 }}>
             <Button onClick={() => setIsEditPlanModalOpen(false)}>Cancel</Button>

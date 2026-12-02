@@ -15,7 +15,7 @@ export const loginUser = createAsyncThunk(
       const responseData = response.data?.data || response.data || {};
       const userRole = responseData.role || 'GYM_OWNER';
 
-      if (userRole !== 'GYM_OWNER' && userRole !== 'SUPER_ADMIN' && userRole !== 'MANAGER') {
+      if (userRole !== 'GYM_OWNER' && userRole !== 'MANAGER') {
         localStorage.removeItem('gymezy_auth_token');
         localStorage.removeItem('gymezy_user');
         return rejectWithValue('Access denied: This portal is reserved for Gym Owners and Managers.');
@@ -60,7 +60,7 @@ export const refreshCurrentUser = createAsyncThunk(
       const responseData = response.data?.data || response.data || {};
       const userRole = responseData.role || 'GYM_OWNER';
 
-      if (userRole !== 'GYM_OWNER' && userRole !== 'SUPER_ADMIN' && userRole !== 'MANAGER') {
+      if (userRole !== 'GYM_OWNER' && userRole !== 'MANAGER') {
         return rejectWithValue('Access denied: Invalid role for this portal.');
       }
 

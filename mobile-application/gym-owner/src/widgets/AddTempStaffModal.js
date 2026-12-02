@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -21,6 +21,7 @@ import { AppColors } from '../theme/appTheme';
 import { useToast } from './CustomScaffoldMessage';
 import { useAuth } from '../context/AuthContext';
 import { apiService } from '../services/apiService';
+import { ClockTimePickerModal } from './ClockTimePickerModal';
 import { pickImageFromDevice, capturePhotoFromCamera } from '../utils/filePickerUtils';
 import {
   validateName,
@@ -75,7 +76,7 @@ const parseDDMMYYYYToDate = (str) => {
   return new Date(`${match[3]}-${match[2]}-${match[1]}T00:00:00`);
 };
 
-export const AddTempStaffModal = ({ visible, onClose, onSuccess }) => {
+export const AddTempStaffModal = ({ visible, initialEmployee = null, onClose, onSuccess }) => {
   const { isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
@@ -187,6 +188,8 @@ export const AddTempStaffModal = ({ visible, onClose, onSuccess }) => {
     setEmploymentType('Temporary');
     setStartDate(todayStr);
     setEndDate(defaultEndStr);
+    setDatePickerTarget(null);
+    setTimePickerTarget(null);
     setWorkingDays(['Mon', 'Wed', 'Fri']);
     setWorkingTimeStart('09:00 AM');
     setWorkingTimeEnd('06:00 PM');
@@ -200,6 +203,72 @@ export const AddTempStaffModal = ({ visible, onClose, onSuccess }) => {
     setNotes('');
     setErrors({});
   };
+
+  useEffect(() => {
+    if (!visible) {
+      resetForm();
+      return;
+    }
+    if (initialEmployee) {
+      setPhotoUri(initialEmployee.avatar || null);
+      setName(initialEmployee.name || '');
+      if (initialEmployee.phone) {
+        const parts = String(initialEmployee.phone).split(' ');
+        if (parts.length > 1 && parts[0].startsWith('+')) {
+          setCountryCode(parts[0]);
+          setPhone(parts.slice(1).join(' '));
+        } else {
+          setCountryCode('+91');
+          setPhone(String(initialEmployee.phone).replace(/^\+91\s*/, ''));
+        }
+      } else {
+        setCountryCode('+91');
+        setPhone('');
+      }
+      setEmail(initialEmployee.email || '');
+      setRole(initialEmployee.role || 'Trainer');
+      setEmploymentType(initialEmployee.type === 'Part-Time' ? 'Part-Time' : 'Temporary');
+
+      const toDDMMYYYY = (val, fallback) => {
+        if (!val) return fallback;
+        const s = String(val).trim();
+        if (/^\d{2}-\d{2}-\d{4}$/.test(s)) return s;
+        const d = new Date(s);
+        return !isNaN(d.getTime()) ? formatDateDDMMYYYY(d) : fallback;
+      };
+      setStartDate(toDDMMYYYY(initialEmployee.schedule?.startDate, todayStr));
+      setEndDate(toDDMMYYYY(initialEmployee.schedule?.endDate, defaultEndStr));
+
+      const schedDays = Array.isArray(initialEmployee.schedule?.workingDays) && initialEmployee.schedule.workingDays.length > 0
+        ? initialEmployee.schedule.workingDays
+        : ['Mon', 'Wed', 'Fri'];
+      setWorkingDays(schedDays);
+      setWorkingTimeStart(initialEmployee.schedule?.workingTimeStart || '09:00 AM');
+      setWorkingTimeEnd(initialEmployee.schedule?.workingTimeEnd || '06:00 PM');
+      setIsDifferentDays(Boolean(initialEmployee.schedule?.isDifferentDays));
+
+      const hoursMap = {};
+      if (Array.isArray(initialEmployee.schedule?.dayWiseHours)) {
+        initialEmployee.schedule.dayWiseHours.forEach((item) => {
+          if (item?.day) {
+            hoursMap[item.day] = {
+              startTime: item.startTime || initialEmployee.schedule?.workingTimeStart || '09:00 AM',
+              endTime: item.endTime || initialEmployee.schedule?.workingTimeEnd || '06:00 PM',
+            };
+          }
+        });
+      }
+      setDayWiseHours(hoursMap);
+
+      setPayType(initialEmployee.compensation?.payType || 'Hourly');
+      setPayAmount(String(initialEmployee.compensation?.payAmount ?? initialEmployee.salary ?? 500));
+      setPayFreq(initialEmployee.compensation?.payFreq || 'Weekly');
+      setNotes(initialEmployee.notes || '');
+      setErrors({});
+    } else {
+      resetForm();
+    }
+  }, [visible, initialEmployee]);
 
   const handleClose = () => {
     resetForm();
@@ -315,9 +384,14 @@ export const AddTempStaffModal = ({ visible, onClose, onSuccess }) => {
         notes: notes.trim(),
       };
 
-      const res = await apiService.createEmployee(payload);
+      const editId = initialEmployee?._id || initialEmployee?.id;
+      const res = editId
+        ? await apiService.updateEmployee(editId, payload)
+        : await apiService.createEmployee(payload);
       showToast({
-        message: `${employmentType} staff "${name.trim()}" added successfully!`,
+        message: editId
+          ? `${employmentType} staff "${name.trim()}" updated successfully!`
+          : `${employmentType} staff "${name.trim()}" added successfully!`,
         isSuccess: true,
       });
 
@@ -359,7 +433,7 @@ export const AddTempStaffModal = ({ visible, onClose, onSuccess }) => {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.modalTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
-                    Add Temp / Part-Time Staff
+                    {initialEmployee ? 'Edit Temp / Part-Time Staff' : 'Add Temp / Part-Time Staff'}
                   </Text>
                   <Text style={[styles.modalSub, { color: isDark ? 'rgba(255,255,255,0.6)' : '#64748B' }]}>
                     Quick onboarding for visiting trainers & shift staff
@@ -1252,7 +1326,9 @@ export const AddTempStaffModal = ({ visible, onClose, onSuccess }) => {
                 ) : (
                   <>
                     <MaterialIcons name="check" size={18} color="#FFFFFF" />
-                    <Text style={styles.submitBtnText}>Add Staff</Text>
+                    <Text style={styles.submitBtnText}>
+                      {initialEmployee ? 'Save Changes' : 'Add Staff'}
+                    </Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -1381,74 +1457,45 @@ export const AddTempStaffModal = ({ visible, onClose, onSuccess }) => {
         </View>
       </Modal>
 
-      {/* Auxiliary Time Picker Sheet */}
-      <Modal
+      {/* Auxiliary Clock Time Picker */}
+      <ClockTimePickerModal
         visible={!!timePickerTarget}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setTimePickerTarget(null)}
-      >
-        <TouchableOpacity
-          style={styles.timePickerOverlay}
-          activeOpacity={1}
-          onPress={() => setTimePickerTarget(null)}
-        >
-          <View
-            style={[
-              styles.timePickerContent,
-              { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF' },
-            ]}
-          >
-            <View style={styles.timePickerHeader}>
-              <Text style={[styles.timePickerTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
-                Select Time Slot
-              </Text>
-              <TouchableOpacity onPress={() => setTimePickerTarget(null)}>
-                <MaterialIcons name="close" size={20} color={isDark ? '#FFFFFF' : '#0F172A'} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView style={{ maxHeight: 320 }} showsVerticalScrollIndicator={false}>
-              <View style={styles.timeGrid}>
-                {TIME_OPTIONS.map((slot) => (
-                  <TouchableOpacity
-                    key={slot}
-                    style={[
-                      styles.timeSlotPill,
-                      {
-                        backgroundColor: isDark ? AppColors.darkSurface : '#F1F5F9',
-                        borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-                      },
-                    ]}
-                    onPress={() => {
-                      if (!timePickerTarget) return;
-                      const { type, day } = timePickerTarget;
-                      if (type === 'global-start') setWorkingTimeStart(slot);
-                      else if (type === 'global-end') setWorkingTimeEnd(slot);
-                      else if (type === 'day-start' && day) {
-                        setDayWiseHours((prev) => ({
-                          ...prev,
-                          [day]: { ...(prev[day] || {}), startTime: slot },
-                        }));
-                      } else if (type === 'day-end' && day) {
-                        setDayWiseHours((prev) => ({
-                          ...prev,
-                          [day]: { ...(prev[day] || {}), endTime: slot },
-                        }));
-                      }
-                      setTimePickerTarget(null);
-                    }}
-                  >
-                    <Text style={[styles.timeSlotText, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
-                      {slot}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </ScrollView>
-          </View>
-        </TouchableOpacity>
-      </Modal>
+        title={
+          timePickerTarget?.type === 'global-start' || timePickerTarget?.type === 'day-start'
+            ? 'Select Start Time'
+            : 'Select End Time'
+        }
+        value={
+          timePickerTarget?.type === 'global-start'
+            ? workingTimeStart
+            : timePickerTarget?.type === 'global-end'
+            ? workingTimeEnd
+            : timePickerTarget?.type === 'day-start' && timePickerTarget?.day
+            ? dayWiseHours[timePickerTarget.day]?.startTime || workingTimeStart
+            : timePickerTarget?.type === 'day-end' && timePickerTarget?.day
+            ? dayWiseHours[timePickerTarget.day]?.endTime || workingTimeEnd
+            : workingTimeStart
+        }
+        onCancel={() => setTimePickerTarget(null)}
+        onConfirm={(slot) => {
+          if (!timePickerTarget) return;
+          const { type, day } = timePickerTarget;
+          if (type === 'global-start') setWorkingTimeStart(slot);
+          else if (type === 'global-end') setWorkingTimeEnd(slot);
+          else if (type === 'day-start' && day) {
+            setDayWiseHours((prev) => ({
+              ...prev,
+              [day]: { ...(prev[day] || {}), startTime: slot },
+            }));
+          } else if (type === 'day-end' && day) {
+            setDayWiseHours((prev) => ({
+              ...prev,
+              [day]: { ...(prev[day] || {}), endTime: slot },
+            }));
+          }
+          setTimePickerTarget(null);
+        }}
+      />
     </>
   );
 };

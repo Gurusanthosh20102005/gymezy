@@ -27,7 +27,6 @@ const PAYMENT_MODES = [
   { label: 'Card', value: 'Card' },
   { label: 'Net Banking', value: 'Net Banking' },
   { label: 'Cash', value: 'Cash' },
-  { label: 'Wallet', value: 'Wallet' },
 ];
 
 const STATUS_OPTIONS = [
@@ -42,7 +41,14 @@ const getStatusStyle = (status) => {
   if (s === 'success' || s === 'completed' || s === 'paid' || s === 'captured') {
     return { bg: 'rgba(16, 185, 129, 0.12)', text: '#10B981', label: 'Success' };
   }
-  if (s === 'failed' || s === 'cancelled' || s === 'refunded') {
+  if (s === 'refunded' || s === 'partially refunded') {
+    return {
+      bg: 'rgba(147, 51, 234, 0.12)',
+      text: '#9333EA',
+      label: s === 'partially refunded' ? 'Partially Refunded' : 'Refunded',
+    };
+  }
+  if (s === 'failed' || s === 'cancelled') {
     return { bg: 'rgba(239, 68, 68, 0.12)', text: '#EF4444', label: status || 'Failed' };
   }
   return { bg: 'rgba(245, 158, 11, 0.12)', text: '#F59E0B', label: status || 'Pending' };
@@ -361,6 +367,11 @@ export const TransactionsScreen = ({ navigation }) => {
                     <Text style={[styles.txnAmount, { color: textPrimary }]}>
                       ₹{Number(txn.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </Text>
+                    {Number(txn.refundedAmount || 0) > 0 && (
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#9333EA', marginTop: 2 }}>
+                        Refunded: ₹{Number(txn.refundedAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </Text>
+                    )}
                     <View style={[styles.statusBadge, { backgroundColor: st.bg }]}>
                       <Text style={[styles.statusBadgeText, { color: st.text }]}>{st.label}</Text>
                     </View>
@@ -534,6 +545,15 @@ export const TransactionsScreen = ({ navigation }) => {
                   ['Date & Time', selectedTxn.transactionDate || selectedTxn.dateTime || '—'],
                   ['Duration / Pass', selectedTxn.daysBooked || 'Access Pass'],
                   ['Amount', `₹${Number(selectedTxn.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
+                  ...(Number(selectedTxn.refundedAmount || 0) > 0
+                    ? [
+                        [
+                          'Refunded Amount',
+                          `-₹${Number(selectedTxn.refundedAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                        ],
+                        ...(selectedTxn.refundId ? [['Refund ID', selectedTxn.refundId]] : []),
+                      ]
+                    : []),
                   ['Status', getStatusStyle(selectedTxn.status).label],
                 ].map(([label, val]) => (
                   <View key={label} style={styles.detailRow}>

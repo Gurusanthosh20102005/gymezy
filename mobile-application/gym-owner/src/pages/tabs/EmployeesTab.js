@@ -58,6 +58,7 @@ export const EmployeesTab = ({ topInset, navigation }) => {
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState(null);
+  const [editingTempEmployee, setEditingTempEmployee] = useState(null);
   const [showTempStaffModal, setShowTempStaffModal] = useState(false);
 
   // Pagination State (SSOT Server Pagination)
@@ -1173,8 +1174,13 @@ export const EmployeesTab = ({ topInset, navigation }) => {
                     onPress={() => {
                       const empToEdit = selectedEmployee;
                       setShowDetailModal(false);
-                      setEditingEmployee(empToEdit);
-                      setShowAddModal(true);
+                      if (empToEdit?.type === 'Temporary' || empToEdit?.type === 'Part-Time') {
+                        setEditingTempEmployee(empToEdit);
+                        setShowTempStaffModal(true);
+                      } else {
+                        setEditingEmployee(empToEdit);
+                        setShowAddModal(true);
+                      }
                     }}
                   >
                     <MaterialIcons name="edit" size={17} color="#FFFFFF" />
@@ -1221,11 +1227,18 @@ export const EmployeesTab = ({ topInset, navigation }) => {
         }}
       />
 
-      {/* 9. Add Temporary / Part-Time Staff Modal */}
+      {/* 9. Add / Edit Temporary / Part-Time Staff Modal */}
       <AddTempStaffModal
         visible={showTempStaffModal}
-        onClose={() => setShowTempStaffModal(false)}
-        onSuccess={() => fetchEmployees()}
+        initialEmployee={editingTempEmployee}
+        onClose={() => {
+          setShowTempStaffModal(false);
+          setEditingTempEmployee(null);
+        }}
+        onSuccess={() => {
+          fetchEmployees();
+          setEditingTempEmployee(null);
+        }}
       />
 
       {/* 10. Role & Status Filter Sheet */}

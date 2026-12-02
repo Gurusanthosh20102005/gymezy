@@ -2,30 +2,37 @@ import mongoose from 'mongoose';
 import { Gym } from '../models/gym.model.js';
 import { Employee } from '../models/employee.model.js';
 import { Membership } from '../models/membership.model.js';
+import { Booking } from '../models/booking.model.js';
 import { Section } from '../models/section.model.js';
-import { Wallet } from '../models/wallet.model.js';
 import { User } from '../models/user.model.js';
 import { PaymentTransaction } from '../models/paymentTransaction.model.js';
+import { Invoice } from '../models/invoice.model.js';
+import { getPlatformConfig } from '../models/platformConfig.model.js';
 import { Banner } from '../models/banner.model.js';
 import { computeBannerDiscount } from '../services/bannerOffer.service.js';
 import { ProrationEngine } from '../services/proration.service.js';
 import {
+  calculateCheckoutTaxSplit,
+  issueTwoInvoicesForTransaction,
+} from '../services/gstInvoice.service.js';
+import {
+  getRazorpayClient,
   createRazorpayOrder,
   verifyCheckoutSignature,
   verifyWebhookSignature,
+  normalizeRazorpayMethodLabel,
 } from '../services/razorpay.service.js';
-import { ENV } from '../config/env.js';
 import { ApiError } from '../utils/apiError.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import {
   createMembership,
+  extendWalkInMembership,
   requestSwitchPlan,
   resolveTargetPlanDetails,
   resolvePlanForPurchase,
   getTrainerFeeForPlan,
 } from './membership.controller.js';
 import { createBooking } from './booking.controller.js';
-import { topUpWallet } from './wallet.controller.js';
 
 const TIER_PRICE_KEYS = {
   Monthly: 'monthly',
@@ -65,18 +72,8 @@ async function resolveAuthenticatedUserId(req, body = {}) {
 }
 
 async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
-  if (flowType === 'WALLET_TOPUP') {
-    const amount = Number(payload.amount);
-    if (!Number.isFinite(amount) || amount < 1 || amount > 100000) {
-      throw ApiError.badRequest('Wallet top-up amount must be between ₹1 and ₹1,00,000.');
-    }
-    const gym = await resolveGymDoc(payload.gymId);
-    return {
-      gym,
-      totalPaise: Math.round(amount * 100),
-      walletAppliedPaise: 0,
-      payablePaise: Math.round(amount * 100),
-    };
+  if (flowType === 'WALLET_TOPUP' || String(payload?.paymentMethod || '').toLowerCase() === 'wallet') {
+    throw ApiError.badRequest('Wallet payments and wallet top-ups are disabled.');
   }
 
   if (flowType === 'MEMBERSHIP_PURCHASE') {
@@ -117,20 +114,11 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
     }
 
     const totalPaise = Math.round((effectiveBasePrice + trainerFee) * 100);
-    let walletAppliedPaise = 0;
-    if (payload.applyWallet || payload.useWallet) {
-      const wallet = await Wallet.findOne({ userId, gymId: gym._id }).select('balancePaise').lean();
-      const avail = wallet?.balancePaise || 0;
-      const requested = payload.appliedWalletAmount != null
-        ? Math.round(Number(payload.appliedWalletAmount) * 100)
-        : avail;
-      walletAppliedPaise = Math.max(0, Math.min(avail, requested, totalPaise));
-    }
     return {
       gym,
       totalPaise,
-      walletAppliedPaise,
-      payablePaise: Math.max(0, totalPaise - walletAppliedPaise),
+      payablePaise: totalPaise,
+      description: `${resolvedPlan.planName || resolvedPlan.membershipTier} Membership`,
     };
   }
 
@@ -138,10 +126,12 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
     const gym = await resolveGymDoc(payload.gymId);
     let baseOnlySubtotal = 0;
     let trainerSubtotal = 0;
+    let description = 'Gym Session Pass';
     if (payload.sectionId) {
-      const section = await Section.findById(payload.sectionId).select('cost').lean();
+      const section = await Section.findById(payload.sectionId).select('cost title').lean();
       if (!section) throw ApiError.notFound('Selected section/batch not found.');
       baseOnlySubtotal = Number(section.cost || 0);
+      description = section.title || 'Group Class Booking';
     } else {
       const daysCount = Array.isArray(payload.customDates) && payload.customDates.length > 0
         ? payload.customDates.length
@@ -154,6 +144,7 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
       }
       baseOnlySubtotal = daysCount * dayPrice;
       trainerSubtotal = daysCount * trainerFee;
+      description = daysCount > 1 ? `Gym Access (${daysCount} Days)` : 'Gym Access (Single Session)';
     }
     let effectiveBaseSubtotal = baseOnlySubtotal;
     if (payload.bannerId && mongoose.Types.ObjectId.isValid(payload.bannerId)) {
@@ -168,17 +159,11 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
     }
     const baseSubtotal = effectiveBaseSubtotal + trainerSubtotal;
     const totalPaise = Math.round(Math.max(0, baseSubtotal) * 100);
-    let walletAppliedPaise = 0;
-    if (payload.applyWallet || payload.useWallet) {
-      const wallet = await Wallet.findOne({ userId, gymId: gym._id }).select('balancePaise').lean();
-      const avail = wallet?.balancePaise || 0;
-      walletAppliedPaise = Math.max(0, Math.min(avail, totalPaise));
-    }
     return {
       gym,
       totalPaise,
-      walletAppliedPaise,
-      payablePaise: Math.max(0, totalPaise - walletAppliedPaise),
+      payablePaise: totalPaise,
+      description,
     };
   }
 
@@ -196,7 +181,7 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
       newPlan: targetPlan,
       gymSettings,
       userWalletBalancePaise: 0,
-      downgradeSettlementPreference: payload.downgradeSettlementPreference || 'WALLET',
+      downgradeSettlementPreference: 'REFUND',
       switchDate: new Date(),
     });
     const totalPaise = Math.round(Number(quote?.financialBreakdown?.netAmountToPayPaise || 0));
@@ -206,8 +191,8 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
     return {
       gym,
       totalPaise,
-      walletAppliedPaise: 0,
       payablePaise: totalPaise,
+      description: `Plan Switch Upgrade to ${targetPlan.tierName || payload.targetTier}`,
     };
   }
 
@@ -215,15 +200,29 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
     const membership = await Membership.findById(payload.membershipId);
     if (!membership) throw ApiError.notFound('Membership not found.');
     const gym = await resolveGymDoc(membership.gymId);
-    const priceKey = TIER_PRICE_KEYS[payload.extendTier];
-    if (!priceKey) throw ApiError.badRequest('Invalid extension tier.');
-    const basePrice = Number(gym.pricingPlans?.[priceKey] || 0);
+    const tierName = payload.extendTier || payload.planTier || membership.membershipTier || 'Monthly';
+    const priceKey = TIER_PRICE_KEYS[tierName];
+    let basePrice = priceKey ? Number(gym.pricingPlans?.[priceKey] || 0) : 0;
+    if (basePrice <= 0 && Array.isArray(gym.customPricingPlans)) {
+      const matched = gym.customPricingPlans.find(
+        (p) =>
+          (payload.planId && (String(p._id) === String(payload.planId) || p.tierId === payload.planId)) ||
+          p.name?.toLowerCase() === String(tierName).toLowerCase()
+      );
+      if (matched) basePrice = Number(matched.price || 0);
+    }
+    if (basePrice <= 0 && membership.pendingRenewalOffer?.amount > 0) {
+      basePrice = Number(membership.pendingRenewalOffer.amount);
+    }
+    if (basePrice <= 0) {
+      throw ApiError.badRequest('Extension plan pricing is not configured.');
+    }
     const totalPaise = Math.round(basePrice * 100);
     return {
       gym,
       totalPaise,
-      walletAppliedPaise: 0,
       payablePaise: totalPaise,
+      description: `Membership Extension (${tierName})`,
     };
   }
 
@@ -255,17 +254,21 @@ function runControllerInternal(controllerFn, { user, params = {}, body = {} }) {
   });
 }
 
-async function fulfillTransaction(txn, userContext) {
+async function fulfillTransaction(txn, userContext, resolvedMethod = 'Razorpay') {
   const payload = txn.draftPayload || {};
+  const methodLabel = resolvedMethod || 'Razorpay';
   const enrichedBody = {
     ...payload,
     userId: txn.userId,
-    paymentMethod: 'Razorpay',
-    paymentMode: 'Razorpay',
+    applyWallet: false,
+    useWallet: false,
+    useWalletBalance: false,
+    paymentMethod: methodLabel,
+    paymentMode: methodLabel,
     transactionId: txn.paymentId,
     payment: {
       ...(payload.payment || {}),
-      method: 'Razorpay',
+      method: methodLabel,
       transactionId: txn.paymentId,
       razorpayOrderId: txn.orderId,
       razorpayPaymentId: txn.paymentId,
@@ -313,15 +316,23 @@ async function fulfillTransaction(txn, userContext) {
     };
   }
 
-  if (txn.flowType === 'WALLET_TOPUP') {
-    const result = await runControllerInternal(topUpWallet, {
+  if (txn.flowType === 'MEMBERSHIP_EXTEND') {
+    const supplierGrossPaise =
+      txn.taxBreakdown?.supplier?.grossAmountPaise ?? txn.amountPaise;
+    const result = await runControllerInternal(extendWalkInMembership, {
       user: userContext,
-      body: enrichedBody,
+      params: { id: payload.membershipId },
+      body: {
+        ...enrichedBody,
+        planTier: payload.extendTier || payload.planTier,
+        amountPaid: Number((supplierGrossPaise / 100).toFixed(2)),
+        paymentMethod: methodLabel,
+      },
     });
     const doc = result.payload?.data;
     return {
-      referenceId: doc?._id || null,
-      referenceModel: 'Wallet',
+      referenceId: doc?._id || payload.membershipId || null,
+      referenceModel: 'Membership',
       data: doc,
     };
   }
@@ -334,45 +345,62 @@ async function fulfillTransaction(txn, userContext) {
  */
 export const createPaymentOrder = async (req, res, next) => {
   try {
-    const { flowType, payload = {} } = req.body || {};
+    const { flowType, payload = {}, idempotencyKey = '' } = req.body || {};
     if (!flowType) throw ApiError.badRequest('flowType is required.');
 
     const userId = await resolveAuthenticatedUserId(req, payload);
     const userDoc = await User.findById(userId).select('fullName email phone').lean();
 
-    const { gym, totalPaise, walletAppliedPaise, payablePaise } =
-      await computeAuthoritativeAmountPaise({ flowType, payload, userId });
-
-    if (payablePaise === 0 && walletAppliedPaise > 0) {
-      // 100% covered by gym wallet; fulfill directly without Razorpay order
-      const fakeTxn = {
-        flowType,
+    if (idempotencyKey) {
+      const existingOrder = await PaymentTransaction.findOne({
+        idempotencyKey: String(idempotencyKey).trim(),
         userId,
-        gymId: gym._id,
-        orderId: `WALLET_${Date.now()}`,
-        paymentId: `WALLET_${Date.now()}`,
-        draftPayload: { ...payload, applyWallet: true, paymentMethod: 'Wallet' },
-      };
-      const fulfilled = await fulfillTransaction(fakeTxn, req.user || { userId });
-      return res.status(200).json(
-        new ApiResponse(200, {
-          walletSettled: true,
-          payablePaise: 0,
-          walletAppliedPaise,
-          totalPaise,
-          data: fulfilled.data,
-        }, 'Settled via Gym Wallet.')
-      );
+        status: { $in: ['CREATED', 'PROCESSING', 'PAID'] },
+      }).lean();
+      if (existingOrder) {
+        const platformConfig = await getPlatformConfig();
+        return res.status(200).json(
+          new ApiResponse(200, {
+            idempotentReplay: true,
+            transactionId: existingOrder._id,
+            orderId: existingOrder.orderId,
+            amountPaise: existingOrder.amountPaise,
+            taxBreakdown: existingOrder.taxBreakdown,
+            currency: existingOrder.currency || 'INR',
+            keyId: process.env.RAZORPAY_KEY_ID || '',
+            prefill: {
+              name: userDoc?.fullName || '',
+              email: userDoc?.email || '',
+              contact: userDoc?.phone || '',
+            },
+            platformState: platformConfig.platformState,
+          }, 'Existing payment order returned.')
+        );
+      }
     }
 
+    const { gym, totalPaise, description } =
+      await computeAuthoritativeAmountPaise({ flowType, payload, userId });
+
+    const platformConfig = await getPlatformConfig();
+    const taxSplit = calculateCheckoutTaxSplit({
+      gymGrossPaise: totalPaise,
+      gym,
+      platformConfig,
+      includeConvenienceFee: true,
+    });
+    const totalPayablePaise = taxSplit.totalCustomerPayablePaise;
+
     const order = await createRazorpayOrder({
-      amountPaise: payablePaise,
+      amountPaise: totalPayablePaise,
       currency: 'INR',
       receipt: `${flowType.slice(0, 10)}_${Date.now()}`,
       notes: {
         flowType,
         gymId: String(gym._id),
         userId: String(userId),
+        supplierGrossPaise: String(taxSplit.supplier.grossAmountPaise),
+        platformFeeGrossPaise: String(taxSplit.platform.grossAmountPaise),
       },
     });
 
@@ -382,11 +410,13 @@ export const createPaymentOrder = async (req, res, next) => {
       gymId: gym._id,
       gymPartnerId: gym.partnerId || '',
       flowType,
-      amountPaise: payablePaise,
-      walletAppliedPaise,
+      idempotencyKey: String(idempotencyKey || '').trim(),
+      amountPaise: totalPayablePaise,
+      walletAppliedPaise: 0,
+      taxBreakdown: taxSplit,
       currency: order.currency || 'INR',
       status: 'CREATED',
-      draftPayload: payload,
+      draftPayload: { ...payload, _invoiceDescription: description },
     });
 
     return res.status(201).json(
@@ -394,11 +424,13 @@ export const createPaymentOrder = async (req, res, next) => {
         walletSettled: false,
         transactionId: txn._id,
         orderId: order.id,
-        amountPaise: payablePaise,
-        walletAppliedPaise,
-        totalPaise,
+        amountPaise: totalPayablePaise,
+        totalPaise: totalPayablePaise,
+        supplierGrossPaise: taxSplit.supplier.grossAmountPaise,
+        platformFeeGrossPaise: taxSplit.platform.grossAmountPaise,
+        taxBreakdown: taxSplit,
         currency: order.currency || 'INR',
-        keyId: ENV.RAZORPAY_KEY_ID,
+        keyId: process.env.RAZORPAY_KEY_ID || '',
         prefill: {
           name: userDoc?.fullName || '',
           email: userDoc?.email || '',
@@ -435,6 +467,12 @@ export const verifyPaymentAndFulfill = async (req, res, next) => {
       throw ApiError.notFound('Payment order not found.');
     }
 
+    // Strict ownership verification when caller is authenticated
+    const callerId = req.user?.userId || req.user?.id || req.user?._id;
+    if (callerId && String(existing.userId) !== String(callerId)) {
+      throw ApiError.forbidden('You are not authorized to verify this payment order.');
+    }
+
     if (existing.status === 'PAID') {
       return res.status(200).json(
         new ApiResponse(200, {
@@ -443,9 +481,26 @@ export const verifyPaymentAndFulfill = async (req, res, next) => {
           paymentId: existing.paymentId,
           referenceId: existing.referenceId,
           referenceModel: existing.referenceModel,
+          supplierInvoiceId: existing.supplierInvoiceId,
+          platformInvoiceId: existing.platformInvoiceId,
         }, 'Payment already verified.')
       );
     }
+
+    // Verify captured/authorized status & exact amount directly with Razorpay
+    const client = getRazorpayClient();
+    const rzpPayment = await client.payments.fetch(razorpay_payment_id);
+    if (!rzpPayment || !['captured', 'authorized'].includes(rzpPayment.status)) {
+      throw ApiError.badRequest(`Razorpay payment is in '${rzpPayment?.status || 'unknown'}' status and cannot be fulfilled.`);
+    }
+    if (rzpPayment.order_id && rzpPayment.order_id !== razorpay_order_id) {
+      throw ApiError.badRequest('Razorpay payment order_id mismatch.');
+    }
+    if (Number(rzpPayment.amount) !== Number(existing.amountPaise)) {
+      throw ApiError.badRequest('Razorpay payment amount mismatch.');
+    }
+
+    const resolvedMethod = normalizeRazorpayMethodLabel(rzpPayment.method);
 
     const lockedTxn = await PaymentTransaction.findOneAndUpdate(
       { orderId: razorpay_order_id, status: { $in: ['CREATED', 'FAILED'] } },
@@ -472,10 +527,31 @@ export const verifyPaymentAndFulfill = async (req, res, next) => {
     }
 
     try {
-      const fulfilled = await fulfillTransaction(lockedTxn, req.user || { userId: lockedTxn.userId });
+      const fulfilled = await fulfillTransaction(
+        lockedTxn,
+        req.user || { userId: lockedTxn.userId },
+        resolvedMethod
+      );
       lockedTxn.status = 'PAID';
       lockedTxn.referenceId = fulfilled.referenceId;
       lockedTxn.referenceModel = fulfilled.referenceModel;
+
+      // Issue strictly separate Supplier (5% or 0%) + Platform (18%) GST invoices
+      const gym = await Gym.findById(lockedTxn.gymId).lean();
+      if (gym && !lockedTxn.supplierInvoiceId) {
+        const { supplierInvoice, platformInvoice } = await issueTwoInvoicesForTransaction({
+          txn: lockedTxn,
+          gym,
+          userId: lockedTxn.userId,
+          referenceId: fulfilled.referenceId,
+          referenceModel: fulfilled.referenceModel,
+          description: lockedTxn.draftPayload?._invoiceDescription || lockedTxn.flowType,
+          taxSplit: lockedTxn.taxBreakdown,
+        });
+        lockedTxn.supplierInvoiceId = supplierInvoice?._id || null;
+        lockedTxn.platformInvoiceId = platformInvoice?._id || null;
+      }
+
       await lockedTxn.save();
 
       return res.status(200).json(
@@ -483,8 +559,12 @@ export const verifyPaymentAndFulfill = async (req, res, next) => {
           transactionId: lockedTxn._id,
           orderId: lockedTxn.orderId,
           paymentId: lockedTxn.paymentId,
+          paymentMethod: resolvedMethod,
           referenceId: fulfilled.referenceId,
           referenceModel: fulfilled.referenceModel,
+          supplierInvoiceId: lockedTxn.supplierInvoiceId,
+          platformInvoiceId: lockedTxn.platformInvoiceId,
+          taxBreakdown: lockedTxn.taxBreakdown,
           data: fulfilled.data,
         }, 'Payment verified and fulfilled successfully.')
       );
@@ -526,10 +606,26 @@ export const handleRazorpayWebhook = async (req, res, next) => {
         );
         if (locked) {
           try {
-            const fulfilled = await fulfillTransaction(locked, { userId: locked.userId });
+            const resolvedMethod = normalizeRazorpayMethodLabel(paymentEntity?.method);
+            const fulfilled = await fulfillTransaction(locked, { userId: locked.userId }, resolvedMethod);
             locked.status = 'PAID';
             locked.referenceId = fulfilled.referenceId;
             locked.referenceModel = fulfilled.referenceModel;
+
+            const gym = await Gym.findById(locked.gymId).lean();
+            if (gym && !locked.supplierInvoiceId) {
+              const { supplierInvoice, platformInvoice } = await issueTwoInvoicesForTransaction({
+                txn: locked,
+                gym,
+                userId: locked.userId,
+                referenceId: fulfilled.referenceId,
+                referenceModel: fulfilled.referenceModel,
+                description: locked.draftPayload?._invoiceDescription || locked.flowType,
+                taxSplit: locked.taxBreakdown,
+              });
+              locked.supplierInvoiceId = supplierInvoice?._id || null;
+              locked.platformInvoiceId = platformInvoice?._id || null;
+            }
             await locked.save();
           } catch (err) {
             locked.status = 'CREATED';
@@ -552,17 +648,83 @@ export const handleRazorpayWebhook = async (req, res, next) => {
           }
         );
       }
-    } else if (eventType === 'refund.processed') {
+    } else if (eventType === 'refund.processed' || eventType === 'refund.failed') {
       const refundEntity = event?.payload?.refund?.entity;
+      const nextRefundStatus = eventType === 'refund.processed' ? 'PROCESSED' : 'FAILED';
       if (refundEntity?.payment_id && refundEntity?.id) {
-        await PaymentTransaction.findOneAndUpdate(
+        const updatedTxn = await PaymentTransaction.findOneAndUpdate(
           { paymentId: refundEntity.payment_id, 'refunds.refundId': refundEntity.id },
-          { $set: { 'refunds.$.status': 'PROCESSED' } }
+          { $set: { 'refunds.$.status': nextRefundStatus } },
+          { new: true }
         );
+        if (updatedTxn && eventType === 'refund.failed') {
+          const validRefunded = (updatedTxn.refunds || [])
+            .filter((r) => r.status !== 'FAILED')
+            .reduce((s, r) => s + (r.amountPaise || 0), 0);
+          updatedTxn.status =
+            validRefunded <= 0
+              ? 'PAID'
+              : validRefunded >= updatedTxn.amountPaise
+              ? 'REFUNDED'
+              : 'PARTIALLY_REFUNDED';
+          await updatedTxn.save();
+        }
+        if (updatedTxn?.referenceId && updatedTxn.referenceModel === 'Booking') {
+          await Booking.updateOne(
+            { _id: updatedTxn.referenceId },
+            { $set: { 'cancellation.refundStatus': nextRefundStatus } }
+          ).catch(() => {});
+        } else if (updatedTxn?.referenceId && updatedTxn.referenceModel === 'Membership') {
+          await Membership.updateOne(
+            { _id: updatedTxn.referenceId },
+            { $set: { 'cancellation.refundStatus': nextRefundStatus } }
+          ).catch(() => {});
+        }
       }
     }
 
     return res.status(200).json({ received: true });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * GET /api/v1/payments/invoices/:referenceId
+ */
+export const getInvoicesByReference = async (req, res, next) => {
+  try {
+    const { referenceId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(referenceId)) {
+      throw ApiError.badRequest('Invalid reference ID.');
+    }
+    const invoices = await Invoice.find({
+      $or: [{ referenceId }, { paymentTransactionId: referenceId }],
+    })
+      .sort({ issuedAt: 1 })
+      .lean();
+    return res.status(200).json(ApiResponse.success({ invoices }, 'Invoices retrieved successfully.'));
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * GET /api/v1/payments/invoices
+ */
+export const listInvoices = async (req, res, next) => {
+  try {
+    const { gymId, userId, documentType, page = 1, limit = 20 } = req.query;
+    const filter = {};
+    if (gymId && mongoose.Types.ObjectId.isValid(gymId)) filter.gymId = gymId;
+    if (userId && mongoose.Types.ObjectId.isValid(userId)) filter.userId = userId;
+    if (documentType) filter.documentType = documentType;
+    const skip = (Math.max(1, Number(page)) - 1) * Math.min(100, Math.max(1, Number(limit)));
+    const [invoices, total] = await Promise.all([
+      Invoice.find(filter).sort({ issuedAt: -1 }).skip(skip).limit(Math.min(100, Number(limit))).lean(),
+      Invoice.countDocuments(filter),
+    ]);
+    return res.status(200).json(ApiResponse.success({ invoices, total }, 'Invoices retrieved.'));
   } catch (err) {
     next(err);
   }

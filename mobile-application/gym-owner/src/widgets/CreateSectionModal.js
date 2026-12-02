@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
 import { AppColors } from '../theme/appTheme';
 import { apiService } from '../services/apiService';
+import { DatePickerField, toIsoDate, formatIsoToDDMMYYYY } from './DatePickerField';
 
 export const SECTION_CATEGORIES = [
   { key: 'yoga', label: 'Yoga', icon: 'self-improvement', color: '#7C3AED' },
@@ -182,27 +183,36 @@ export const CreateSectionModal = ({
   const [isLoadingTrainers, setIsLoadingTrainers] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const resetForm = useCallback(() => {
+    setTitle('');
+    setCategory('yoga');
+    setTrainerId('');
+    setCost('1500');
+    setStartDate(formatToDDMMYYYY(new Date()));
+    setDurationDays('20');
+    setStartTime('06:00 AM');
+    setEndTime('07:00 AM');
+    setActiveDays(['Mon', 'Wed', 'Fri']);
+    setMaxCapacity('25');
+    setDescription('');
+    setInclusions('');
+    setInstructions('');
+    setTrainers([]);
+    setAllEvaluatedTrainers([]);
+    setShowTrainerPicker(false);
+    setShowStartTimePicker(false);
+    setShowEndTimePicker(false);
+  }, []);
+
+  const handleClose = () => {
+    resetForm();
+    onClose?.();
+  };
+
   // Sync form state whenever modal opens or initialSection changes, and clear when closed
   useEffect(() => {
     if (!visible) {
-      setTitle('');
-      setCategory('yoga');
-      setTrainerId('');
-      setCost('1500');
-      setStartDate(formatToDDMMYYYY(new Date()));
-      setDurationDays('20');
-      setStartTime('06:00 AM');
-      setEndTime('07:00 AM');
-      setActiveDays(['Mon', 'Wed', 'Fri']);
-      setMaxCapacity('25');
-      setDescription('');
-      setInclusions('');
-      setInstructions('');
-      setTrainers([]);
-      setAllEvaluatedTrainers([]);
-      setShowTrainerPicker(false);
-      setShowStartTimePicker(false);
-      setShowEndTimePicker(false);
+      resetForm();
       return;
     }
     if (initialSection) {
@@ -240,24 +250,12 @@ export const CreateSectionModal = ({
       );
       setInstructions(initialSection.instructions || '');
     } else {
-      setTitle('');
-      setCategory('yoga');
-      setTrainerId('');
-      setCost('1500');
-      setStartDate(formatToDDMMYYYY(new Date()));
-      setDurationDays('20');
-      setStartTime('06:00 AM');
-      setEndTime('07:00 AM');
-      setActiveDays(['Mon', 'Wed', 'Fri']);
-      setMaxCapacity('25');
-      setDescription('');
-      setInclusions('');
-      setInstructions('');
+      resetForm();
     }
     setShowTrainerPicker(false);
     setShowStartTimePicker(false);
     setShowEndTimePicker(false);
-  }, [visible, initialSection]);
+  }, [visible, initialSection, resetForm]);
 
   // Fetch Available Trainers for the proposed Schedule dynamically
   useEffect(() => {
@@ -355,6 +353,12 @@ export const CreateSectionModal = ({
       return;
     }
 
+    const todayIso = toIsoDate(new Date());
+    if (!initialSection?._id && standardStartDate < todayIso) {
+      Alert.alert('Validation Error', 'Starting date cannot be in the past.');
+      return;
+    }
+
     const daysCount = Math.max(1, Number(durationDays) || 20);
     const calculatedEnd = calculateScheduleEndDate(standardStartDate, daysCount, activeDays) || new Date(standardStartDate);
 
@@ -386,6 +390,7 @@ export const CreateSectionModal = ({
         result = await apiService.createSection(payload);
       }
 
+      resetForm();
       Alert.alert(
         'Success',
         `Section "${payload.title}" has been ${initialSection?._id ? 'updated' : 'published'} successfully!`,
@@ -414,7 +419,7 @@ export const CreateSectionModal = ({
   const subTextCol = isDark ? '#94A3B8' : '#64748B';
 
   return (
-  <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+  <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
     <View style={styles.modalOverlay}>
       <View
@@ -436,7 +441,7 @@ export const CreateSectionModal = ({
               {initialSection ? 'Edit Section' : 'Create New Section'}
             </Text>
           </View>
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+          <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
             <MaterialIcons name="close" size={22} color={subTextCol} />
           </TouchableOpacity>
         </View>
@@ -551,15 +556,13 @@ export const CreateSectionModal = ({
           {/* Start Date & Duration in 2 columns */}
           <View style={styles.rowTwoCols}>
             <View style={[styles.formGroup, { flex: 1.2, marginRight: 8 }]}>
-              <Text style={[styles.inputLabel, { color: textCol }]}>
-                Start Date (DD-MM-YYYY) <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <TextInput
-                style={[styles.textInput, { backgroundColor: inputBg, borderColor: borderCol, color: textCol }]}
-                placeholder="21-10-2026"
-                placeholderTextColor={subTextCol}
-                value={startDate}
-                onChangeText={setStartDate}
+              <DatePickerField
+                label="Start Date"
+                required
+                compact
+                value={parseDDMMYYYYtoStandard(startDate) || toIsoDate(new Date())}
+                minDate={!initialSection?._id ? toIsoDate(new Date()) : undefined}
+                onChange={(iso) => setStartDate(formatIsoToDDMMYYYY(iso))}
               />
             </View>
 
@@ -704,7 +707,7 @@ export const CreateSectionModal = ({
 
         {/* Action Footer */}
         <View style={[styles.footerRow, { borderTopColor: borderCol }]}>
-          <TouchableOpacity onPress={onClose} style={[styles.cancelBtn, { borderColor: borderCol }]}>
+          <TouchableOpacity onPress={handleClose} style={[styles.cancelBtn, { borderColor: borderCol }]}>
             <Text style={[styles.cancelBtnText, { color: subTextCol }]}>Cancel</Text>
           </TouchableOpacity>
 

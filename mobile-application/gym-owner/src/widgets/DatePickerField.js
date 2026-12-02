@@ -48,6 +48,7 @@ export const DatePickerField = ({
   onChange,
   placeholder = 'DD-MM-YYYY',
   compact = false,
+  minDate,
 }) => {
   const { isDark } = useTheme();
   const [open, setOpen] = useState(false);
@@ -183,11 +184,14 @@ export const DatePickerField = ({
                 const iso = toIsoDate(dateObj);
                 const isSelected = iso === value;
                 const isToday = iso === todayIso;
+                const isDisabled = Boolean(minDate && iso < minDate);
                 return (
                   <TouchableOpacity
                     key={iso}
-                    activeOpacity={0.8}
+                    activeOpacity={isDisabled ? 1 : 0.8}
+                    disabled={isDisabled}
                     onPress={() => {
+                      if (isDisabled) return;
                       onChange?.(iso);
                       setOpen(false);
                     }}
@@ -195,6 +199,7 @@ export const DatePickerField = ({
                       styles.dayCell,
                       isSelected && { backgroundColor: palette.accent, borderRadius: 8 },
                       !isSelected && isToday && { borderWidth: 1, borderColor: palette.accent, borderRadius: 8 },
+                      isDisabled && { opacity: 0.35 },
                     ]}
                   >
                     <Text

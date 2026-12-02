@@ -15,6 +15,16 @@ export const transactionService = {
     const response = await apiClient.get(`/gyms/${target}/transactions`, { params });
     return response.data?.data || response.data;
   },
+
+  /**
+   * Fetch GST invoices (Supplier Tax Invoice / Bill of Supply, Platform Convenience Fee Invoice, Credit Notes)
+   * linked to a transaction, booking, or membership reference ID.
+   */
+  getInvoicesByReference: async (referenceId) => {
+    if (!referenceId) return [];
+    const response = await apiClient.get(`/payments/invoices/${referenceId}`);
+    return response.data?.data?.invoices || response.data?.invoices || [];
+  },
 };
 
 export default transactionService;

@@ -12,7 +12,7 @@
 Gymezy enforces a **strict dual-lifecycle model** for membership cancellations based on the member acquisition source (`source: 'WALK_IN'` vs `source: 'APP'`). 
 
 * **Walk-in Members (`WALK_IN`)**: Onboarded directly at the gym reception desk / POS. They do not maintain an active user app account or session. Therefore, cancellation is **executed immediately by the Gym Owner or Operational Admin** at the front desk with a specified refund quote. No bilateral negotiation or customer in-app approval is required.
-* **Online User App Members (`APP`)**: Onboarded via the member-facing mobile/web application with verified digital wallets, stored payment methods, and authenticated user accounts. Cancellation follows a **bilateral negotiation and approval lifecycle** (`MembershipCancellation`) with explicit proration rules and member verification.
+* **Online User App Members (`APP`)**: Onboarded via the member-facing mobile/web application with Razorpay-verified payments and authenticated user accounts. Cancellation follows a **bilateral negotiation and approval lifecycle** (`MembershipCancellation`) with explicit proration rules, direct Razorpay bank/UPI refunds, and GST **Credit Note** (`issueCreditNote`) issuance.
 
 ---
 

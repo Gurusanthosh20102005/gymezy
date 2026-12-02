@@ -14,6 +14,10 @@ import {
   createGymRazorpayAccount,
   getRazorpayPayments,
   executeSettlementTransfer,
+  getPlatformConfigController,
+  updatePlatformConfigController,
+  listPayoutSettlements,
+  generatePayoutSettlement,
 } from '../controllers/admin.controller.js';
 import { getAdminGymsFleet, getGymOptions } from '../controllers/gym.controller.js';
 import {
@@ -56,6 +60,14 @@ router.get('/payments', getAdminTransactions);
 router.get('/razorpay-payments', getRazorpayPayments);
 router.post('/gyms/:id/razorpay-account', createGymRazorpayAccount);
 router.post('/settlements/:transactionId/transfer', executeSettlementTransfer);
+
+// Platform GST & Convenience Fee Configuration
+router.get('/platform-config', getPlatformConfigController);
+router.put('/platform-config', updatePlatformConfigController);
+
+// ECO Partner Payout Settlements (GST TCS 0.5% + TDS 0.1%/5% + B2B Commission Invoice)
+router.get('/payout-settlements', listPayoutSettlements);
+router.post('/payout-settlements/generate', generatePayoutSettlement);
 
 // All Gym Memberships Fleet (Super Admin)
 router.get('/memberships', getAdminAllGymMemberships);

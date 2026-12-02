@@ -7,6 +7,7 @@ import {
   checkPassword,
   validatePositiveNumber,
 } from '../../utils/formValidation';
+import StringTimePicker, { parseTimeStringToMinutes } from '../../components/StringTimePicker';
 import {
   Card,
   Table,
@@ -336,6 +337,7 @@ export const EmployeeManagement = ({
   const [addStep, setAddStep] = useState(1);
   const [isTempStaffModalOpen, setIsTempStaffModalOpen] = useState(false);
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+  const [editModalTab, setEditModalTab] = useState('basic');
   const [detailModalMode, setDetailModalMode] = useState('edit');
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
   const [isDateRangeModalOpen, setIsDateRangeModalOpen] = useState(false);
@@ -627,7 +629,7 @@ export const EmployeeManagement = ({
       (Array.isArray(record.certifications) && record.certifications.length > 0)
     );
     setShowTrainerShowcaseTab(!isTempOrPart || hasShowcaseData);
-
+    setEditModalTab('basic');
     setIsDetailsModalOpen(true);
   };
 
@@ -683,11 +685,11 @@ export const EmployeeManagement = ({
       description: values.description || values.aboutMe || selectedEmployee.description || '',
       aboutMe: values.aboutMe || values.description || selectedEmployee.aboutMe || '',
       servicesOffered: Array.isArray(values.servicesOffered) ? values.servicesOffered : (selectedEmployee.servicesOffered || []),
-      experience: values.experience || (values.experienceYears ? `${values.experienceYears}+ Years` : (selectedEmployee.experience || '')),
+      experience: values.experience || (values.experienceYears ? (/[a-zA-Z]/.test(String(values.experienceYears)) ? String(values.experienceYears).trim() : `${values.experienceYears}+ Years`) : (selectedEmployee.experience || '')),
       certifications: Array.isArray(values.certifications) ? values.certifications : (selectedEmployee.certifications || []),
       languages: Array.isArray(values.languages) ? values.languages : (selectedEmployee.languages || []),
       experienceYears: values.experienceYears !== undefined
-        ? (Number(values.experienceYears) || 0)
+        ? (parseFloat(String(values.experienceYears).replace(/[^0-9.]/g, '')) || 0)
         : (Number(selectedEmployee.experienceYears) || 1),
       previousEmployments: editPrevEmployments
         .filter((pe) => pe.companyName?.trim() || pe.designation?.trim())
@@ -2012,7 +2014,26 @@ export const EmployeeManagement = ({
         styles={{ body: { padding: '10px 20px 18px 20px', maxHeight: '78vh', overflowY: 'auto' } }}
       >
         {selectedEmployee && (
-          <Form form={editEmployeeForm} layout="vertical" disabled={detailModalMode === 'view'} onFinish={handleSaveDetails}>
+          <Form
+            form={editEmployeeForm}
+            layout="vertical"
+            disabled={detailModalMode === 'view'}
+            onFinish={handleSaveDetails}
+            onFinishFailed={({ errorFields }) => {
+              const firstErr = errorFields?.[0]?.errors?.[0] || 'Please fix the highlighted fields before saving.';
+              message.error(firstErr);
+              const firstField = String(errorFields?.[0]?.name?.[0] || '');
+              if (['description', 'aboutMe', 'servicesOffered', 'languages', 'certifications'].includes(firstField)) {
+                setEditModalTab('showcase');
+              } else if (['workingTimeStart', 'workingTimeEnd', 'payAmount'].includes(firstField)) {
+                setEditModalTab('basic');
+              } else if (['specialty', 'experienceYears'].includes(firstField)) {
+                setEditModalTab('professional');
+              } else if (['emergencyName', 'emergencyRel', 'emergencyPhone'].includes(firstField)) {
+                setEditModalTab('emergency');
+              }
+            }}
+          >
             {/* Top Profile Summary Card */}
             <div
               style={{
@@ -2125,7 +2146,8 @@ export const EmployeeManagement = ({
 
             {/* Comprehensive Tabbed Sections */}
             <Tabs
-              defaultActiveKey="basic"
+              activeKey={editModalTab}
+              onChange={setEditModalTab}
               destroyInactiveTabPane={false}
               items={[
                 {
@@ -2321,108 +2343,6 @@ export const EmployeeManagement = ({
                           </Row>
                         </Card>
                       )}
-
-                      {detailRole === 'Manager' && (
-                        <Card
-                          size="small"
-                          style={{
-                            marginBottom: 16,
-                            borderRadius: 'var(--radius-base)',
-                            backgroundColor: isDarkMode ? '#1e1b4b' : '#f5f3ff',
-                            borderColor: isDarkMode ? '#4338ca' : '#c7d2fe',
-                          }}
-                        >
-                          <div style={{ fontWeight: 700, fontSize: 13, color: '#4f46e5', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <LockOutlined /> Manager Portal Login Password
-                          </div>
-                          <div style={{ fontSize: 11.5, color: isDarkMode ? '#c7d2fe' : '#475569', marginBottom: 12 }}>
-                            Set or reset the login password for this Manager. Leave blank to keep existing password.
-                          </div>
-                          <Form.Item
-                            name="password"
-                            label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>New Portal Password (Optional)</span>}
-                            rules={[{ min: 6, message: 'Password must be at least 6 characters' }]}
-                            style={{ marginBottom: 4 }}
-                          >
-                            <Input.Password
-                              placeholder="Leave blank to keep existing password (min 6 characters)"
-                              style={{ height: 40, borderRadius: 'var(--radius-base)', backgroundColor: isDarkMode ? '#1e1e1e' : '#ffffff' }}
-                            />
-                          </Form.Item>
-                        </Card>
-                      )}
-
-                      {/* Automatic System Access (RBAC) */}
-                      <div style={{ marginBottom: 12 }}>
-                        <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155', marginBottom: 8 }}>
-                          System Access Level (Automatic RBAC)
-                        </div>
-                        <div
-                          style={{
-                            padding: '12px 16px',
-                            borderRadius: 'var(--radius-base)',
-                            border: `1px solid ${isDarkMode ? '#262626' : '#e2e8f0'}`,
-                            backgroundColor: isDarkMode ? '#141414' : '#f8fafc',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            flexWrap: 'wrap',
-                            gap: 12,
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                            <div
-                              style={{
-                                width: 38,
-                                height: 38,
-                                borderRadius: 8,
-                                backgroundColor:
-                                  detailAccessType === 'Admin'
-                                    ? 'rgba(114, 46, 209, 0.12)'
-                                    : detailAccessType === 'Employee'
-                                      ? 'rgba(22, 119, 255, 0.12)'
-                                      : isDarkMode ? '#262626' : '#f1f5f9',
-                                color:
-                                  detailAccessType === 'Admin'
-                                    ? '#722ed1'
-                                    : detailAccessType === 'Employee'
-                                      ? '#1677ff'
-                                      : isDarkMode ? '#888888' : '#64748b',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: 18,
-                              }}
-                            >
-                              {detailAccessType === 'Admin' ? (
-                                <CrownOutlined />
-                              ) : detailAccessType === 'Employee' ? (
-                                <TeamOutlined />
-                              ) : (
-                                <CloseCircleOutlined />
-                              )}
-                            </div>
-                            <div>
-                              <div style={{ fontWeight: 700, fontSize: 14, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                                {detailAccessType} Access
-                              </div>
-                              <div style={{ fontSize: 11.5, color: isDarkMode ? '#888888' : '#64748b' }}>
-                                {detailAccessType === 'Admin'
-                                  ? 'Delegated Manager administrative access (governed by permissions above)'
-                                  : detailAccessType === 'Employee'
-                                    ? 'Can check in members, scan QR codes, and view scheduled sessions'
-                                    : 'Staff roster profile only (no app console credentials needed)'}
-                              </div>
-                            </div>
-                          </div>
-                          <Tag
-                            color={detailAccessType === 'Admin' ? 'purple' : detailAccessType === 'Employee' ? 'blue' : 'default'}
-                            style={{ borderRadius: 6, fontWeight: 600, fontSize: 11.5, padding: '2px 10px' }}
-                          >
-                            Automated by Role
-                          </Tag>
-                        </div>
-                      </div>
                     </div>
                   ),
                 },
@@ -2464,13 +2384,7 @@ export const EmployeeManagement = ({
                         </Col>
                         <Col xs={24} sm={10}>
                           <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Years of Experience</span>} name="experienceYears" style={{ marginBottom: 14 }}>
-                            <Select style={{ height: 40 }}>
-                              <Option value={1}>1 Year</Option>
-                              <Option value={2}>2 Years</Option>
-                              <Option value={3}>3-5 Years</Option>
-                              <Option value={5}>5-8 Years</Option>
-                              <Option value={10}>10+ Years</Option>
-                            </Select>
+                            <Input placeholder="e.g. 3 Years" style={{ height: 40, borderRadius: 'var(--radius-base)' }} />
                           </Form.Item>
                         </Col>
                       </Row>
@@ -2640,7 +2554,7 @@ export const EmployeeManagement = ({
                           </Form.Item>
 
                           <Row gutter={16}>
-                            <Col xs={24} sm={12}>
+                            <Col xs={24} sm={14}>
                               <Form.Item
                                 label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Services Offered</span>}
                                 name="servicesOffered"
@@ -2658,16 +2572,7 @@ export const EmployeeManagement = ({
                                 </Select>
                               </Form.Item>
                             </Col>
-                            <Col xs={24} sm={6}>
-                              <Form.Item
-                                label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Experience</span>}
-                                name="experience"
-                                style={{ marginBottom: 14 }}
-                              >
-                                <Input placeholder="e.g. 3+ Years" style={{ height: 40, borderRadius: 'var(--radius-base)' }} />
-                              </Form.Item>
-                            </Col>
-                            <Col xs={24} sm={6}>
+                            <Col xs={24} sm={10}>
                               <Form.Item
                                 label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Languages</span>}
                                 name="languages"
@@ -2725,21 +2630,38 @@ export const EmployeeManagement = ({
                     <div style={{ paddingTop: 8 }}>
                       <Row gutter={16}>
                         <Col xs={24} sm={12}>
-                          <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift Start Time</span>} name="workingTimeStart" initialValue="06:00 AM" style={{ marginBottom: 14 }}>
-                            <Select showSearch placeholder="Select start time" style={{ width: '100%', height: 40 }}>
-                              {SHIFT_TIME_OPTIONS.map((t) => (
-                                <Option key={t} value={t}>{t}</Option>
-                              ))}
-                            </Select>
+                          <Form.Item
+                            label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift Start Time</span>}
+                            name="workingTimeStart"
+                            initialValue="06:00 AM"
+                            rules={[{ required: true, message: 'Select shift start time' }]}
+                            style={{ marginBottom: 14 }}
+                          >
+                            <StringTimePicker placeholder="Select start time" style={{ height: 40 }} />
                           </Form.Item>
                         </Col>
                         <Col xs={24} sm={12}>
-                          <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift End Time</span>} name="workingTimeEnd" initialValue="02:00 PM" style={{ marginBottom: 14 }}>
-                            <Select showSearch placeholder="Select end time" style={{ width: '100%', height: 40 }}>
-                              {SHIFT_TIME_OPTIONS.map((t) => (
-                                <Option key={t} value={t}>{t}</Option>
-                              ))}
-                            </Select>
+                          <Form.Item
+                            label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift End Time</span>}
+                            name="workingTimeEnd"
+                            initialValue="02:00 PM"
+                            dependencies={['workingTimeStart']}
+                            rules={[
+                              { required: true, message: 'Select shift end time' },
+                              ({ getFieldValue }) => ({
+                                validator(_, value) {
+                                  const startMins = parseTimeStringToMinutes(getFieldValue('workingTimeStart'));
+                                  const endMins = parseTimeStringToMinutes(value);
+                                  if (!value || startMins < 0 || endMins > startMins) {
+                                    return Promise.resolve();
+                                  }
+                                  return Promise.reject(new Error('Shift End Time must be after Shift Start Time'));
+                                },
+                              }),
+                            ]}
+                            style={{ marginBottom: 14 }}
+                          >
+                            <StringTimePicker placeholder="Select end time" style={{ height: 40 }} />
                           </Form.Item>
                         </Col>
                       </Row>
@@ -3453,7 +3375,7 @@ export const EmployeeManagement = ({
                 </Form.Item>
 
                 <Row gutter={12}>
-                  <Col xs={24} sm={12}>
+                  <Col xs={24} sm={14}>
                     <Form.Item
                       label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Services Offered</span>}
                       name="servicesOffered"
@@ -3472,20 +3394,7 @@ export const EmployeeManagement = ({
                     </Form.Item>
                   </Col>
 
-                  <Col xs={24} sm={6}>
-                    <Form.Item
-                      label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Experience</span>}
-                      name="experience"
-                      style={{ marginBottom: 12 }}
-                    >
-                      <Input
-                        placeholder="e.g. 3+ Years"
-                        style={{ height: 40, borderRadius: 'var(--radius-base)', backgroundColor: isDarkMode ? '#1e1e1e' : '#ffffff' }}
-                      />
-                    </Form.Item>
-                  </Col>
-
-                  <Col xs={24} sm={6}>
+                  <Col xs={24} sm={10}>
                     <Form.Item
                       label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Languages</span>}
                       name="languages"
@@ -3906,21 +3815,38 @@ export const EmployeeManagement = ({
               </div>
               <Row gutter={12}>
                 <Col xs={24} sm={12}>
-                  <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift Start Time</span>} name="workingTimeStart" initialValue="06:00 AM" style={{ marginBottom: 12 }}>
-                    <Select showSearch placeholder="Select start time" style={{ width: '100%', height: 38 }}>
-                      {SHIFT_TIME_OPTIONS.map((t) => (
-                        <Option key={t} value={t}>{t}</Option>
-                      ))}
-                    </Select>
+                  <Form.Item
+                    label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift Start Time</span>}
+                    name="workingTimeStart"
+                    initialValue="06:00 AM"
+                    rules={[{ required: true, message: 'Select shift start time' }]}
+                    style={{ marginBottom: 12 }}
+                  >
+                    <StringTimePicker placeholder="Select start time" style={{ height: 38 }} />
                   </Form.Item>
                 </Col>
                 <Col xs={24} sm={12}>
-                  <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift End Time</span>} name="workingTimeEnd" initialValue="02:00 PM" style={{ marginBottom: 12 }}>
-                    <Select showSearch placeholder="Select end time" style={{ width: '100%', height: 38 }}>
-                      {SHIFT_TIME_OPTIONS.map((t) => (
-                        <Option key={t} value={t}>{t}</Option>
-                      ))}
-                    </Select>
+                  <Form.Item
+                    label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift End Time</span>}
+                    name="workingTimeEnd"
+                    initialValue="02:00 PM"
+                    dependencies={['workingTimeStart']}
+                    rules={[
+                      { required: true, message: 'Select shift end time' },
+                      ({ getFieldValue }) => ({
+                        validator(_, value) {
+                          const startMins = parseTimeStringToMinutes(getFieldValue('workingTimeStart'));
+                          const endMins = parseTimeStringToMinutes(value);
+                          if (!value || startMins < 0 || endMins > startMins) {
+                            return Promise.resolve();
+                          }
+                          return Promise.reject(new Error('Shift End Time must be after Shift Start Time'));
+                        },
+                      }),
+                    ]}
+                    style={{ marginBottom: 12 }}
+                  >
+                    <StringTimePicker placeholder="Select end time" style={{ height: 38 }} />
                   </Form.Item>
                 </Col>
               </Row>
@@ -4637,12 +4563,22 @@ export const EmployeeManagement = ({
                   <Row gutter={10}>
                     <Col span={12}>
                       <Form.Item label={<span style={{ fontSize: 11 }}>Start Date</span>} name="startDate" rules={[{ required: true, message: 'Select start date' }]} style={{ marginBottom: 4 }}>
-                        <DatePicker format="DD-MM-YYYY" placeholder="DD-MM-YYYY" style={{ width: '100%', height: 38, borderRadius: 'var(--radius-base)' }} />
+                        <DatePicker
+                          format="DD-MM-YYYY"
+                          disabledDate={(current) => current && current.valueOf() < new Date().setHours(0, 0, 0, 0)}
+                          placeholder="DD-MM-YYYY"
+                          style={{ width: '100%', height: 38, borderRadius: 'var(--radius-base)' }}
+                        />
                       </Form.Item>
                     </Col>
                     <Col span={12}>
                       <Form.Item label={<span style={{ fontSize: 11 }}>End Date</span>} name="endDate" rules={[{ required: true, message: 'Select end date' }]} style={{ marginBottom: 4 }}>
-                        <DatePicker format="DD-MM-YYYY" placeholder="DD-MM-YYYY" style={{ width: '100%', height: 38, borderRadius: 'var(--radius-base)' }} />
+                        <DatePicker
+                          format="DD-MM-YYYY"
+                          disabledDate={(current) => current && current.valueOf() < new Date().setHours(0, 0, 0, 0)}
+                          placeholder="DD-MM-YYYY"
+                          style={{ width: '100%', height: 38, borderRadius: 'var(--radius-base)' }}
+                        />
                       </Form.Item>
                     </Col>
                   </Row>

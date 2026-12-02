@@ -2,11 +2,12 @@ import mongoose from 'mongoose';
 import crypto from 'node:crypto';
 import { Membership } from '../models/membership.model.js';
 import { MembershipSwitchRequest } from '../models/membershipSwitchRequest.model.js';
-import { Wallet } from '../models/wallet.model.js';
+import { Invoice } from '../models/invoice.model.js';
 import Employee from '../models/employee.model.js';
 import Counter from '../models/counter.model.js';
 import { ApiError } from '../utils/apiError.js';
 import { refundPaymentForReference } from './razorpay.service.js';
+import { issueCreditNote, issueTwoInvoicesForTransaction } from './gstInvoice.service.js';
 
 const TIER_PRICE_KEYS = {
   Monthly: 'monthly',
@@ -132,12 +133,13 @@ export class ProrationEngine {
     const grossAmountToPayPaise = Math.max(0, newPricePaise - creditPaise);
     const leftoverCreditPaise = Math.max(0, creditPaise - newPricePaise);
 
-    // 4. Wallet application to gross payable
-    const walletDeductionPaise = Math.min(userWalletBalancePaise, grossAmountToPayPaise);
-    const netAmountToPayPaise = grossAmountToPayPaise - walletDeductionPaise;
+    // 4. Direct net payable (Wallet disabled)
+    const walletDeductionPaise = 0;
+    const netAmountToPayPaise = grossAmountToPayPaise;
 
-    // 5. Downgrade policy resolution
-    const policy = downgradeSettlementPreference || gymSettings?.downgradePolicy || 'WALLET';
+    // 5. Downgrade policy resolution (Bank/UPI refund by default, or EXTEND days)
+    const rawPolicy = downgradeSettlementPreference || gymSettings?.downgradePolicy || 'REFUND';
+    const policy = rawPolicy === 'EXTEND' ? 'EXTEND' : 'REFUND';
     let extraDays = 0;
     let effectiveNewDurationDays = newDurationDays;
     let leftoverWalletCreditPaise = 0;
@@ -147,12 +149,8 @@ export class ProrationEngine {
       if (policy === 'EXTEND' && newPerDayCostPaise > 0) {
         extraDays = Math.floor(leftoverCreditPaise / newPerDayCostPaise);
         effectiveNewDurationDays += extraDays;
-        leftoverWalletCreditPaise = leftoverCreditPaise - extraDays * newPerDayCostPaise;
-      } else if (policy === 'REFUND') {
-        leftoverRefundPaise = leftoverCreditPaise;
       } else {
-        // WALLET (Default)
-        leftoverWalletCreditPaise = leftoverCreditPaise;
+        leftoverRefundPaise = leftoverCreditPaise;
       }
     }
 
@@ -252,11 +250,22 @@ export class ProrationEngine {
       const user = request.userId;
       const quote = request.quoteSnapshot;
 
-      // 1. Mark current membership as 'Switched'
+      // 1. Trigger Razorpay Merchant-to-Customer refund BEFORE mutating DB (atomic rollback on failure)
+      if (quote.leftoverCreditPaise > 0 && quote.downgradePolicy === 'REFUND' && currentMembership.source !== 'WALK_IN') {
+        await refundPaymentForReference({
+          referenceId: currentMembership._id,
+          fallbackPaymentId: currentMembership.payment?.razorpayPaymentId || currentMembership.payment?.transactionId,
+          amountPaise: quote.leftoverCreditPaise,
+          reason: `Plan switch downgrade refund (${request.requestId || currentMembership.membershipTier})`,
+          initiatedBy: String(approvedByUser?._id || superAdminUser?._id || 'SYSTEM'),
+        });
+      }
+
+      // 2. Mark current membership as 'Switched'
       currentMembership.status = 'Switched';
       await currentMembership.save(sessionOpt);
 
-      // 2. Calculate new start and end dates
+      // 3. Calculate new start and end dates
       const newStartDate = new Date();
       const newEndDate = new Date(newStartDate);
       newEndDate.setDate(newEndDate.getDate() + quote.effectiveNewDurationDays);
@@ -370,35 +379,72 @@ export class ProrationEngine {
       };
       await currentMembership.save(sessionOpt);
 
-      // 5. Apply Wallet Credit if leftover credit > 0 and policy is WALLET
-      if (quote.leftoverCreditPaise > 0 && quote.downgradePolicy === 'WALLET') {
-        const walletQuery = Wallet.findOne({ userId: user._id, gymId: gym._id });
-        if (session) walletQuery.session(session);
-        let userWallet = await walletQuery;
-        if (!userWallet) {
-          userWallet = new Wallet({
+      // 5. Issue GST Credit Notes / Fresh Tax Invoice for App plan switches
+      if (currentMembership.source !== 'WALK_IN') {
+        const originalSupplierInvoice = await Invoice.findOne({
+          referenceId: currentMembership._id,
+          issuerType: 'SUPPLIER',
+          documentType: { $in: ['TAX_INVOICE', 'BILL_OF_SUPPLY'] },
+        }).lean();
+
+        if (quote.switchType === 'UPGRADE') {
+          if (quote.proRatedCreditPaise > 0) {
+            await issueCreditNote({
+              originalInvoice: originalSupplierInvoice,
+              gym,
+              userId: user._id,
+              referenceId: currentMembership._id,
+              referenceModel: 'Membership',
+              refundGrossPaise: quote.proRatedCreditPaise,
+              reason: `Plan upgrade credit note (${currentMembership.membershipTier} -> ${targetTierNormalized})`,
+            }).catch(() => {});
+          }
+          await issueTwoInvoicesForTransaction({
+            gym,
             userId: user._id,
-            gymId: gym._id,
-            balancePaise: 0,
-            currency: 'INR',
-            history: [],
-          });
+            referenceId: newMembership._id,
+            referenceModel: 'Membership',
+            description: `${targetTierNormalized} Membership (Upgraded Plan)`,
+            taxSplit: {
+              supplier: {
+                documentType: originalSupplierInvoice?.gstRatePercent === 5 ? 'TAX_INVOICE' : 'BILL_OF_SUPPLY',
+                sacCode: '999723',
+                gstRatePercent: originalSupplierInvoice?.gstRatePercent || 0,
+                gstin: originalSupplierInvoice?.supplierGstin || '',
+                placeOfSupplyState: gym.state || 'Tamil Nadu',
+                grossAmountPaise: Math.round(targetTotalAmount * 100),
+                taxableValuePaise:
+                  originalSupplierInvoice?.gstRatePercent === 5
+                    ? Math.round((targetTotalAmount * 100) / 1.05)
+                    : Math.round(targetTotalAmount * 100),
+                totalTaxPaise:
+                  originalSupplierInvoice?.gstRatePercent === 5
+                    ? Math.round(targetTotalAmount * 100) - Math.round((targetTotalAmount * 100) / 1.05)
+                    : 0,
+                cgstPaise:
+                  originalSupplierInvoice?.gstRatePercent === 5
+                    ? Math.floor((Math.round(targetTotalAmount * 100) - Math.round((targetTotalAmount * 100) / 1.05)) / 2)
+                    : 0,
+                sgstPaise:
+                  originalSupplierInvoice?.gstRatePercent === 5
+                    ? (Math.round(targetTotalAmount * 100) - Math.round((targetTotalAmount * 100) / 1.05)) -
+                      Math.floor((Math.round(targetTotalAmount * 100) - Math.round((targetTotalAmount * 100) / 1.05)) / 2)
+                    : 0,
+              },
+              platform: { grossAmountPaise: 0 },
+            },
+          }).catch(() => {});
+        } else if (quote.leftoverCreditPaise > 0 && quote.downgradePolicy === 'REFUND') {
+          await issueCreditNote({
+            originalInvoice: originalSupplierInvoice,
+            gym,
+            userId: user._id,
+            referenceId: currentMembership._id,
+            referenceModel: 'Membership',
+            refundGrossPaise: quote.leftoverCreditPaise,
+            reason: `Plan downgrade refund (${currentMembership.membershipTier} -> ${targetTierNormalized})`,
+          }).catch(() => {});
         }
-
-        const newBalance = userWallet.balancePaise + quote.leftoverCreditPaise;
-        userWallet.balancePaise = newBalance;
-        userWallet.history.push({
-          transactionId: `WAL_${Date.now()}_${crypto.randomInt(100, 999)}`,
-          type: 'CREDIT',
-          source: 'MEMBERSHIP_DOWNGRADE_PRORATION',
-          amountPaise: quote.leftoverCreditPaise,
-          balanceAfterPaise: newBalance,
-          referenceRequestId: request._id,
-          description: `Prorated credit for plan downgrade from ${currentMembership.membershipTier} to ${request.targetTier}`,
-          createdAt: new Date(),
-        });
-
-        await userWallet.save(sessionOpt);
       }
 
       // 6. Mark Switch Request as APPROVED_AND_EXECUTED
@@ -431,26 +477,11 @@ export class ProrationEngine {
       };
     };
 
-    const triggerDowngradeRefundIfNeeded = async (res) => {
-      const leftover = res?.previousMembership?.switchMetadata?.leftoverCreditPaise || 0;
-      const actionTaken = res?.previousMembership?.switchMetadata?.leftoverActionTaken;
-      if (leftover > 0 && actionTaken === 'REFUNDED') {
-        await refundPaymentForReference({
-          referenceId: res.previousMembership._id,
-          amountPaise: leftover,
-          reason: `Plan switch downgrade refund (${res.request?.requestId || res.previousMembership.membershipTier})`,
-          initiatedBy: 'SYSTEM',
-        }).catch((err) => console.warn('Razorpay plan switch downgrade refund warning:', err.message));
-      }
-      return res;
-    };
-
     const topologyType = mongoose.connection?.client?.topology?.description?.type;
     const supportsTransactions = ['ReplicaSetWithPrimary', 'ReplicaSetNoPrimary', 'Sharded'].includes(topologyType);
 
     if (!supportsTransactions) {
-      const res = await runExecution(null);
-      return triggerDowngradeRefundIfNeeded(res);
+      return await runExecution(null);
     }
 
     const session = await mongoose.startSession();
@@ -459,13 +490,12 @@ export class ProrationEngine {
       const result = await runExecution(session);
       await session.commitTransaction();
       session.endSession();
-      return triggerDowngradeRefundIfNeeded(result);
+      return result;
     } catch (error) {
       await session.abortTransaction().catch(() => {});
       session.endSession();
       if (error?.code === 20 || String(error?.message || '').includes('replica set member or mongos')) {
-        const res = await runExecution(null);
-        return triggerDowngradeRefundIfNeeded(res);
+        return await runExecution(null);
       }
       throw error;
     }

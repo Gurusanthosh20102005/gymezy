@@ -701,15 +701,6 @@ export const BookingsTab = ({ topInset, navigation }) => {
                           <Text style={[styles.verifyCheckinBtnText, { color: '#EF4444' }]}>Reject</Text>
                         </TouchableOpacity>
                       </View>
-                    ) : isUpcoming && !isCheckedIn ? (
-                      <TouchableOpacity
-                        style={styles.verifyCheckinBtn}
-                        onPress={() => handleCheckInBooking(b.key)}
-                        activeOpacity={0.8}
-                      >
-                        <MaterialIcons name="qr-code-scanner" size={16} color="#FFFFFF" />
-                        <Text style={styles.verifyCheckinBtnText}>Check In Pass</Text>
-                      </TouchableOpacity>
                     ) : (isCheckedIn || b.status === 'Checked-in') ? (
                       <View style={styles.verifiedPassBadge}>
                         <MaterialIcons

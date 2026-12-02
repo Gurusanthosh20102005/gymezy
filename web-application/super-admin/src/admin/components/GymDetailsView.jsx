@@ -977,7 +977,7 @@ export const GymDetailsView = ({
             <div style={{ padding: '12px 14px', borderRadius: 8, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}` }}>
               <Text type="secondary" style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.02em' }}>SETTLEMENT</Text>
               <div style={{ fontSize: 18, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a', marginTop: 4 }}>
-                {gym.settlementCycle || gym.bankDetails?.payoutSchedule || 'Daily (T+1)'}
+                {gym.settlementCycle || gym.bankDetails?.payoutSchedule || 'Monthly (1 Month)'}
               </div>
             </div>
           </Col>
@@ -1342,7 +1342,7 @@ export const GymDetailsView = ({
                           {bank.branch || '—'}
                         </Descriptions.Item>
                         <Descriptions.Item label="Settlement Schedule">
-                          {gym.settlementCycle || bank.payoutSchedule || '—'}
+                          {gym.settlementCycle || bank.payoutSchedule || 'Monthly (1 Month)'}
                         </Descriptions.Item>
                         <Descriptions.Item label="Platform Commission">
                           <span style={{ fontWeight: 600 }}>{gym.commissionRate ?? gym.platformCommission ?? 10}%</span> on app bookings
@@ -2173,7 +2173,7 @@ export const GymDetailsView = ({
                         <span style={{ fontWeight: 600 }}>{gym.commissionRate ?? gym.platformCommission ?? 10}%</span>
                       </Descriptions.Item>
                       <Descriptions.Item label="Settlement">
-                        <span>{gym.settlementCycle || gym.bankDetails?.payoutSchedule || 'Daily (T+1)'}</span>
+                        <span>{gym.settlementCycle || gym.bankDetails?.payoutSchedule || 'Monthly (1 Month)'}</span>
                       </Descriptions.Item>
                     </Descriptions>
 

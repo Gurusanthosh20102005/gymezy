@@ -2298,14 +2298,16 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                             styles.detailVal,
                             {
                               color:
-                                selectedMember.status === 'Active'
+                                selectedMember.status === 'Cancelled'
+                                  ? (isDark ? '#94A3B8' : '#64748B')
+                                  : selectedMember.status === 'Active'
                                   ? AppColors.secondaryColor
                                   : AppColors.warningAmber,
                               fontWeight: '700',
                             },
                           ]}
                         >
-                          {selectedMember.daysLeft || '—'}
+                          {selectedMember.status === 'Cancelled' ? '-' : (selectedMember.daysLeft || '—')}
                         </Text>
                       </View>
 
@@ -2675,7 +2677,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                       </TouchableOpacity>
                     )}
 
-                    {selectedMember.status !== 'Cancelled' ? (
+                    {selectedMember.status !== 'Cancelled' && (
                       <TouchableOpacity
                         style={[
                           styles.sheetSecondaryBtn,
@@ -2691,21 +2693,6 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                           Cancel Membership
                         </Text>
                       </TouchableOpacity>
-                    ) : (
-                      <View
-                        style={[
-                          styles.sheetSecondaryBtn,
-                          {
-                            borderColor: isDark ? '#334155' : '#E2E8F0',
-                            backgroundColor: isDark ? 'rgba(239, 68, 68, 0.12)' : '#FEF2F2',
-                          },
-                        ]}
-                      >
-                        <MaterialIcons name="block" size={18} color={AppColors.dangerRed} />
-                        <Text style={[styles.sheetSecondaryBtnText, { color: AppColors.dangerRed }]}>
-                          Membership is Cancelled
-                        </Text>
-                      </View>
                     )}
                   </View>
                 </ScrollView>
@@ -3374,21 +3361,31 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                     <Text style={[styles.detailLabel, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                       Refund Quote (₹)
                     </Text>
-                    <TextInput
-                      value={cancelQuoteAmount}
-                      onChangeText={setCancelQuoteAmount}
-                      keyboardType="decimal-pad"
-                      placeholder={`Maximum ₹${Number(selectedCancelRequest.maximumRefundAmount || 0)}`}
-                      placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
-                      style={[
-                        styles.input,
-                        {
-                          color: isDark ? '#FFFFFF' : '#0F172A',
-                          width: 150,
-                          textAlign: 'right',
-                        },
-                      ]}
-                    />
+                    {selectedCancelRequest.status === 'Pending Gym Approval' ? (
+                      <TextInput
+                        value={cancelQuoteAmount}
+                        onChangeText={setCancelQuoteAmount}
+                        keyboardType="decimal-pad"
+                        placeholder={`Maximum ₹${Number(selectedCancelRequest.maximumRefundAmount || 0)}`}
+                        placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+                        style={[
+                          styles.input,
+                          {
+                            color: isDark ? '#FFFFFF' : '#0F172A',
+                            width: 150,
+                            textAlign: 'right',
+                          },
+                        ]}
+                      />
+                    ) : (
+                      <Text style={[styles.detailVal, { color: isDark ? '#FFFFFF' : '#0F172A', fontWeight: '700' }]}>
+                        ₹{Number(
+                          selectedCancelRequest.approvedRefundAmount ??
+                          selectedCancelRequest.currentOffer?.refundAmount ??
+                          (cancelQuoteAmount || 0)
+                        ).toLocaleString('en-IN')}
+                      </Text>
+                    )}
                   </View>
 
                   {/* Workflow Guidance Banner (Exact Web Logic) */}
@@ -3554,6 +3551,19 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                     </Text>
                   </View>
 
+                  {(selectedSwitchRequest.quoteSnapshot?.leftoverCreditPaise || 0) > 0 && (
+                    <View style={styles.detailRow}>
+                      <Text style={[styles.detailLabel, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+                        {selectedSwitchRequest.quoteSnapshot?.downgradePolicy === 'WALLET'
+                          ? 'Wallet Credit to Member'
+                          : 'Refund Amount (to Member)'}
+                      </Text>
+                      <Text style={[styles.detailVal, { color: '#16A34A', fontWeight: '800', fontSize: 15 }]}>
+                        ₹{(((selectedSwitchRequest.quoteSnapshot?.leftoverCreditPaise || 0) / 100).toFixed(2))}
+                      </Text>
+                    </View>
+                  )}
+
                   <View style={styles.detailRow}>
                     <Text style={[styles.detailLabel, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                       Status
@@ -3621,7 +3631,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                         ? 'Pending Gym Admin: Submitted by Manager. Awaiting Gym Admin final approval and execution.'
                         : ['APPROVED', 'APPROVED_AND_EXECUTED', 'COMPLETED'].includes(selectedSwitchRequest.status)
                         ? 'Completed: Plan switch verified and executed. Member pass is updated.'
-                        : `Rejected: ${selectedSwitchRequest.rejectionReason || 'Switch request was declined.'}`}
+                        : `Rejected: ${selectedSwitchRequest.gymApproval?.remarks || selectedSwitchRequest.superAdminApproval?.remarks || selectedSwitchRequest.rejectionReason || selectedSwitchRequest.remarks || 'Switch request was declined.'}`}
                     </Text>
                   </View>
 
@@ -4128,6 +4138,17 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                       ₹{(((switchReqToAccept.quoteSnapshot?.netAmountToPayPaise || 0) / 100).toFixed(2))}
                     </Text>
                   </View>
+
+                  {((switchReqToAccept.quoteSnapshot?.refundAmountPaise || (switchReqToAccept.quoteSnapshot?.downgradePolicy === 'REFUND' ? switchReqToAccept.quoteSnapshot?.leftoverCreditPaise : 0) || 0) > 0) && (
+                    <View style={styles.dialogProrationRow}>
+                      <Text style={{ fontSize: 12.5, color: isDark ? '#94A3B8' : '#64748B' }}>
+                        Refund Amount:
+                      </Text>
+                      <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#D97706' }}>
+                        ₹{(((switchReqToAccept.quoteSnapshot?.refundAmountPaise || switchReqToAccept.quoteSnapshot?.leftoverCreditPaise || 0) / 100).toFixed(2))}
+                      </Text>
+                    </View>
+                  )}
                 </View>
 
                 <Text style={[styles.dialogNoticeText, { color: isDark ? '#94A3B8' : '#64748B' }]}>

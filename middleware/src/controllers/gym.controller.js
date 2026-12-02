@@ -598,7 +598,7 @@ export const onboardGym = asyncHandler(async (req, res) => {
     rescheduleAllowedCount: Number(rescheduleAllowedCount) || 2,
     subscriptionType: subscriptionType || 'Hybrid',
     commissionRate: Number(commissionRate) || 10,
-    settlementCycle: settlementCycle || 'Daily (T+1)',
+    settlementCycle: 'Monthly (1 Month)',
     bankDetails: resolvedBankDetails,
     documents: {
       gstCertificate: structuredGst || {},
@@ -1788,7 +1788,7 @@ const applyChangesToGymDocument = async (gym, changes) => {
   if (changes.panNumber !== undefined) gym.panNumber = changes.panNumber.trim().toUpperCase();
   if (changes.subscriptionType) gym.subscriptionType = changes.subscriptionType;
   if (changes.commissionRate !== undefined) gym.commissionRate = Number(changes.commissionRate);
-  if (changes.settlementCycle) gym.settlementCycle = changes.settlementCycle;
+  if (changes.settlementCycle !== undefined) gym.settlementCycle = 'Monthly (1 Month)';
   if (changes.branches) gym.branches = changes.branches;
   if (changes.aboutText !== undefined) gym.aboutText = changes.aboutText;
 

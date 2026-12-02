@@ -112,6 +112,25 @@ export const TransactionsManagement = () => {
   // Modal State
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+  const [receiptInvoices, setReceiptInvoices] = useState([]);
+  const [loadingInvoices, setLoadingInvoices] = useState(false);
+
+  const openReceiptModal = async (record) => {
+    setSelectedTransaction(record);
+    setIsDetailsModalOpen(true);
+    setReceiptInvoices([]);
+    const refId = record?._id || record?.id;
+    if (!refId) return;
+    setLoadingInvoices(true);
+    try {
+      const invoices = await transactionService.getInvoicesByReference(refId);
+      setReceiptInvoices(Array.isArray(invoices) ? invoices : []);
+    } catch {
+      setReceiptInvoices([]);
+    } finally {
+      setLoadingInvoices(false);
+    }
+  };
 
   // Fetch Transactions from Backend API scoped to this gym
   const fetchTransactions = useCallback(
@@ -205,6 +224,7 @@ export const TransactionsManagement = () => {
       'Customer Email',
       'Date & Time',
       'Amount (INR)',
+      'Refunded (INR)',
       'Payment Mode',
       'Status',
     ];
@@ -219,6 +239,7 @@ export const TransactionsManagement = () => {
       `"${t.customerEmail || ''}"`,
       `"${t.dateTime || t.transactionDate || ''}"`,
       `"${t.amount || '0.00'}"`,
+      `"${Number(t.refundedAmount || 0).toFixed(2)}"`,
       `"${t.paymentMode || ''}"`,
       `"${t.status || ''}"`,
     ]);
@@ -238,73 +259,50 @@ export const TransactionsManagement = () => {
     message.success('Transactions CSV exported successfully!');
   };
 
-  // Status Badge Helper
+  // Status Badge Helper (minimal dot + neutral surface)
   const renderStatusTag = (status) => {
     const s = (status || '').toLowerCase();
+    let dotColor = '#dc2626';
+    let label = status || 'Failed';
+
     if (s === 'completed' || s === 'success') {
-      return (
-        <Tag
-          icon={<CheckCircleOutlined />}
-          style={{
-            backgroundColor: isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#dcfce7',
-            color: '#16a34a',
-            borderColor: isDarkMode ? 'rgba(34, 197, 94, 0.3)' : '#86efac',
-            borderRadius: 6,
-            fontWeight: 700,
-            padding: '2px 8px',
-          }}
-        >
-          Completed
-        </Tag>
-      );
+      dotColor = '#16a34a';
+      label = 'Completed';
+    } else if (s === 'pending') {
+      dotColor = '#d97706';
+      label = 'Pending';
+    } else if (s === 'refunded' || s === 'partially refunded') {
+      dotColor = '#7c3aed';
+      label = s === 'partially refunded' ? 'Partially Refunded' : 'Refunded';
     }
-    if (s === 'pending') {
-      return (
-        <Tag
-          icon={<ClockCircleOutlined />}
-          style={{
-            backgroundColor: isDarkMode ? 'rgba(234, 179, 8, 0.15)' : '#fef9c3',
-            color: '#ca8a04',
-            borderColor: isDarkMode ? 'rgba(234, 179, 8, 0.3)' : '#fde047',
-            borderRadius: 6,
-            fontWeight: 700,
-            padding: '2px 8px',
-          }}
-        >
-          Pending
-        </Tag>
-      );
-    }
-    if (s === 'refunded') {
-      return (
-        <Tag
-          style={{
-            backgroundColor: isDarkMode ? 'rgba(168, 85, 247, 0.15)' : '#f3e8ff',
-            color: '#9333ea',
-            borderColor: isDarkMode ? 'rgba(168, 85, 247, 0.3)' : '#d8b4fe',
-            borderRadius: 6,
-            fontWeight: 700,
-            padding: '2px 8px',
-          }}
-        >
-          Refunded
-        </Tag>
-      );
-    }
+
     return (
-      <Tag
-        icon={<CloseCircleOutlined />}
+      <span
         style={{
-          backgroundColor: isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fee2e2',
-          color: '#dc2626',
-          borderColor: isDarkMode ? 'rgba(239, 68, 68, 0.3)' : '#fca5a5',
-          borderRadius: 6,
-          fontWeight: 700,
-          padding: '2px 8px',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          padding: '3px 10px',
+          borderRadius: 999,
+          fontSize: 12,
+          fontWeight: 600,
+          backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
+          color: isDarkMode ? '#e2e8f0' : '#334155',
+          border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
+          whiteSpace: 'nowrap',
         }}
       >
-        {status || 'Failed'}
-      </Tag>
+        <span
+          style={{
+            width: 6,
+            height: 6,
+            borderRadius: '50%',
+            backgroundColor: dotColor,
+            flexShrink: 0,
+          }}
+        />
+        {label}
+      </span>
     );
   };
 
@@ -323,8 +321,8 @@ export const TransactionsManagement = () => {
               src={isProfilePic ? record.avatar : undefined}
               icon={!isProfilePic ? <UserOutlined style={{ fontSize: 18 }} /> : undefined}
               style={{
-                backgroundColor: isProfilePic ? 'transparent' : isDarkMode ? '#1e1b4b' : '#ede9fe',
-                color: '#6366f1',
+                backgroundColor: isProfilePic ? 'transparent' : isDarkMode ? '#1e293b' : '#f1f5f9',
+                color: isDarkMode ? '#94a3b8' : '#475569',
                 border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
                 flexShrink: 0,
                 display: 'inline-flex',
@@ -383,24 +381,25 @@ export const TransactionsManagement = () => {
             {record.title || 'Gym Session'}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-            <Tag
-              color={record.referenceType === 'MEMBERSHIP' ? 'purple' : 'blue'}
+            <span
               style={{
                 borderRadius: 4,
-                fontSize: 10,
+                fontSize: 11,
                 lineHeight: '16px',
-                padding: '0 6px',
-                fontWeight: 700,
-                margin: 0,
+                padding: '1px 6px',
+                fontWeight: 600,
+                backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                color: isDarkMode ? '#cbd5e1' : '#475569',
+                border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
               }}
             >
               {record.referenceType === 'MEMBERSHIP' ? 'Membership' : 'Booking'}
-            </Tag>
+            </span>
             <span
               style={{
                 fontSize: 11,
                 fontFamily: 'monospace',
-                color: isDarkMode ? '#818cf8' : '#4338ca',
+                color: isDarkMode ? '#94a3b8' : '#64748b',
                 fontWeight: 600,
               }}
             >
@@ -417,7 +416,7 @@ export const TransactionsManagement = () => {
       render: (_, record) => (
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <CreditCardOutlined style={{ color: '#6366f1' }} />
+            <CreditCardOutlined style={{ color: isDarkMode ? '#94a3b8' : '#64748b' }} />
             <span style={{ fontWeight: 600, fontSize: 12.5, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
               {record.paymentMode || 'UPI'}
             </span>
@@ -473,8 +472,9 @@ export const TransactionsManagement = () => {
         <div style={{ textAlign: 'right' }}>
           <div
             style={{
-              fontWeight: 800,
-              fontSize: 15,
+              fontWeight: 700,
+              fontSize: 14.5,
+              fontVariantNumeric: 'tabular-nums',
               color: isDarkMode ? '#ffffff' : '#0f172a',
               letterSpacing: '-0.2px',
             }}
@@ -482,19 +482,13 @@ export const TransactionsManagement = () => {
             ₹ {Number(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
           {record.walletAmountApplied > 0 && (
-            <div style={{ marginTop: 2 }}>
-              <Tag
-                color="orange"
-                style={{
-                  fontSize: 10,
-                  margin: 0,
-                  padding: '0 4px',
-                  borderRadius: 4,
-                  fontWeight: 600,
-                }}
-              >
-                Wallet: -₹{record.walletAmountApplied}
-              </Tag>
+            <div style={{ marginTop: 2, fontSize: 11, fontWeight: 500, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+              Wallet: -₹{record.walletAmountApplied}
+            </div>
+          )}
+          {Number(record.refundedAmount || 0) > 0 && (
+            <div style={{ marginTop: 2, fontSize: 11, fontWeight: 600, color: '#7c3aed' }}>
+              Refunded: ₹{Number(record.refundedAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
           )}
         </div>
@@ -516,19 +510,15 @@ export const TransactionsManagement = () => {
       render: (_, record) => (
         <Button
           size="small"
-          type="primary"
-          ghost
           icon={<EyeOutlined />}
-          onClick={() => {
-            setSelectedTransaction(record);
-            setIsDetailsModalOpen(true);
-          }}
+          onClick={() => openReceiptModal(record)}
           style={{
             borderRadius: 6,
-            fontWeight: 700,
+            fontWeight: 600,
             fontSize: 12,
-            borderColor: '#818cf8',
-            color: isDarkMode ? '#a5b4fc' : '#4338ca',
+            borderColor: isDarkMode ? '#334155' : '#e2e8f0',
+            color: isDarkMode ? '#e2e8f0' : '#334155',
+            backgroundColor: isDarkMode ? '#1e293b' : '#ffffff',
           }}
         >
           Receipt
@@ -575,9 +565,19 @@ export const TransactionsManagement = () => {
             <Title level={3} style={{ margin: 0, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
               Transactions & Payments
             </Title>
-            <Tag color="blue" style={{ fontWeight: 700, borderRadius: 6, padding: '2px 8px' }}>
+            <span
+              style={{
+                fontWeight: 600,
+                fontSize: 12,
+                borderRadius: 6,
+                padding: '2px 8px',
+                backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                color: isDarkMode ? '#cbd5e1' : '#475569',
+                border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
+              }}
+            >
               {gymPartnerId ? `${gymName} (${gymPartnerId})` : gymName}
-            </Tag>
+            </span>
           </div>
           <Text style={{ color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: 13 }}>
             Live collections ledger, member checkout payments, booking passes, and settlement receipts for {gymName}.
@@ -599,10 +599,10 @@ export const TransactionsManagement = () => {
             style={{
               borderRadius: 8,
               height: 38,
-              backgroundColor: '#4338ca',
-              borderColor: '#4338ca',
-              fontWeight: 700,
-              boxShadow: '0 4px 12px rgba(67, 56, 202, 0.25)',
+              backgroundColor: isDarkMode ? '#f8fafc' : '#0f172a',
+              borderColor: isDarkMode ? '#f8fafc' : '#0f172a',
+              color: isDarkMode ? '#0f172a' : '#ffffff',
+              fontWeight: 600,
             }}
           >
             Export Ledger CSV
@@ -643,15 +643,15 @@ export const TransactionsManagement = () => {
               </div>
               <div
                 style={{
-                  width: 44,
-                  height: 44,
+                  width: 40,
+                  height: 40,
                   borderRadius: 10,
-                  backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.15)' : '#e0e7ff',
+                  backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#4f46e5',
-                  fontSize: 20,
+                  color: isDarkMode ? '#94a3b8' : '#475569',
+                  fontSize: 18,
                 }}
               >
                 <DollarOutlined />
@@ -679,29 +679,27 @@ export const TransactionsManagement = () => {
                   style={{
                     fontSize: 22,
                     fontWeight: 800,
-                    color: '#16a34a',
+                    color: isDarkMode ? '#ffffff' : '#0f172a',
                     marginTop: 4,
                   }}
                 >
                   {stats.successfulTransactions}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                  <Tag color="green" style={{ fontSize: 10, lineHeight: '16px', margin: 0, padding: '0 4px', fontWeight: 700 }}>
-                    {stats.successfulPct} Success Rate
-                  </Tag>
+                <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 4 }}>
+                  {stats.successfulPct} Success Rate
                 </div>
               </div>
               <div
                 style={{
-                  width: 44,
-                  height: 44,
+                  width: 40,
+                  height: 40,
                   borderRadius: 10,
-                  backgroundColor: isDarkMode ? 'rgba(34, 197, 94, 0.15)' : '#dcfce7',
+                  backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#16a34a',
-                  fontSize: 20,
+                  color: isDarkMode ? '#94a3b8' : '#475569',
+                  fontSize: 18,
                 }}
               >
                 <CheckCircleOutlined />
@@ -729,29 +727,27 @@ export const TransactionsManagement = () => {
                   style={{
                     fontSize: 22,
                     fontWeight: 800,
-                    color: '#ca8a04',
+                    color: isDarkMode ? '#ffffff' : '#0f172a',
                     marginTop: 4,
                   }}
                 >
                   {stats.pendingTransactions}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                  <Tag color="gold" style={{ fontSize: 10, lineHeight: '16px', margin: 0, padding: '0 4px', fontWeight: 700 }}>
-                    {stats.pendingPct} Pending
-                  </Tag>
+                <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 4 }}>
+                  {stats.pendingPct} Pending
                 </div>
               </div>
               <div
                 style={{
-                  width: 44,
-                  height: 44,
+                  width: 40,
+                  height: 40,
                   borderRadius: 10,
-                  backgroundColor: isDarkMode ? 'rgba(234, 179, 8, 0.15)' : '#fef9c3',
+                  backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#ca8a04',
-                  fontSize: 20,
+                  color: isDarkMode ? '#94a3b8' : '#475569',
+                  fontSize: 18,
                 }}
               >
                 <ClockCircleOutlined />
@@ -779,29 +775,27 @@ export const TransactionsManagement = () => {
                   style={{
                     fontSize: 22,
                     fontWeight: 800,
-                    color: '#dc2626',
+                    color: isDarkMode ? '#ffffff' : '#0f172a',
                     marginTop: 4,
                   }}
                 >
                   {stats.failedTransactions}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                  <Tag color="red" style={{ fontSize: 10, lineHeight: '16px', margin: 0, padding: '0 4px', fontWeight: 700 }}>
-                    {stats.failedPct} Failed
-                  </Tag>
+                <div style={{ fontSize: 11, color: isDarkMode ? '#64748b' : '#94a3b8', marginTop: 4 }}>
+                  {stats.failedPct} Failed
                 </div>
               </div>
               <div
                 style={{
-                  width: 44,
-                  height: 44,
+                  width: 40,
+                  height: 40,
                   borderRadius: 10,
-                  backgroundColor: isDarkMode ? 'rgba(239, 68, 68, 0.15)' : '#fee2e2',
+                  backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#dc2626',
-                  fontSize: 20,
+                  color: isDarkMode ? '#94a3b8' : '#475569',
+                  fontSize: 18,
                 }}
               >
                 <CloseCircleOutlined />
@@ -1167,6 +1161,25 @@ export const TransactionsManagement = () => {
                   <span>-₹ {selectedTransaction.walletAmountApplied}</span>
                 </div>
               )}
+              {Number(selectedTransaction.refundedAmount || 0) > 0 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: '#9333ea',
+                    marginBottom: 6,
+                  }}
+                >
+                  <span>
+                    Refunded Amount{selectedTransaction.refundId ? ` (${selectedTransaction.refundId})` : ''}:
+                  </span>
+                  <span>
+                    -₹ {Number(selectedTransaction.refundedAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+              )}
               <div
                 style={{
                   display: 'flex',
@@ -1183,6 +1196,93 @@ export const TransactionsManagement = () => {
                   ₹ {Number(selectedTransaction.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </span>
               </div>
+            </div>
+
+            <Divider style={{ margin: '14px 0' }} />
+
+            {/* Two-Invoice GST Breakdown & Credit Notes */}
+            <div style={{ marginBottom: 14 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: isDarkMode ? '#94a3b8' : '#64748b',
+                  textTransform: 'uppercase',
+                  marginBottom: 8,
+                  letterSpacing: '0.4px',
+                }}
+              >
+                GST Invoices & Credit Notes
+              </div>
+              {loadingInvoices ? (
+                <div style={{ fontSize: 12, color: '#94a3b8' }}>Loading GST invoice breakdown...</div>
+              ) : receiptInvoices.length === 0 ? (
+                <div style={{ fontSize: 12, color: '#94a3b8' }}>
+                  No GST tax invoices issued for this transaction (e.g. walk-in counter receipt or pending payment).
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {receiptInvoices.map((inv) => {
+                    const isCredit = inv.invoiceType === 'CREDIT_NOTE';
+                    const isPlatform = inv.invoiceType === 'PLATFORM_TAX_INVOICE';
+                    const tagColor = isCredit ? 'purple' : isPlatform ? 'geekblue' : 'green';
+                    const typeLabel =
+                      inv.invoiceType === 'TAX_INVOICE'
+                        ? 'Supplier Tax Invoice (5% GST)'
+                        : inv.invoiceType === 'BILL_OF_SUPPLY'
+                        ? 'Supplier Bill of Supply (0% GST)'
+                        : inv.invoiceType === 'PLATFORM_TAX_INVOICE'
+                        ? 'Platform Convenience Fee Invoice (18% GST)'
+                        : inv.invoiceType === 'CREDIT_NOTE'
+                        ? 'GST Credit Note'
+                        : inv.invoiceType;
+                    return (
+                      <div
+                        key={inv._id || inv.invoiceNumber}
+                        style={{
+                          padding: '10px 12px',
+                          borderRadius: 8,
+                          backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
+                          border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
+                          fontSize: 12,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                          <Tag color={tagColor} style={{ margin: 0, fontWeight: 700 }}>
+                            {typeLabel}
+                          </Tag>
+                          <code style={{ fontSize: 11, fontWeight: 700 }}>{inv.invoiceNumber}</code>
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 4, marginTop: 6 }}>
+                          <div>
+                            <span style={{ color: '#94a3b8' }}>Issuer:</span>{' '}
+                            <strong>{inv.issuer?.legalName || '-'}</strong>
+                            {inv.issuer?.gstin ? ` (${inv.issuer.gstin})` : ' (Unregistered)'}
+                          </div>
+                          <div>
+                            <span style={{ color: '#94a3b8' }}>SAC / Supply:</span>{' '}
+                            <strong>{inv.sacCode || '-'}</strong> • {inv.placeOfSupplyState || '-'}
+                          </div>
+                          <div>
+                            <span style={{ color: '#94a3b8' }}>Taxable:</span>{' '}
+                            <strong>₹{((inv.taxableValuePaise || 0) / 100).toFixed(2)}</strong>
+                          </div>
+                          <div>
+                            <span style={{ color: '#94a3b8' }}>
+                              CGST ({inv.cgstRatePercent || 0}%) + SGST ({inv.sgstRatePercent || 0}%):
+                            </span>{' '}
+                            <strong>₹{((inv.totalTaxPaise || 0) / 100).toFixed(2)}</strong>
+                          </div>
+                        </div>
+                        <div style={{ marginTop: 4, fontWeight: 700, textAlign: 'right' }}>
+                          {isCredit ? 'Credit Total: -' : 'Invoice Total: '}₹
+                          {((inv.grossAmountPaise || 0) / 100).toFixed(2)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <Divider style={{ margin: '14px 0' }} />

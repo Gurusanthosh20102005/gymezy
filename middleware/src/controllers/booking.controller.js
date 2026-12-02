@@ -14,6 +14,8 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { findOrCreateWalkInCustomer } from '../utils/walkInHelper.js';
 import { isBookingCompleted, evaluateBookingStatus, calculateBookingCancellationQuote } from '../services/bookingProration.service.js';
 import { refundPaymentForReference } from '../services/razorpay.service.js';
+import { Invoice } from '../models/invoice.model.js';
+import { issueCreditNote } from '../services/gstInvoice.service.js';
 import { Banner } from '../models/banner.model.js';
 import { computeBannerDiscount } from '../services/bannerOffer.service.js';
 
@@ -992,6 +994,33 @@ export const cancelBooking = asyncHandler(async (req, res) => {
 
   // Case A: Pre-start cancellation (now < startDate) OR Walk-in direct cancellation by Gym Owner
   if (!quote.requiresGymApproval || isWalkIn || callerIsOwner) {
+    let rzpRefund = null;
+    if (quote.refundAmount > 0 && booking.source !== 'WALK_IN') {
+      rzpRefund = await refundPaymentForReference({
+        referenceId: booking._id,
+        fallbackPaymentId: booking.payment?.razorpayPaymentId || booking.payment?.transactionId,
+        amountPaise: Math.round(Number(quote.refundAmount) * 100),
+        reason: (reason || '').trim() || 'Pre-start booking cancellation',
+        initiatedBy: String(req.user?._id || 'USER'),
+      });
+      const origInv = await Invoice.findOne({
+        referenceId: booking._id,
+        issuerType: 'SUPPLIER',
+        documentType: { $in: ['TAX_INVOICE', 'BILL_OF_SUPPLY'] },
+      }).lean();
+      const gymDoc = await Gym.findById(booking.gymId).lean();
+      await issueCreditNote({
+        originalInvoice: origInv,
+        gym: gymDoc,
+        userId: booking.userId,
+        referenceId: booking._id,
+        referenceModel: 'Booking',
+        refundGrossPaise: Math.round(Number(quote.refundAmount) * 100),
+        retentionFeePaise: Math.round(Number(quote.deductedAmount || 0) * 100),
+        reason: (reason || '').trim() || 'Pre-start booking cancellation',
+      }).catch(() => {});
+    }
+
     booking.status = 'Cancelled';
     booking.cancellation = {
       cancelledAt: now,
@@ -1000,7 +1029,13 @@ export const cancelBooking = asyncHandler(async (req, res) => {
       deductedAmount: quote.deductedAmount,
       consumedDays: quote.consumedDays,
       totalDays: quote.totalDays,
-      refundStatus: quote.refundAmount > 0 ? 'INITIATED' : 'NONE',
+      refundStatus: rzpRefund
+        ? rzpRefund.status === 'processed'
+          ? 'PROCESSED'
+          : 'INITIATED'
+        : quote.refundAmount > 0 && booking.source === 'WALK_IN'
+        ? 'INITIATED'
+        : 'NONE',
       cancellationStatus: 'DIRECT_CANCELLED',
       requestedAt: now,
       reviewedAt: now,
@@ -1009,15 +1044,6 @@ export const cancelBooking = asyncHandler(async (req, res) => {
     };
 
     await booking.save();
-
-    if (quote.refundAmount > 0) {
-      await refundPaymentForReference({
-        referenceId: booking._id,
-        amountPaise: Math.round(Number(quote.refundAmount) * 100),
-        reason: booking.cancellation.reason || 'Pre-start booking cancellation',
-        initiatedBy: String(req.user?._id || 'USER'),
-      }).catch((err) => console.warn('Razorpay booking refund warning:', err.message));
-    }
 
     // Synchronize section enrolledCount strictly from real active bookings
     if (booking.sectionId) {
@@ -1099,25 +1125,49 @@ export const reviewBookingCancellation = asyncHandler(async (req, res) => {
   const upperAction = action.toUpperCase();
 
   if (upperAction === 'ACCEPT') {
+    // Trigger automated Razorpay refund BEFORE cancelling booking (atomic rollback on failure)
+    let rzpRefund = null;
+    if (booking.cancellation.refundAmount > 0 && booking.source !== 'WALK_IN') {
+      rzpRefund = await refundPaymentForReference({
+        referenceId: booking._id,
+        fallbackPaymentId: booking.payment?.razorpayPaymentId || booking.payment?.transactionId,
+        amountPaise: Math.round(Number(booking.cancellation.refundAmount) * 100),
+        reason: booking.cancellation.reason || 'Booking cancellation approved',
+        initiatedBy: String(req.user?._id || 'GYM_OWNER'),
+      });
+      const origInv = await Invoice.findOne({
+        referenceId: booking._id,
+        issuerType: 'SUPPLIER',
+        documentType: { $in: ['TAX_INVOICE', 'BILL_OF_SUPPLY'] },
+      }).lean();
+      const gymDoc = await Gym.findById(booking.gymId).lean();
+      await issueCreditNote({
+        originalInvoice: origInv,
+        gym: gymDoc,
+        userId: booking.userId,
+        referenceId: booking._id,
+        referenceModel: 'Booking',
+        refundGrossPaise: Math.round(Number(booking.cancellation.refundAmount) * 100),
+        retentionFeePaise: Math.round(Number(booking.cancellation.deductedAmount || 0) * 100),
+        reason: booking.cancellation.reason || 'Booking cancellation approved',
+      }).catch(() => {});
+    }
+
     booking.status = 'Cancelled';
     booking.cancellation.cancelledAt = now;
     booking.cancellation.reviewedAt = now;
     booking.cancellation.reviewedBy = req.user?._id || null;
     booking.cancellation.cancellationStatus = 'APPROVED';
-    booking.cancellation.refundStatus = booking.cancellation.refundAmount > 0 ? 'INITIATED' : 'NONE';
+    booking.cancellation.refundStatus = rzpRefund
+      ? rzpRefund.status === 'processed'
+        ? 'PROCESSED'
+        : 'INITIATED'
+      : booking.cancellation.refundAmount > 0 && booking.source === 'WALK_IN'
+      ? 'INITIATED'
+      : 'NONE';
     booking.cancellation.rejectionReason = '';
 
     await booking.save();
-
-    // Trigger automated Razorpay refund if paid via Razorpay
-    if (booking.cancellation.refundAmount > 0) {
-      await refundPaymentForReference({
-        referenceId: booking._id,
-        amountPaise: Math.round(Number(booking.cancellation.refundAmount) * 100),
-        reason: booking.cancellation.reason || 'Booking cancellation approved',
-        initiatedBy: String(req.user?._id || 'GYM_OWNER'),
-      }).catch((err) => console.warn('Razorpay booking refund warning:', err.message));
-    }
 
     // Synchronize section capacity from real active bookings
     if (booking.sectionId) {

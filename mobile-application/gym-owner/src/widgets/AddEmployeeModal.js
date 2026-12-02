@@ -20,6 +20,7 @@ import { AppColors } from '../theme/appTheme';
 import { useToast } from './CustomScaffoldMessage';
 import { useAuth } from '../context/AuthContext';
 import { apiService } from '../services/apiService';
+import { ClockTimePickerModal } from './ClockTimePickerModal';
 import { pickImageFromDevice, capturePhotoFromCamera } from '../utils/filePickerUtils';
 import {
   validateName,
@@ -28,6 +29,7 @@ import {
   checkPassword,
   sanitizeMobile,
   regionFromCountryCode,
+  validateTimeRange,
 } from '../utils/formValidation';
 
 export const ROLE_OPTIONS = [
@@ -314,27 +316,10 @@ export const AddEmployeeModal = ({
           String(initialEmployee.trainerPricing?.singleSession ?? initialEmployee.personalTrainingFee?.singleSession ?? 0)
         );
       } else {
-        const initialR = defaultRole === 'Manager' ? 'Manager (Operational Admin)' : (defaultRole || ROLE_OPTIONS[0]);
-        setRole(initialR);
-        if (isManagerRole(initialR)) {
-          setAccessType('Admin');
-        }
-        setPassword('');
-        setShowPassword(false);
-        setShowRoleDropdown(false);
-        setShowGenderDropdown(false);
-        setWorkingTimeStart('06:00 AM');
-        setWorkingTimeEnd('02:00 PM');
-        setWorkingDays(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
-        setPayType('Monthly');
-        setShowPayTypeDropdown(false);
-        setPayAmount('25000');
-        setTrainerMonthly('0');
-        setTrainerQuarterly('0');
-        setTrainerHalfYearly('0');
-        setTrainerAnnual('0');
-        setTrainerSingleSession('0');
+        resetForm();
       }
+    } else {
+      resetForm();
     }
   }, [visible, defaultRole, initialEmployee]);
 
@@ -354,6 +339,7 @@ export const AddEmployeeModal = ({
     setName('');
     const initialR = defaultRole === 'Manager' ? 'Manager (Operational Admin)' : (defaultRole || ROLE_OPTIONS[0]);
     setRole(initialR);
+    setGender('Male');
     setCountryCode('+91');
     setPhone('');
     setEmail('');
@@ -388,6 +374,25 @@ export const AddEmployeeModal = ({
     setEmergencyRelation('Spouse');
     setPersonalDocs([]);
     setTrainerCerts([]);
+    setWorkingTimeStart('06:00 AM');
+    setWorkingTimeEnd('02:00 PM');
+    setShiftTimePickerTarget(null);
+    setWorkingDays(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+    setPayType('Monthly');
+    setShowPayTypeDropdown(false);
+    setPayAmount('25000');
+    setTrainerMonthly('0');
+    setTrainerQuarterly('0');
+    setTrainerHalfYearly('0');
+    setTrainerAnnual('0');
+    setTrainerSingleSession('0');
+    setShowAttachDocModal(false);
+    setAttachCategory('employment');
+    setAttachDocType('Experience Letter');
+    setShowDocTypeDropdown(false);
+    setAttachDocNum('');
+    setAttachDocFile(null);
+    setAttachDocError('');
   };
 
   const handleAddPrevEmployment = () => {
@@ -581,6 +586,9 @@ export const AddEmployeeModal = ({
 
     const emergPhoneRes = validateMobile(emergencyPhone, countryCode);
     if (!emergPhoneRes.valid) nextErrors.emergencyPhone = emergPhoneRes.message;
+
+    const timeRes = validateTimeRange(workingTimeStart, workingTimeEnd, 'Shift Start Time', 'Shift End Time');
+    if (!timeRes.valid) nextErrors.workingTimeEnd = timeRes.message;
 
     if (isTrainer) {
       const words = (aboutMe || '').trim().split(/\s+/).filter(Boolean).length;
@@ -1720,7 +1728,6 @@ export const AddEmployeeModal = ({
                           {workingTimeStart || '06:00 AM'}
                         </Text>
                       </View>
-                      <MaterialIcons name="keyboard-arrow-down" size={18} color={isDark ? '#94A3B8' : '#64748B'} />
                     </TouchableOpacity>
                   </View>
                   <View style={{ flex: 1 }}>
@@ -1737,7 +1744,7 @@ export const AddEmployeeModal = ({
                           flexDirection: 'row',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                          borderColor: errors.workingTimeEnd ? '#EF4444' : isDark ? AppColors.darkBorder : '#E2E8F0',
                           backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
                         },
                       ]}
@@ -1748,10 +1755,14 @@ export const AddEmployeeModal = ({
                           {workingTimeEnd || '02:00 PM'}
                         </Text>
                       </View>
-                      <MaterialIcons name="keyboard-arrow-down" size={18} color={isDark ? '#94A3B8' : '#64748B'} />
                     </TouchableOpacity>
                   </View>
                 </View>
+                {errors.workingTimeEnd && (
+                  <Text style={{ fontSize: 11, color: '#EF4444', marginTop: -6, marginBottom: 10 }}>
+                    {errors.workingTimeEnd}
+                  </Text>
+                )}
 
                 <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', fontSize: 12, marginBottom: 6 }]}>
                   Assigned Working Days
@@ -2733,85 +2744,27 @@ export const AddEmployeeModal = ({
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Shift Time Selector Modal */}
-      <Modal
+      {/* Shift Time Clock Picker Modal */}
+      <ClockTimePickerModal
         visible={Boolean(shiftTimePickerTarget)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShiftTimePickerTarget(null)}
-      >
-        <TouchableOpacity
-          activeOpacity={1}
-          onPress={() => setShiftTimePickerTarget(null)}
-          style={{
-            flex: 1,
-            backgroundColor: 'rgba(15, 23, 42, 0.55)',
-            justifyContent: 'center',
-            alignItems: 'center',
-            padding: 20,
-          }}
-        >
-          <View
-            onStartShouldSetResponder={() => true}
-            style={{
-              width: '100%',
-              maxWidth: 360,
-              borderRadius: 16,
-              padding: 16,
-              backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
-              borderWidth: 1,
-              borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-            }}
-          >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <Text style={{ fontSize: 15, fontWeight: '700', color: isDark ? '#FFFFFF' : '#0F172A' }}>
-                {shiftTimePickerTarget === 'start' ? 'Select Shift Start Time' : 'Select Shift End Time'}
-              </Text>
-              <TouchableOpacity onPress={() => setShiftTimePickerTarget(null)}>
-                <MaterialIcons name="close" size={20} color={isDark ? '#94A3B8' : '#64748B'} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={{ maxHeight: 320 }} showsVerticalScrollIndicator={false}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {[
-                  '05:00 AM', '05:30 AM', '06:00 AM', '06:30 AM', '07:00 AM', '07:30 AM',
-                  '08:00 AM', '08:30 AM', '09:00 AM', '09:30 AM', '10:00 AM', '10:30 AM',
-                  '11:00 AM', '11:30 AM', '12:00 PM', '12:30 PM', '01:00 PM', '01:30 PM',
-                  '02:00 PM', '02:30 PM', '03:00 PM', '03:30 PM', '04:00 PM', '04:30 PM',
-                  '05:00 PM', '05:30 PM', '06:00 PM', '06:30 PM', '07:00 PM', '07:30 PM',
-                  '08:00 PM', '08:30 PM', '09:00 PM', '09:30 PM', '10:00 PM', '10:30 PM',
-                ].map((slot) => {
-                  const activeVal = shiftTimePickerTarget === 'start' ? workingTimeStart : workingTimeEnd;
-                  const isActive = activeVal === slot;
-                  return (
-                    <TouchableOpacity
-                      key={slot}
-                      onPress={() => {
-                        if (shiftTimePickerTarget === 'start') setWorkingTimeStart(slot);
-                        else setWorkingTimeEnd(slot);
-                        setShiftTimePickerTarget(null);
-                      }}
-                      style={{
-                        width: '31%',
-                        paddingVertical: 10,
-                        borderRadius: 8,
-                        alignItems: 'center',
-                        borderWidth: 1,
-                        borderColor: isActive ? AppColors.primaryColor : (isDark ? AppColors.darkBorder : '#E2E8F0'),
-                        backgroundColor: isActive ? AppColors.primaryColor : (isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC'),
-                      }}
-                    >
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: isActive ? '#FFFFFF' : (isDark ? '#E2E8F0' : '#334155') }}>
-                        {slot}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </ScrollView>
-          </View>
-        </TouchableOpacity>
-      </Modal>
+        title={shiftTimePickerTarget === 'start' ? 'Select Shift Start Time' : 'Select Shift End Time'}
+        value={shiftTimePickerTarget === 'start' ? workingTimeStart : workingTimeEnd}
+        onCancel={() => setShiftTimePickerTarget(null)}
+        onConfirm={(selectedTime) => {
+          const nextStart = shiftTimePickerTarget === 'start' ? selectedTime : workingTimeStart;
+          const nextEnd = shiftTimePickerTarget === 'end' ? selectedTime : workingTimeEnd;
+          if (shiftTimePickerTarget === 'start') setWorkingTimeStart(selectedTime);
+          else setWorkingTimeEnd(selectedTime);
+          const timeCheck = validateTimeRange(nextStart, nextEnd, 'Shift Start Time', 'Shift End Time');
+          setErrors((prev) => {
+            const next = { ...prev };
+            if (!timeCheck.valid) next.workingTimeEnd = timeCheck.message;
+            else delete next.workingTimeEnd;
+            return next;
+          });
+          setShiftTimePickerTarget(null);
+        }}
+      />
 
       {/* Attach Document Modal */}
       <Modal

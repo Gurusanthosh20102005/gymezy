@@ -50,12 +50,6 @@ const fetchUserGym = async (user) => {
       return Gym.findById(emp.gymId).select('-auditHistory -documents -galleryPhotos -images');
     }
   }
-  if (user.role === USER_ROLES.SUPER_ADMIN) {
-    return (
-      (await Gym.findOne({ partnerId: 'GYM1' }).select('-auditHistory -documents -galleryPhotos -images')) ||
-      (await Gym.findOne({}).select('-auditHistory -documents -galleryPhotos -images'))
-    );
-  }
   return null;
 };
 
@@ -120,7 +114,6 @@ export const login = asyncHandler(async (req, res) => {
     if (
       requestedRole === USER_ROLES.GYM_OWNER &&
       user.role !== USER_ROLES.GYM_OWNER &&
-      user.role !== USER_ROLES.SUPER_ADMIN &&
       user.role !== USER_ROLES.MANAGER &&
       user.role !== 'MANAGER'
     ) {

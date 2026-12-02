@@ -61,10 +61,34 @@ const paymentTransactionSchema = new mongoose.Schema(
         'MEMBERSHIP_EXTEND',
         'PLAN_SWITCH_UPGRADE',
         'BOOKING_PASS',
-        'WALLET_TOPUP',
       ],
       required: true,
       index: true,
+    },
+    idempotencyKey: {
+      type: String,
+      trim: true,
+      default: '',
+      index: true,
+    },
+    taxBreakdown: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
+    supplierInvoiceId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Invoice',
+      default: null,
+    },
+    platformInvoiceId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Invoice',
+      default: null,
+    },
+    creditNoteIds: {
+      type: [mongoose.Schema.Types.ObjectId],
+      ref: 'Invoice',
+      default: [],
     },
     referenceId: {
       type: mongoose.Schema.Types.ObjectId,

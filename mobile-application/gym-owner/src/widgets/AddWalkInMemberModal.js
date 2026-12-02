@@ -24,7 +24,7 @@ import { apiService } from '../services/apiService';
 import { pickImageFromDevice, capturePhotoFromCamera } from '../utils/filePickerUtils';
 import { getGymMembershipPlans } from '../utils/planUtils';
 import { DropdownSelect } from './DropdownSelect';
-import { DatePickerField } from './DatePickerField';
+import { DatePickerField, toIsoDate } from './DatePickerField';
 import {
   validatePersonName,
   validatePhone,
@@ -149,6 +149,8 @@ export const AddWalkInMemberModal = ({
   useEffect(() => {
     if (visible) {
       loadTrainers();
+    } else {
+      handleReset();
     }
   }, [visible, loadTrainers]);
 
@@ -306,7 +308,10 @@ export const AddWalkInMemberModal = ({
       visible={visible}
       animationType="slide"
       transparent
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        handleReset();
+        onClose?.();
+      }}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -336,7 +341,14 @@ export const AddWalkInMemberModal = ({
                 </Text>
               </View>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <TouchableOpacity
+              onPress={() => {
+                handleReset();
+                onClose?.();
+              }}
+              style={styles.closeBtn}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
               <MaterialIcons name="close" size={22} color={isDark ? '#94A3B8' : '#64748B'} />
             </TouchableOpacity>
           </View>
@@ -517,6 +529,7 @@ export const AddWalkInMemberModal = ({
               <DatePickerField
                 label="Membership Start Date"
                 value={startDate}
+                minDate={toIsoDate(new Date())}
                 onChange={setStartDate}
               />
 
@@ -651,7 +664,10 @@ export const AddWalkInMemberModal = ({
                 styles.cancelBtn,
                 { borderColor: isDark ? AppColors.darkBorder : '#CBD5E1' },
               ]}
-              onPress={onClose}
+              onPress={() => {
+                handleReset();
+                onClose?.();
+              }}
               disabled={isSubmitting}
             >
               <Text style={[styles.cancelBtnText, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
