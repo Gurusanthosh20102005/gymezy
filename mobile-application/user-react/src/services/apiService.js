@@ -2,11 +2,18 @@ import { NativeModules } from 'react-native';
 import { getCloudApiUrl, ACTIVE_ENV, ENV_TARGETS } from '../config/envConfig';
 
 const BACKEND_PORT = 5001;
-const CURRENT_MAC_IP = '192.168.0.101';
-const LOCAL_WIFI_IP = '192.168.0.101';
+const CURRENT_MAC_IP = '192.168.0.11';
+const LOCAL_WIFI_IP = '192.168.0.11';
 
 const getMetroHost = () => {
   try {
+    const serverHost = NativeModules?.PlatformConstants?.ServerHost;
+    if (serverHost && typeof serverHost === 'string') {
+      const host = serverHost.split(':')[0];
+      if (host && host !== 'localhost' && host !== '127.0.0.1') {
+        return host;
+      }
+    }
     const scriptURL = NativeModules?.SourceCode?.scriptURL;
     if (scriptURL) {
       const match = scriptURL.match(/^(?:https?|exp):\/\/([^:/]+)/);
