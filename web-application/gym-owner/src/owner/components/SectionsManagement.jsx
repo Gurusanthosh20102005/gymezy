@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import StringTimePicker from '../../components/StringTimePicker';
 import {
   Card,
   Row,
@@ -1131,28 +1132,7 @@ export const SectionsManagement = () => {
                 label="Daily Start Time"
                 rules={[{ required: true, message: 'Select start time' }]}
               >
-                <Select
-                  size="large"
-                  style={{ borderRadius: 'var(--radius-base)' }}
-                  onChange={(newStart) => {
-                    const startMins = parseTimeToMinutes(newStart);
-                    const endMins = parseTimeToMinutes(form.getFieldValue('endTime'));
-                    if (startMins >= 0 && (endMins < 0 || endMins <= startMins)) {
-                      const nextSlot =
-                        TIME_SLOTS.find((s) => parseTimeToMinutes(s) >= startMins + 60) ||
-                        TIME_SLOTS.find((s) => parseTimeToMinutes(s) > startMins);
-                      if (nextSlot) {
-                        form.setFieldValue('endTime', nextSlot);
-                      }
-                    }
-                  }}
-                >
-                  {TIME_SLOTS.slice(0, -1).map((slot) => (
-                    <Option key={slot} value={slot}>
-                      {slot}
-                    </Option>
-                  ))}
-                </Select>
+                <StringTimePicker size="large" style={{ borderRadius: 'var(--radius-base)' }} />
               </Form.Item>
             </Col>
 
@@ -1175,16 +1155,7 @@ export const SectionsManagement = () => {
                   }),
                 ]}
               >
-                <Select size="large" style={{ borderRadius: 'var(--radius-base)' }}>
-                  {TIME_SLOTS.filter((slot) => {
-                    const startMins = parseTimeToMinutes(watchedStartTime);
-                    return startMins < 0 || parseTimeToMinutes(slot) > startMins;
-                  }).map((slot) => (
-                    <Option key={slot} value={slot}>
-                      {slot}
-                    </Option>
-                  ))}
-                </Select>
+                <StringTimePicker size="large" style={{ borderRadius: 'var(--radius-base)' }} />
               </Form.Item>
             </Col>
           </Row>
@@ -1227,17 +1198,34 @@ export const SectionsManagement = () => {
           {/* Row 3: Starting Date, Duration, Estimated End Date, Weekly Schedule */}
           <Row gutter={14}>
             <Col xs={12} md={5}>
-              <Form.Item
-                name="startDate"
-                label="Starting Date"
-                rules={[{ required: true, message: 'Select start date' }]}
-              >
-                <Input
-                  type="date"
-                  size="large"
-                  style={{ borderRadius: 'var(--radius-base)' }}
-                />
-              </Form.Item>
+              {(() => {
+                const now = new Date();
+                const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                return (
+                  <Form.Item
+                    name="startDate"
+                    label="Starting Date"
+                    rules={[
+                      { required: true, message: 'Select start date' },
+                      () => ({
+                        validator(_, value) {
+                          if (!editingSection && value && value < todayIso) {
+                            return Promise.reject(new Error('Starting date cannot be in the past'));
+                          }
+                          return Promise.resolve();
+                        },
+                      }),
+                    ]}
+                  >
+                    <Input
+                      type="date"
+                      min={editingSection ? undefined : todayIso}
+                      size="large"
+                      style={{ borderRadius: 'var(--radius-base)' }}
+                    />
+                  </Form.Item>
+                );
+              })()}
             </Col>
 
             <Col xs={12} md={5}>

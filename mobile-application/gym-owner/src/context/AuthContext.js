@@ -139,6 +139,13 @@ export const AuthProvider = ({ children }) => {
     setIsLoading(true);
     try {
       const response = await apiService.login({ identifier, password });
+      const userRole = response?.user?.role;
+      if (userRole !== 'GYM_OWNER' && userRole !== 'MANAGER') {
+        return {
+          success: false,
+          message: 'Access denied. This app is reserved for registered Gym Owners and Managers.',
+        };
+      }
       setUser(response.user);
       setGym(response.gym);
       setToken(response.token);

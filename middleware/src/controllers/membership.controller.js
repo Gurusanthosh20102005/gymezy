@@ -5,6 +5,9 @@ import { Attendance } from '../models/attendance.model.js';
 import { MembershipSwitchRequest } from '../models/membershipSwitchRequest.model.js';
 import { MembershipCancellation } from '../models/membershipCancellation.model.js';
 import { Wallet } from '../models/wallet.model.js';
+import { PaymentTransaction } from '../models/paymentTransaction.model.js';
+import { Invoice } from '../models/invoice.model.js';
+import { issueCreditNote } from '../services/gstInvoice.service.js';
 import Gym from '../models/gym.model.js';
 import Employee from '../models/employee.model.js';
 import User, { USER_ROLES } from '../models/user.model.js';
@@ -24,7 +27,7 @@ import {
 } from '../utils/fuzzySearchEngine.js';
 import { findOrCreateWalkInCustomer } from '../utils/walkInHelper.js';
 import { sanitizeDocument } from '../utils/responseTransformer.js';
-import { refundPaymentForReference } from '../services/razorpay.service.js';
+import { refundPaymentForReference, fetchRazorpayPaymentMethod } from '../services/razorpay.service.js';
 import { Banner } from '../models/banner.model.js';
 import { computeBannerDiscount } from '../services/bannerOffer.service.js';
 
@@ -216,14 +219,6 @@ export const createMembership = async (req, res, next) => {
       }
       if (trainer.status !== 'Active') {
         throw ApiError.badRequest('Selected trainer is currently inactive.');
-      }
-
-      // If the plan has restricted assigned trainers, ensure this trainer is allowed
-      if (resolvedPlan.assignedTrainers.length > 0) {
-        const allowedTrainerIds = resolvedPlan.assignedTrainers.map((t) => String(t._id || t));
-        if (!allowedTrainerIds.includes(String(trainer._id))) {
-          throw ApiError.badRequest('Selected trainer is not assigned to this membership plan.');
-        }
       }
 
       trainerFee = getTrainerFeeForPlan(trainer, resolvedPlan.membershipTier, resolvedPlan.paidMonths);
@@ -686,6 +681,74 @@ export const getGymMemberships = async (req, res, next) => {
       .limit(Number(limit))
       .lean();
 
+    const refIds = memberships.map((m) => m._id);
+    const payIds = memberships
+      .map((m) => m.payment?.transactionId)
+      .filter((id) => id && String(id).startsWith('pay_'));
+
+    const refundByRefId = new Map();
+    const refundByPayId = new Map();
+    if (refIds.length > 0 || payIds.length > 0) {
+      const orClauses = [];
+      if (refIds.length > 0) orClauses.push({ referenceId: { $in: refIds } });
+      if (payIds.length > 0) orClauses.push({ paymentId: { $in: payIds } });
+
+      const refundedTxns = await PaymentTransaction.find({
+        $or: orClauses,
+        'refunds.0': { $exists: true },
+      })
+        .select('referenceId paymentId refunds')
+        .lean();
+
+      for (const ptx of refundedTxns) {
+        const refundedPaise = (ptx.refunds || [])
+          .filter((r) => r.status !== 'FAILED')
+          .reduce((sum, r) => sum + (Number(r.amountPaise) || 0), 0);
+        if (refundedPaise <= 0) continue;
+        const amt = Number((refundedPaise / 100).toFixed(2));
+        if (ptx.referenceId) refundByRefId.set(String(ptx.referenceId), amt);
+        if (ptx.paymentId) refundByPayId.set(String(ptx.paymentId), amt);
+      }
+    }
+
+    const enrichedMemberships = await Promise.all(
+      memberships.map(async (m) => {
+        const ptxAmt =
+          refundByRefId.get(String(m._id)) ||
+          (m.payment?.transactionId ? refundByPayId.get(String(m.payment.transactionId)) : 0) ||
+          0;
+        const switchAmt =
+          m.switchMetadata?.leftoverActionTaken === 'REFUNDED' && Number(m.switchMetadata?.leftoverCreditPaise || 0) > 0
+            ? Number((Number(m.switchMetadata.leftoverCreditPaise) / 100).toFixed(2))
+            : 0;
+        const cancelAmt =
+          (m.payment?.status === 'Refunded' || ['APPROVED', 'REFUNDED'].includes(m.cancellation?.status)) &&
+          Number(m.cancellation?.refundAmount || 0) > 0
+            ? Number(m.cancellation.refundAmount)
+            : 0;
+        const refundedAmount = ptxAmt > 0 ? ptxAmt : Math.max(switchAmt, cancelAmt);
+
+        let paymentObj = m.payment;
+        if (
+          (m.payment?.method === 'Razorpay' || m.payment?.method === 'Online') &&
+          typeof m.payment?.transactionId === 'string' &&
+          m.payment.transactionId.startsWith('pay_')
+        ) {
+          const resolved = await fetchRazorpayPaymentMethod(m.payment.transactionId);
+          if (resolved && resolved !== 'Razorpay') {
+            paymentObj = { ...m.payment, method: resolved };
+            Membership.updateOne({ _id: m._id }, { $set: { 'payment.method': resolved } }).catch(() => {});
+          }
+        }
+
+        return {
+          ...m,
+          payment: paymentObj,
+          refundedAmount: Number(refundedAmount.toFixed(2)),
+        };
+      })
+    );
+
     const now = new Date();
     const in30Days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
@@ -707,7 +770,7 @@ export const getGymMemberships = async (req, res, next) => {
     ]);
 
     return res.status(200).json(ApiResponse.success({
-      memberships,
+      memberships: enrichedMemberships,
       total,
       summary: {
         total: totalMembers,
@@ -1175,6 +1238,16 @@ export const cancelMembership = async (req, res, next) => {
         }
       }
 
+      if (isUpcoming && totalPaid > 0 && membership.source !== 'WALK_IN') {
+        await refundPaymentForReference({
+          referenceId: membership._id,
+          fallbackPaymentId: membership.payment?.razorpayPaymentId || membership.payment?.transactionId,
+          amountPaise: Math.round(Number(totalPaid) * 100),
+          reason: reason || 'Pre-activation membership cancellation',
+          initiatedBy: String(req.user?._id || 'SYSTEM'),
+        });
+      }
+
       membership.status = 'Cancelled';
       membership.cancellation = {
         cancelledAt: now,
@@ -1226,15 +1299,6 @@ export const cancelMembership = async (req, res, next) => {
           approvedRefundAmount: totalPaid,
           completedAt: now,
         });
-      }
-
-      if (isUpcoming && totalPaid > 0) {
-        await refundPaymentForReference({
-          referenceId: membership._id,
-          amountPaise: Math.round(Number(totalPaid) * 100),
-          reason: reason || 'Pre-activation membership cancellation',
-          initiatedBy: String(req.user?._id || 'SYSTEM'),
-        }).catch((err) => console.warn('Razorpay pre-activation membership refund warning:', err.message));
       }
 
       const populated = await Membership.findById(membership._id)
@@ -1318,6 +1382,16 @@ export const requestCancellationNegotiation = async (req, res, next) => {
     if (isUpcoming) {
       const totalPaid = Number(membership.pricing?.totalAmount || 0);
 
+      if (isUpcoming && totalPaid > 0 && membership.source !== 'WALK_IN') {
+        await refundPaymentForReference({
+          referenceId: membership._id,
+          fallbackPaymentId: membership.payment?.razorpayPaymentId || membership.payment?.transactionId,
+          amountPaise: Math.round(Number(totalPaid) * 100),
+          reason: reason || 'Pre-activation membership cancellation',
+          initiatedBy: String(req.user?._id || 'SYSTEM'),
+        });
+      }
+
       membership.status = 'Cancelled';
       membership.cancellation = {
         cancelledAt: now,
@@ -1369,15 +1443,6 @@ export const requestCancellationNegotiation = async (req, res, next) => {
         approvedRefundAmount: totalPaid,
         completedAt: now,
       });
-
-      if (totalPaid > 0) {
-        await refundPaymentForReference({
-          referenceId: membership._id,
-          amountPaise: Math.round(Number(totalPaid) * 100),
-          reason: reason || 'Pre-activation membership cancellation',
-          initiatedBy: String(req.user?._id || 'USER'),
-        }).catch((err) => console.warn('Razorpay pre-activation membership refund warning:', err.message));
-      }
 
       return res.status(200).json(
         ApiResponse.success(
@@ -1561,6 +1626,34 @@ export const gymAcceptCancellation = async (req, res, next) => {
       throw ApiError.badRequest(`Deduction must be between 0 and ${negotiation.maximumRefundAmount}.`);
     }
     const refundAmount = Math.round((negotiation.maximumRefundAmount - deductionAmount) * 100) / 100;
+    if (refundAmount > 0) {
+      const targetMembership = await Membership.findById(negotiation.membershipId).select('source payment gymId userId');
+      if (targetMembership && targetMembership.source !== 'WALK_IN') {
+        await refundPaymentForReference({
+          referenceId: negotiation.membershipId,
+          fallbackPaymentId: targetMembership.payment?.razorpayPaymentId || targetMembership.payment?.transactionId,
+          amountPaise: Math.round(Number(refundAmount) * 100),
+          reason: negotiation.reason || 'Membership cancellation approved',
+          initiatedBy: String(req.user?._id || 'GYM_OWNER'),
+        });
+        const origInv = await Invoice.findOne({
+          referenceId: negotiation.membershipId,
+          issuerType: 'SUPPLIER',
+          documentType: { $in: ['TAX_INVOICE', 'BILL_OF_SUPPLY'] },
+        }).lean();
+        const gymDoc = await Gym.findById(targetMembership.gymId).lean();
+        await issueCreditNote({
+          originalInvoice: origInv,
+          gym: gymDoc,
+          userId: targetMembership.userId,
+          referenceId: negotiation.membershipId,
+          referenceModel: 'Membership',
+          refundGrossPaise: Math.round(Number(refundAmount) * 100),
+          retentionFeePaise: Math.round(Number(deductionAmount || 0) * 100),
+          reason: negotiation.reason || 'Membership cancellation refund',
+        }).catch(() => {});
+      }
+    }
     negotiation.status = 'COMPLETED';
     negotiation.approvedRefundAmount = refundAmount;
     negotiation.completedAt = new Date();
@@ -1578,14 +1671,6 @@ export const gymAcceptCancellation = async (req, res, next) => {
       { _id: negotiation.membershipId },
       { $set: { status: 'Cancelled', cancellation: { cancelledAt: new Date(), reason: negotiation.reason } } }
     );
-    if (refundAmount > 0) {
-      await refundPaymentForReference({
-        referenceId: negotiation.membershipId,
-        amountPaise: Math.round(Number(refundAmount) * 100),
-        reason: negotiation.reason || 'Membership cancellation approved',
-        initiatedBy: String(req.user?._id || 'GYM_OWNER'),
-      }).catch((err) => console.warn('Razorpay membership refund warning:', err.message));
-    }
     return res.status(200).json(ApiResponse.success(negotiation, 'Cancellation accepted and refund approved.'));
   } catch (error) {
     next(error);
@@ -1625,6 +1710,34 @@ export const memberRespondCancellationOffer = async (req, res, next) => {
       message: String(req.body.message || '').trim(),
     });
     if (action === 'ACCEPT') {
+      if (negotiation.currentOffer.refundAmount > 0) {
+        const targetMembership = await Membership.findById(negotiation.membershipId).select('source payment gymId userId');
+        if (targetMembership && targetMembership.source !== 'WALK_IN') {
+          await refundPaymentForReference({
+            referenceId: negotiation.membershipId,
+            fallbackPaymentId: targetMembership.payment?.razorpayPaymentId || targetMembership.payment?.transactionId,
+            amountPaise: Math.round(Number(negotiation.currentOffer.refundAmount) * 100),
+            reason: negotiation.reason || 'Member accepted cancellation refund offer',
+            initiatedBy: String(req.user?._id || 'USER'),
+          });
+          const origInv = await Invoice.findOne({
+            referenceId: negotiation.membershipId,
+            issuerType: 'SUPPLIER',
+            documentType: { $in: ['TAX_INVOICE', 'BILL_OF_SUPPLY'] },
+          }).lean();
+          const gymDoc = await Gym.findById(targetMembership.gymId).lean();
+          await issueCreditNote({
+            originalInvoice: origInv,
+            gym: gymDoc,
+            userId: targetMembership.userId,
+            referenceId: negotiation.membershipId,
+            referenceModel: 'Membership',
+            refundGrossPaise: Math.round(Number(negotiation.currentOffer.refundAmount) * 100),
+            retentionFeePaise: Math.round(Number(negotiation.currentOffer.deductionAmount || 0) * 100),
+            reason: negotiation.reason || 'Membership cancellation refund',
+          }).catch(() => {});
+        }
+      }
       negotiation.status = 'COMPLETED';
       negotiation.approvedRefundAmount = negotiation.currentOffer.refundAmount;
       negotiation.completedAt = new Date();
@@ -1633,14 +1746,6 @@ export const memberRespondCancellationOffer = async (req, res, next) => {
         { _id: negotiation.membershipId },
         { $set: { status: 'Cancelled', cancellation: { cancelledAt: new Date(), reason: negotiation.reason } } }
       );
-      if (negotiation.approvedRefundAmount > 0) {
-        await refundPaymentForReference({
-          referenceId: negotiation.membershipId,
-          amountPaise: Math.round(Number(negotiation.approvedRefundAmount) * 100),
-          reason: negotiation.reason || 'Member accepted cancellation refund offer',
-          initiatedBy: String(req.user?._id || 'USER'),
-        }).catch((err) => console.warn('Razorpay accepted-offer membership refund warning:', err.message));
-      }
     } else {
       negotiation.status = 'PENDING_GYM_APPROVAL';
     }
@@ -1961,7 +2066,8 @@ export const getGymSwitchRequests = async (req, res, next) => {
 export const gymActionReviewSwitchRequest = async (req, res, next) => {
   try {
     const { requestId } = req.params;
-    const { action, remarks = '' } = req.body;
+    const { action, remarks: rawRemarks, rejectionReason } = req.body;
+    const remarks = rawRemarks || rejectionReason || '';
 
     if (!action || !['ACCEPT', 'REJECT'].includes(action)) {
       throw ApiError.badRequest("Valid action ('ACCEPT' or 'REJECT') is required.");
@@ -2078,7 +2184,8 @@ export const getAdminSwitchRequests = async (req, res, next) => {
 export const superAdminActionReviewSwitchRequest = async (req, res, next) => {
   try {
     const { requestId } = req.params;
-    const { action, remarks = '' } = req.body;
+    const { action, remarks: rawRemarks, rejectionReason } = req.body;
+    const remarks = rawRemarks || rejectionReason || '';
 
     if (!action || !['APPROVE', 'REJECT'].includes(action)) {
       throw ApiError.badRequest("Valid action ('APPROVE' or 'REJECT') is required.");

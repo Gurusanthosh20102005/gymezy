@@ -390,6 +390,30 @@ export const OverviewTab = ({
                   : gym.city
                 : gym?.fullAddress || 'Partner Location'}
             </Text>
+            {isManager && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                <View
+                  style={{
+                    paddingHorizontal: 7,
+                    paddingVertical: 2,
+                    borderRadius: 6,
+                    backgroundColor: isDark ? 'rgba(59, 130, 246, 0.18)' : '#EFF6FF',
+                    borderWidth: 1,
+                    borderColor: isDark ? 'rgba(59, 130, 246, 0.35)' : '#BFDBFE',
+                  }}
+                >
+                  <Text style={{ fontSize: 10, fontWeight: '700', color: isDark ? '#93C5FD' : '#2563EB' }}>
+                    Manager Role
+                  </Text>
+                </View>
+                <Text
+                  style={{ fontSize: 11.5, fontWeight: '600', color: isDark ? '#CBD5E1' : '#475569', flexShrink: 1 }}
+                  numberOfLines={1}
+                >
+                  {user?.fullName || user?.name || 'Manager'}
+                </Text>
+              </View>
+            )}
           </View>
         </View>
 

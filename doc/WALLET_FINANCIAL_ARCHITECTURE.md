@@ -1,6 +1,9 @@
 # Gym-Specific Wallet & Financial Ledger Architecture
 
-This document specifies the multi-tenant wallet architecture and financial ledger engine for the **GYMEZY** platform.
+> [!WARNING]
+> **DEPRECATED / REMOVED**: The Wallet payment & downgrade-credit concept (`WALLET_TOPUP`, wallet balance deductions at checkout, and wallet credit on plan downgrades/cancellations) has been **removed** across the middleware and all web/mobile UIs. All online (`APP`) refunds and plan downgrades now refund directly to the customer's bank/UPI/card via Razorpay upon Gym Owner approval, and `WALK_IN` flows remain counter-settled. See [`doc/RAZORPAY_PAYMENT_ARCHITECTURE.md`](./RAZORPAY_PAYMENT_ARCHITECTURE.md) for the active billing, GST two-invoice, refund, and ECO settlement architecture.
+
+This historical document specifies the prior multi-tenant wallet architecture and financial ledger engine for the **GYMEZY** platform.
 
 ---
 

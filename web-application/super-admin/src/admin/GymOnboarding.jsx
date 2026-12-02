@@ -371,7 +371,7 @@ const INITIAL_FORM_DATA = {
   subscriptionPrice: 4999,
   subscriptionStatus: 'Active',
   commissionRate: 10,
-  settlementCycle: 'Daily (T+1)',
+  settlementCycle: 'Monthly (1 Month)',
   accountHolder: '',
   bankName: '',
   accountNumber: '',
@@ -1131,7 +1131,7 @@ export const GymOnboarding = () => {
         subscriptionPrice: formData.subscriptionPrice !== '' && formData.subscriptionPrice != null ? Number(formData.subscriptionPrice) : undefined,
         subscriptionStatus: formData.subscriptionStatus || 'Active',
         commissionRate: formData.commissionRate !== '' && formData.commissionRate != null ? Number(formData.commissionRate) : 10,
-        settlementCycle: formData.settlementCycle || 'Daily (T+1)',
+        settlementCycle: 'Monthly (1 Month)',
         logo: formData.logo || formData.coverPhoto,
         coverPhoto: formData.logo || formData.coverPhoto,
         image: formData.logo || formData.coverPhoto,
@@ -2986,14 +2986,11 @@ export const GymOnboarding = () => {
                         Settlement Cycle
                       </div>
                       <Select
-                        value={formData.settlementCycle || 'Daily (T+1)'}
-                        onChange={(val) => handleFieldChange('settlementCycle', val)}
+                        value="Monthly (1 Month)"
+                        disabled
                         style={{ width: '100%', height: 40 }}
                       >
-                        <Option value="Daily (T+1)">Daily (T+1)</Option>
-                        <Option value="Weekly (Mon)">Weekly (Mon)</Option>
-                        <Option value="Bi-Weekly">Bi-Weekly</Option>
-                        <Option value="Monthly">Monthly</Option>
+                        <Option value="Monthly (1 Month)">Monthly (1 Month)</Option>
                       </Select>
                     </Col>
                   </Row>

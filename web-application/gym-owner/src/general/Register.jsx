@@ -478,7 +478,7 @@ const INITIAL_FORM_DATA = {
 
   subscriptionType: 'Hybrid',
   commissionRate: 10,
-  settlementCycle: 'Daily (T+1)',
+  settlementCycle: 'Monthly (1 Month)',
   accountHolder: '',
   bankName: '',
   accountNumber: '',
@@ -1121,7 +1121,7 @@ export const Register = () => {
 
         subscriptionType: formData.subscriptionType,
         commissionRate: Number(formData.commissionRate),
-        settlementCycle: formData.settlementCycle,
+        settlementCycle: 'Monthly (1 Month)',
 
         accountHolder: formData.accountHolder.trim(),
         bankName: formData.bankName.trim(),

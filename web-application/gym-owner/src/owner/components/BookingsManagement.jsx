@@ -1564,6 +1564,7 @@ export const BookingsManagement = ({
               </div>
               <DatePicker
                 format="DD-MM-YYYY"
+                disabledDate={(current) => current && current.valueOf() < new Date().setHours(0, 0, 0, 0)}
                 placeholder="Click to pick and add a session date (DD-MM-YYYY)"
                 style={{ width: '100%', height: 40, marginBottom: 10, borderRadius: 'var(--radius-base)' }}
                 onChange={(d) => {
@@ -1605,6 +1606,7 @@ export const BookingsManagement = ({
               >
                 <DatePicker
                   format="DD-MM-YYYY"
+                  disabledDate={(current) => current && current.valueOf() < new Date().setHours(0, 0, 0, 0)}
                   placeholder="DD-MM-YYYY"
                   style={{ width: '100%', height: 42, borderRadius: 'var(--radius-base)' }}
                 />

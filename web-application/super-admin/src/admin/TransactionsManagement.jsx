@@ -7,6 +7,10 @@ import {
   Table,
   Tag,
   Modal,
+  Form,
+  InputNumber,
+  Row,
+  Col,
   Pagination,
   Typography,
   message,
@@ -31,6 +35,8 @@ import {
   InfoCircleOutlined,
   UserOutlined,
   ShopOutlined,
+  SettingOutlined,
+  AuditOutlined,
 } from '@ant-design/icons';
 import { useTheme } from '../theme/ThemeContext';
 import { useDebounce } from '../hooks/useDebounce';
@@ -82,6 +88,99 @@ export const TransactionsManagement = () => {
   const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [refundReason, setRefundReason] = useState('Customer Request');
+
+  // Platform GST & ECO Settlements Modals
+  const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
+  const [isSavingConfig, setIsSavingConfig] = useState(false);
+  const [configForm] = Form.useForm();
+  const [isSettlementsModalOpen, setIsSettlementsModalOpen] = useState(false);
+  const [settlementsList, setSettlementsList] = useState([]);
+  const [settlementsLoading, setSettlementsLoading] = useState(false);
+  const [gymsForSettlement, setGymsForSettlement] = useState([]);
+  const [selectedSettlementGymId, setSelectedSettlementGymId] = useState('');
+  const [selectedSettlementMonth, setSelectedSettlementMonth] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [isGeneratingSettlement, setIsGeneratingSettlement] = useState(false);
+
+  const handleOpenPlatformConfig = async () => {
+    setIsConfigModalOpen(true);
+    try {
+      const res = await apiClient.get('/admin/platform-config');
+      const cfg = res.data?.data || {};
+      configForm.setFieldsValue({
+        platformLegalName: cfg.platformLegalName || 'GYMEZY Technologies Pvt. Ltd.',
+        platformGstin: cfg.platformGstin || '',
+        platformPan: cfg.platformPan || '',
+        platformState: cfg.platformState || 'Tamil Nadu',
+        platformSacCode: cfg.platformSacCode || '998599',
+        convenienceFeePercent: cfg.convenienceFeePercent ?? 2,
+        convenienceFeeMinInr: cfg.convenienceFeeMinInr ?? 0,
+        convenienceFeeFlatInr: cfg.convenienceFeeFlatInr ?? 0,
+        defaultCommissionPercent: cfg.defaultCommissionPercent ?? 10,
+        platformAddress: cfg.platformAddress || '',
+      });
+    } catch {
+      message.error('Failed to load platform GST configuration');
+    }
+  };
+
+  const handleSavePlatformConfig = async (vals) => {
+    setIsSavingConfig(true);
+    try {
+      await apiClient.put('/admin/platform-config', vals);
+      message.success('Platform GST & Convenience Fee configuration saved!');
+      setIsConfigModalOpen(false);
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Failed to save configuration');
+    } finally {
+      setIsSavingConfig(false);
+    }
+  };
+
+  const fetchSettlementsData = async () => {
+    setSettlementsLoading(true);
+    try {
+      const [settRes, gymRes] = await Promise.all([
+        apiClient.get('/admin/payout-settlements'),
+        apiClient.get('/admin/gym-options').catch(() => ({ data: { data: [] } })),
+      ]);
+      setSettlementsList(settRes.data?.data?.items || []);
+      const gyms = gymRes.data?.data?.gyms || gymRes.data?.data || [];
+      setGymsForSettlement(Array.isArray(gyms) ? gyms : []);
+    } catch {
+      message.error('Failed to load ECO partner settlements');
+    } finally {
+      setSettlementsLoading(false);
+    }
+  };
+
+  const handleOpenSettlementsModal = () => {
+    setIsSettlementsModalOpen(true);
+    fetchSettlementsData();
+  };
+
+  const handleGenerateSettlement = async (markSettled = false) => {
+    if (!selectedSettlementGymId || !selectedSettlementMonth) {
+      message.warning('Select a gym and period month (YYYY-MM)');
+      return;
+    }
+    setIsGeneratingSettlement(true);
+    try {
+      await apiClient.post('/admin/payout-settlements/generate', {
+        gymId: selectedSettlementGymId,
+        periodMonth: selectedSettlementMonth,
+        markSettled,
+      });
+      message.success(markSettled ? 'Settlement finalized!' : 'Settlement calculated & B2B invoice generated!');
+      await fetchSettlementsData();
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Failed to generate settlement');
+    } finally {
+      setIsGeneratingSettlement(false);
+    }
+  };
 
   // Fetch Transactions from Backend API
   const fetchTransactions = useCallback(
@@ -359,11 +458,20 @@ export const TransactionsManagement = () => {
       title: 'Amount',
       dataIndex: 'amount',
       key: 'amount',
-      width: 120,
-      render: (val) => (
-        <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-          ₹{Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-        </span>
+      width: 140,
+      render: (val, record) => (
+        <div>
+          <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+            ₹{Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </span>
+          {Number(record?.refundedAmount || 0) > 0 && (
+            <div style={{ marginTop: 2 }}>
+              <Tag color="purple" style={{ fontSize: 10, margin: 0, padding: '0 4px', borderRadius: 4, fontWeight: 600 }}>
+                Refunded: ₹{Number(record.refundedAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </Tag>
+            </div>
+          )}
+        </div>
       ),
     },
     {
@@ -397,7 +505,7 @@ export const TransactionsManagement = () => {
         let badgeStatus = 'success';
         if (label === 'Cancelled' || label === 'Failed') badgeStatus = 'error';
         else if (label === 'Pending') badgeStatus = 'warning';
-        else if (label === 'Refunded') badgeStatus = 'processing';
+        else if (label === 'Refunded' || label === 'Partially Refunded') badgeStatus = 'processing';
         return <Badge status={badgeStatus} text={label} />;
       },
     },
@@ -535,7 +643,6 @@ export const TransactionsManagement = () => {
               <Option value="Card">Card</Option>
               <Option value="Net Banking">Net Banking</Option>
               <Option value="Cash">Cash / Desk</Option>
-              <Option value="Wallet">Wallet</Option>
             </Select>
 
             <Select
@@ -554,17 +661,41 @@ export const TransactionsManagement = () => {
             </Select>
           </div>
 
-          <Button
-            icon={<DownloadOutlined />}
-            onClick={handleOpenExportModal}
-            style={{
-              borderRadius: 'var(--radius-base)',
-              fontWeight: 600,
-              borderColor: isDarkMode ? '#334155' : '#e2e8f0',
-            }}
-          >
-            Export CSV
-          </Button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Button
+              icon={<SettingOutlined />}
+              onClick={handleOpenPlatformConfig}
+              style={{
+                borderRadius: 'var(--radius-base)',
+                fontWeight: 600,
+                borderColor: isDarkMode ? '#334155' : '#e2e8f0',
+              }}
+            >
+              GST & Fee Config
+            </Button>
+            <Button
+              icon={<AuditOutlined />}
+              onClick={handleOpenSettlementsModal}
+              style={{
+                borderRadius: 'var(--radius-base)',
+                fontWeight: 600,
+                borderColor: isDarkMode ? '#334155' : '#e2e8f0',
+              }}
+            >
+              ECO Settlements
+            </Button>
+            <Button
+              icon={<DownloadOutlined />}
+              onClick={handleOpenExportModal}
+              style={{
+                borderRadius: 'var(--radius-base)',
+                fontWeight: 600,
+                borderColor: isDarkMode ? '#334155' : '#e2e8f0',
+              }}
+            >
+              Export CSV
+            </Button>
+          </div>
         </div>
       </Card>
 
@@ -944,6 +1075,164 @@ export const TransactionsManagement = () => {
         onExport={executeExport}
         loading={isExporting}
       />
+
+      {/* PLATFORM GST & CONVENIENCE FEE CONFIG MODAL */}
+      <Modal
+        title={<span style={{ fontWeight: 700 }}>Platform GST & Convenience Fee Configuration</span>}
+        open={isConfigModalOpen}
+        onCancel={() => setIsConfigModalOpen(false)}
+        footer={null}
+        width={640}
+        centered
+      >
+        <Form form={configForm} layout="vertical" onFinish={handleSavePlatformConfig} style={{ marginTop: 12 }}>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item name="platformLegalName" label="Platform Legal Name" rules={[{ required: true }]}>
+                <Input placeholder="GYMEZY Technologies Pvt. Ltd." />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="platformGstin" label="Platform GSTIN (15-char)">
+                <Input maxLength={15} placeholder="e.g. 33AABCG1234F1Z5" style={{ textTransform: 'uppercase' }} />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item name="platformPan" label="Platform PAN">
+                <Input maxLength={10} placeholder="AABCG1234F" style={{ textTransform: 'uppercase' }} />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item name="platformState" label="Platform State (PoS)">
+                <Input placeholder="Tamil Nadu" />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item name="platformSacCode" label="Platform SAC Code">
+                <Input placeholder="998599" />
+              </Form.Item>
+            </Col>
+            <Col span={6}>
+              <Form.Item name="convenienceFeePercent" label="Convenience Fee (%)">
+                <InputNumber min={0} max={25} step={0.5} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={6}>
+              <Form.Item name="convenienceFeeMinInr" label="Min Fee (₹)">
+                <InputNumber min={0} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={6}>
+              <Form.Item name="convenienceFeeFlatInr" label="Flat Fee (₹)">
+                <InputNumber min={0} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={6}>
+              <Form.Item name="defaultCommissionPercent" label="Commission (%)">
+                <InputNumber min={0} max={50} step={0.5} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={24}>
+              <Form.Item name="platformAddress" label="Registered Office Address">
+                <Input placeholder="Registered billing address for Platform Tax Invoices" />
+              </Form.Item>
+            </Col>
+          </Row>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <Button onClick={() => setIsConfigModalOpen(false)}>Cancel</Button>
+            <Button type="primary" htmlType="submit" loading={isSavingConfig}>
+              Save Configuration
+            </Button>
+          </div>
+        </Form>
+      </Modal>
+
+      {/* ECO PARTNER PAYOUT SETTLEMENTS MODAL */}
+      <Modal
+        title={<span style={{ fontWeight: 700 }}>ECO Partner Payout Settlements (GST TCS 0.5% & TDS)</span>}
+        open={isSettlementsModalOpen}
+        onCancel={() => setIsSettlementsModalOpen(false)}
+        footer={null}
+        width={960}
+        centered
+      >
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16, marginTop: 8 }}>
+          <Select
+            showSearch
+            placeholder="Select Partner Gym"
+            value={selectedSettlementGymId || undefined}
+            onChange={setSelectedSettlementGymId}
+            style={{ width: 260 }}
+            optionFilterProp="children"
+          >
+            {gymsForSettlement.map((g) => (
+              <Option key={g._id || g.id} value={g._id || g.id}>
+                {g.name} ({g.partnerId})
+              </Option>
+            ))}
+          </Select>
+          <Input
+            type="month"
+            value={selectedSettlementMonth}
+            onChange={(e) => setSelectedSettlementMonth(e.target.value)}
+            style={{ width: 170 }}
+          />
+          <Button type="primary" loading={isGeneratingSettlement} onClick={() => handleGenerateSettlement(false)}>
+            Calculate Settlement
+          </Button>
+          <Button loading={isGeneratingSettlement} onClick={() => handleGenerateSettlement(true)}>
+            Mark Settled
+          </Button>
+        </div>
+        <Table
+          loading={settlementsLoading}
+          dataSource={settlementsList}
+          rowKey="_id"
+          size="small"
+          scroll={{ x: 820 }}
+          pagination={{ pageSize: 6 }}
+          columns={[
+            { title: 'Period', dataIndex: 'periodMonth', width: 90 },
+            { title: 'Partner Gym', dataIndex: 'gymName', width: 160 },
+            {
+              title: 'Net Taxable',
+              dataIndex: 'netMonthlyTaxableValuePaise',
+              width: 110,
+              render: (v) => `₹${((v || 0) / 100).toFixed(2)}`,
+            },
+            {
+              title: 'Comm + 18% GST',
+              width: 130,
+              render: (_, r) => `₹${(((r.platformCommissionPaise || 0) + (r.commissionGstPaise || 0)) / 100).toFixed(2)}`,
+            },
+            {
+              title: 'GST TCS (0.5%)',
+              width: 115,
+              render: (_, r) => `${r.gstTcsRatePercent}% (₹${((r.gstTcsPaise || 0) / 100).toFixed(2)})`,
+            },
+            {
+              title: 'IT TDS (194-O)',
+              width: 125,
+              render: (_, r) =>
+                r.tdsExemptionApplied
+                  ? '0% (≤₹5L Ind/HUF)'
+                  : `${r.tdsRatePercent}% (₹${((r.tdsPaise || 0) / 100).toFixed(2)})`,
+            },
+            {
+              title: 'Net Payable',
+              dataIndex: 'netPayableToPartnerPaise',
+              width: 120,
+              render: (v) => <strong>₹{((v || 0) / 100).toFixed(2)}</strong>,
+            },
+            {
+              title: 'Status',
+              dataIndex: 'status',
+              width: 90,
+              render: (s) => <Tag color={s === 'SETTLED' ? 'green' : 'blue'}>{s}</Tag>,
+            },
+          ]}
+        />
+      </Modal>
     </div>
   );
 };

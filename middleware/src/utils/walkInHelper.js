@@ -23,15 +23,13 @@ export async function findOrCreateWalkInCustomer({ fullName, phone, email, avata
   });
 
   if (!user) {
-    const fallbackEmail = email && email.trim()
-      ? email.trim().toLowerCase()
-      : `walkin.${last10Digits || Date.now()}@gymezy.com`;
+    const cleanEmail = email && email.trim() ? email.trim().toLowerCase() : '';
     const randomPassword = crypto.randomBytes(8).toString('hex') + 'A1!';
 
     user = await User.create({
       fullName: fullName && fullName.trim() ? fullName.trim() : 'Walk-in Member',
       phone: cleanPhone || last10Digits,
-      email: fallbackEmail,
+      ...(cleanEmail ? { email: cleanEmail } : {}),
       password: randomPassword,
       role: USER_ROLES.CUSTOMER,
       isVerified: true,

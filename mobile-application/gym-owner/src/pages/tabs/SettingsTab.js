@@ -308,6 +308,12 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
   const [isSavingTrainerPricing, setIsSavingTrainerPricing] = useState(false);
 
   // Operational Toggles
+  const isManager = Boolean(
+    user?.isManager ||
+    user?.role === 'Manager' ||
+    user?.role === 'MANAGER' ||
+    String(user?.role || '').toLowerCase() === 'manager'
+  );
   const [isSsoActive, setIsSsoActive] = useState(user?.isSsoEnabled !== false);
   const [isTogglingSso, setIsTogglingSso] = useState(false);
 
@@ -1498,6 +1504,22 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
             </Text>
 
             <View style={styles.idStatusRow}>
+              {isManager && (
+                <View
+                  style={[
+                    styles.partnerIdTag,
+                    {
+                      backgroundColor: isDark ? 'rgba(59, 130, 246, 0.18)' : '#EFF6FF',
+                      borderWidth: 1,
+                      borderColor: isDark ? 'rgba(59, 130, 246, 0.35)' : '#BFDBFE',
+                    },
+                  ]}
+                >
+                  <Text style={[styles.partnerIdText, { color: isDark ? '#93C5FD' : '#2563EB' }]}>
+                    Manager Role • {user?.fullName || user?.name || 'Manager'}
+                  </Text>
+                </View>
+              )}
               <View
                 style={[
                   styles.partnerIdTag,

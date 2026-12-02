@@ -660,6 +660,31 @@ export const getPendingApprovals = asyncHandler(async (req, res) => {
  * Edit employee details with field diff & audit logging
  * Route: PUT /api/v1/employees/:id
  */
+const sanitizeAuditSnapshot = (obj) => {
+  if (!obj || typeof obj !== 'object') return {};
+  const clone = { ...obj };
+  delete clone.auditHistory;
+  delete clone.pendingChanges;
+  if (typeof clone.avatar === 'string' && clone.avatar.length > 1024) {
+    clone.avatar = '[image-data]';
+  }
+  if (Array.isArray(clone.documents)) {
+    clone.documents = clone.documents.map((d) =>
+      d && typeof d === 'object'
+        ? { ...d, fileData: typeof d.fileData === 'string' && d.fileData.length > 512 ? '[file-data]' : d.fileData }
+        : d
+    );
+  }
+  if (Array.isArray(clone.trainerCerts)) {
+    clone.trainerCerts = clone.trainerCerts.map((c) =>
+      c && typeof c === 'object'
+        ? { ...c, fileData: typeof c.fileData === 'string' && c.fileData.length > 512 ? '[file-data]' : c.fileData }
+        : c
+    );
+  }
+  return clone;
+};
+
 export const updateEmployee = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const employee = await Employee.findById(id);
@@ -669,7 +694,7 @@ export const updateEmployee = asyncHandler(async (req, res) => {
   }
 
   const isSuperAdmin = req.user?.role === USER_ROLES.SUPER_ADMIN;
-  const previousSnapshot = employee.toObject();
+  const previousSnapshot = sanitizeAuditSnapshot(employee.toObject());
 
   const allowedUpdates = [
     'name',
@@ -693,10 +718,13 @@ export const updateEmployee = asyncHandler(async (req, res) => {
     'previousCompany',
     'previousDesignation',
     'previousExp',
+    'previousEmployments',
     'emergencyContact',
     'schedule',
     'compensation',
     'trainerPricing',
+    'personalTrainingFee',
+    'managerPermissions',
     'notes',
     'documents',
     'trainerCerts',
@@ -757,7 +785,7 @@ export const updateEmployee = asyncHandler(async (req, res) => {
       gymName: employee.gymName,
       editedFields: editedDiff,
       previousSnapshot,
-      newSnapshot: employee.toObject(),
+      newSnapshot: sanitizeAuditSnapshot(employee.toObject()),
       approvalStatus: 'Approved',
       reviewedBy: changedByName,
       reviewedAt: new Date(),
@@ -843,6 +871,16 @@ export const updateEmployee = asyncHandler(async (req, res) => {
     }
   }
 
+  // Trim & sanitize legacy auditHistory entries to prevent 16MB BSON document overflow
+  if (Array.isArray(employee.auditHistory)) {
+    employee.auditHistory = employee.auditHistory.slice(-25).map((entry) => {
+      const plain = typeof entry?.toObject === 'function' ? entry.toObject() : { ...entry };
+      if (plain.previousSnapshot) plain.previousSnapshot = sanitizeAuditSnapshot(plain.previousSnapshot);
+      if (plain.newSnapshot) plain.newSnapshot = sanitizeAuditSnapshot(plain.newSnapshot);
+      return plain;
+    });
+  }
+
   await employee.save();
 
   return res.status(200).json(
@@ -926,6 +964,16 @@ export const reviewEmployeeApproval = asyncHandler(async (req, res) => {
     latestAudit.reviewedAt = new Date();
   }
 
+  // Trim & sanitize legacy auditHistory entries to prevent 16MB BSON document overflow
+  if (Array.isArray(employee.auditHistory)) {
+    employee.auditHistory = employee.auditHistory.slice(-25).map((entry) => {
+      const plain = typeof entry?.toObject === 'function' ? entry.toObject() : { ...entry };
+      if (plain.previousSnapshot) plain.previousSnapshot = sanitizeAuditSnapshot(plain.previousSnapshot);
+      if (plain.newSnapshot) plain.newSnapshot = sanitizeAuditSnapshot(plain.newSnapshot);
+      return plain;
+    });
+  }
+
   await employee.save();
 
   if (employee.role === 'Trainer') {
@@ -1003,7 +1051,17 @@ export const deleteEmployee = asyncHandler(async (req, res) => {
       reviewedAt: new Date(),
     });
 
-    await employee.save();
+    // Trim & sanitize legacy auditHistory entries to prevent 16MB BSON document overflow
+  if (Array.isArray(employee.auditHistory)) {
+    employee.auditHistory = employee.auditHistory.slice(-25).map((entry) => {
+      const plain = typeof entry?.toObject === 'function' ? entry.toObject() : { ...entry };
+      if (plain.previousSnapshot) plain.previousSnapshot = sanitizeAuditSnapshot(plain.previousSnapshot);
+      if (plain.newSnapshot) plain.newSnapshot = sanitizeAuditSnapshot(plain.newSnapshot);
+      return plain;
+    });
+  }
+
+  await employee.save();
 
     if (employee.role === 'Trainer') {
       await syncGymTrainersFromEmployees(employee.gymPartnerId || employee.gymId);
@@ -1035,6 +1093,16 @@ export const deleteEmployee = asyncHandler(async (req, res) => {
     editedFields: { status: { oldValue: employee.status || 'Active', newValue: 'Inactive' } },
     approvalStatus: 'Pending Approval',
   });
+
+  // Trim & sanitize legacy auditHistory entries to prevent 16MB BSON document overflow
+  if (Array.isArray(employee.auditHistory)) {
+    employee.auditHistory = employee.auditHistory.slice(-25).map((entry) => {
+      const plain = typeof entry?.toObject === 'function' ? entry.toObject() : { ...entry };
+      if (plain.previousSnapshot) plain.previousSnapshot = sanitizeAuditSnapshot(plain.previousSnapshot);
+      if (plain.newSnapshot) plain.newSnapshot = sanitizeAuditSnapshot(plain.newSnapshot);
+      return plain;
+    });
+  }
 
   await employee.save();
 

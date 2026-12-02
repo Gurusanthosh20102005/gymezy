@@ -224,6 +224,10 @@ export const MembersManagement = ({
   const [cancelStatusFilter, setCancelStatusFilter] = useState('ALL');
   const [selectedCancelRequest, setSelectedCancelRequest] = useState(null);
   const [isCancelDetailsModalOpen, setIsCancelDetailsModalOpen] = useState(false);
+  const [quoteModalReq, setQuoteModalReq] = useState(null);
+  const [quoteAmountInput, setQuoteAmountInput] = useState('');
+  const [quoteError, setQuoteError] = useState('');
+  const [isSubmittingQuote, setIsSubmittingQuote] = useState(false);
   const [cancelCurrentPage, setCancelCurrentPage] = useState(1);
   const [cancelPageSize, setCancelPageSize] = useState(10);
   const cancelDidYouMean = useMemo(() => getDidYouMeanSuggestion(debouncedCancelSearch), [debouncedCancelSearch]);
@@ -371,14 +375,7 @@ export const MembersManagement = ({
   // Only list trainers whose price for this specific plan tier is GREATER THAN 0
   const availableTrainersForPlan = useMemo(() => {
     const tier = selectedPlanObj?.tier || 'Monthly';
-    return gymTrainers.filter((tr) => {
-      if (Array.isArray(selectedPlanObj?.assignedTrainers) && selectedPlanObj.assignedTrainers.length > 0) {
-        const allowed = selectedPlanObj.assignedTrainers.map((t) => String(t._id || t.id || t.employeeId || t));
-        const trId = String(tr._id || tr.id || tr.employeeId || '');
-        if (!allowed.includes(trId)) return false;
-      }
-      return getTrainerFeeForTier(tr, tier) > 0;
-    });
+    return gymTrainers.filter((tr) => getTrainerFeeForTier(tr, tier) > 0);
   }, [gymTrainers, selectedPlanObj]);
 
   // If currently selected trainer is not available for this plan, auto-reset to 'none'
@@ -501,6 +498,7 @@ export const MembersManagement = ({
             paymentType: m.payment?.method || 'Online',
             amount: `₹${m.pricing?.totalAmount || 0}`,
             rawAmount: Number(m.pricing?.totalAmount || 0),
+            refundedAmount: Number(m.refundedAmount || 0),
             trainerName: m.trainerId?.name || (m.hasTrainer ? 'Assigned Trainer' : 'None'),
             trainerId: m.trainerId?._id || m.trainerId?.id || null,
             hasTrainer: Boolean(m.hasTrainer || m.trainerId),
@@ -953,46 +951,54 @@ export const MembersManagement = ({
     }
   };
 
+  const validateQuoteAmount = (rawVal, maximumRefund) => {
+    const str = String(rawVal ?? '').trim();
+    if (!str) return 'Please enter a refund amount';
+    const num = Number(str);
+    if (!Number.isFinite(num) || num < 0) {
+      return `Refund amount must be between ₹0 and ₹${maximumRefund.toLocaleString('en-IN')}`;
+    }
+    if (num > maximumRefund) {
+      return `Refund amount cannot exceed maximum refundable ₹${maximumRefund.toLocaleString('en-IN')}`;
+    }
+    return '';
+  };
+
   const handleAcceptAndSendToAdmin = (req) => {
     if (!req) return;
-    let refundAmount = req.maximumRefundAmount ?? 0;
-    Modal.confirm({
-      title: 'Quote Refund to Member',
-      icon: <SendOutlined style={{ color: 'var(--color-primary)' }} />,
-      content: (
-        <div>
-          <p style={{ margin: '8px 0 6px 0', fontSize: 13.5 }}>
-            Quote the refund for <strong>{req.memberName}</strong> ({req.requestId}).
-          </p>
-          <Input
-            type="number"
-            addonBefore="₹"
-            defaultValue={refundAmount}
-            min={0}
-            max={refundAmount}
-            onChange={(event) => {
-              refundAmount = Number(event.target.value);
-            }}
-          />
-        </div>
-      ),
-      okText: 'Send Quote',
-      cancelText: 'Cancel',
-      centered: true,
-      onOk: async () => {
-        const maximumRefund = Number(req.maximumRefundAmount || 0);
-        if (!Number.isFinite(refundAmount) || refundAmount < 0 || refundAmount > maximumRefund) {
-          throw new Error(`Refund amount must be between ₹0 and ₹${maximumRefund}`);
-        }
-        await apiClient.post(`/memberships/cancellation-negotiations/${req.requestId}/gym-offer`, {
-          deductionAmount: maximumRefund - refundAmount,
-          message: 'Refund quote from gym owner',
-        });
-        setIsCancelDetailsModalOpen(false);
-        message.success('Refund quote sent to the member');
-        await fetchCancellationNegotiations();
-      },
-    });
+    const defaultAmt = Number(req.maximumRefundAmount ?? 0);
+    setQuoteModalReq(req);
+    setQuoteAmountInput(String(defaultAmt));
+    setQuoteError('');
+  };
+
+  const handleSubmitQuoteModal = async () => {
+    if (!quoteModalReq) return;
+    const maximumRefund = Number(quoteModalReq.maximumRefundAmount || 0);
+    const err = validateQuoteAmount(quoteAmountInput, maximumRefund);
+    if (err) {
+      setQuoteError(err);
+      message.error(err);
+      return;
+    }
+    const refundAmount = Number(quoteAmountInput);
+    setIsSubmittingQuote(true);
+    try {
+      await apiClient.post(`/memberships/cancellation-negotiations/${quoteModalReq.requestId}/gym-offer`, {
+        deductionAmount: Math.max(0, maximumRefund - refundAmount),
+        message: 'Refund quote from gym owner',
+      });
+      setQuoteModalReq(null);
+      setQuoteAmountInput('');
+      setQuoteError('');
+      setIsCancelDetailsModalOpen(false);
+      message.success('Refund quote sent to the member');
+      await fetchCancellationNegotiations();
+    } catch (apiErr) {
+      message.error(apiErr.message || 'Failed to send refund quote.');
+    } finally {
+      setIsSubmittingQuote(false);
+    }
   };
 
   const handleRejectCancelRequest = (req) => {
@@ -1264,23 +1270,39 @@ export const MembersManagement = ({
       title: 'Amount',
       dataIndex: 'amount',
       key: 'amount',
-      width: 110,
+      width: 130,
       ellipsis: true,
-      render: (amount) => (
+      render: (amount, record) => (
         <Tooltip title={amount || 'N/A'}>
-          <span
-            style={{
-              fontWeight: 750,
-              color: isDarkMode ? '#ffffff' : '#0f172a',
-              fontSize: 13,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              display: 'block',
-            }}
-          >
-            {amount || 'N/A'}
-          </span>
+          <div>
+            <span
+              style={{
+                fontWeight: 700,
+                fontVariantNumeric: 'tabular-nums',
+                color: isDarkMode ? '#ffffff' : '#0f172a',
+                fontSize: 13,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                display: 'block',
+              }}
+            >
+              {amount || 'N/A'}
+            </span>
+            {Number(record?.refundedAmount || 0) > 0 && (
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: '#7c3aed',
+                  display: 'block',
+                  marginTop: 2,
+                }}
+              >
+                Refunded: ₹{Number(record.refundedAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </span>
+            )}
+          </div>
         </Tooltip>
       ),
     },
@@ -1317,17 +1339,20 @@ export const MembersManagement = ({
       render: (source) => {
         const isWalkIn = source === 'WALK_IN';
         return (
-          <Tag
-            color={isWalkIn ? 'purple' : 'blue'}
+          <span
             style={{
-              fontWeight: 700,
-              fontSize: 10.5,
-              borderRadius: 'var(--radius-base)',
+              display: 'inline-block',
+              fontWeight: 600,
+              fontSize: 11,
+              borderRadius: 6,
               padding: '2px 8px',
+              backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+              color: isDarkMode ? '#cbd5e1' : '#475569',
+              border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
             }}
           >
             {isWalkIn ? 'WALK-IN' : 'APP'}
-          </Tag>
+          </span>
         );
       },
     },
@@ -1335,42 +1360,42 @@ export const MembersManagement = ({
       title: 'Status',
       dataIndex: 'status',
       key: 'status',
-      width: 130,
+      width: 140,
       ellipsis: true,
       render: (status) => {
-        let color = '#64748b';
-        let icon = null;
-        if (status === 'Active') {
-          color = '#10b981';
-          icon = <CheckCircleOutlined />;
-        } else if (status === 'Cancellation Requested') {
-          color = '#fa8c16';
-          icon = <ClockCircleOutlined />;
-        } else if (status === 'Expired') {
-          color = '#ef4444';
-          icon = <CloseCircleOutlined />;
-        } else {
-          color = '#64748b';
-          icon = <StopOutlined />;
-        }
+        let dotColor = '#64748b';
+        if (status === 'Active') dotColor = '#16a34a';
+        else if (status === 'Cancellation Requested' || status === 'Expiring Soon') dotColor = '#d97706';
+        else if (status === 'Expired') dotColor = '#dc2626';
+        else if (status === 'Cancelled') dotColor = '#7c3aed';
         const label = status || 'Active';
         return (
           <Tooltip title={label}>
-            <div
+            <span
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
-                color: color,
-                fontWeight: 650,
-                fontSize: 12.5,
+                padding: '3px 10px',
+                borderRadius: 999,
+                fontSize: 12,
+                fontWeight: 600,
+                backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
+                color: isDarkMode ? '#e2e8f0' : '#334155',
+                border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
                 whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
                 maxWidth: '100%',
               }}
             >
-              <span style={{ flexShrink: 0 }}>{icon}</span>
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  backgroundColor: dotColor,
+                  flexShrink: 0,
+                }}
+              />
               <span
                 style={{
                   overflow: 'hidden',
@@ -1380,7 +1405,7 @@ export const MembersManagement = ({
               >
                 {label}
               </span>
-            </div>
+            </span>
           </Tooltip>
         );
       },
@@ -1815,6 +1840,9 @@ export const MembersManagement = ({
           <div style={{ padding: '10px 12px', background: isDarkMode ? '#141414' : '#f8fafc', borderRadius: 8, fontSize: 12, marginBottom: 8 }}>
             <div>Prorated Credit Applied: <strong style={{ color: '#52c41a' }}>₹{((req.quoteSnapshot?.proRatedCreditPaise || 0) / 100).toFixed(2)}</strong></div>
             <div>Net Payable / Settlement: <strong>₹{((req.quoteSnapshot?.netAmountToPayPaise || 0) / 100).toFixed(2)}</strong></div>
+            {((req.quoteSnapshot?.refundAmountPaise || (req.quoteSnapshot?.downgradePolicy === 'REFUND' ? req.quoteSnapshot?.leftoverCreditPaise : 0) || 0) > 0) && (
+              <div>Refund Amount: <strong style={{ color: '#d97706' }}>₹{(((req.quoteSnapshot?.refundAmountPaise || req.quoteSnapshot?.leftoverCreditPaise || 0)) / 100).toFixed(2)}</strong></div>
+            )}
           </div>
           <p style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b', margin: 0 }}>
             {modalNote}
@@ -1874,6 +1902,7 @@ export const MembersManagement = ({
       const reqId = switchReqToReject._id || switchReqToReject.requestId;
       await apiClient.patch(`/memberships/switch-requests/${reqId}/gym-action`, {
         action: 'REJECT',
+        remarks: switchRejectionReason || 'Rejected by Gym Management',
         rejectionReason: switchRejectionReason || 'Rejected by Gym Management',
       });
       setSwitchRequests((prev) =>
@@ -2369,7 +2398,7 @@ export const MembersManagement = ({
                 styles={{ body: { padding: '20px' } }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <TeamOutlined style={{ fontSize: 22, color: 'var(--color-primary)', opacity: 0.75, flexShrink: 0 }} />
+                  <TeamOutlined style={{ fontSize: 22, color: isDarkMode ? '#94a3b8' : '#475569', flexShrink: 0 }} />
                   <div>
                     <div style={{ fontSize: 13, color: isDarkMode ? '#888888' : '#64748b', fontWeight: 500 }}>
                       Total Members
@@ -2377,7 +2406,7 @@ export const MembersManagement = ({
                     <div style={{ fontSize: 24, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, marginTop: 2 }}>
                       {dynamicTotal}
                     </div>
-                    <div style={{ fontSize: 12, color: '#1677ff', fontWeight: 600, marginTop: 4 }}>
+                    <div style={{ fontSize: 12, color: isDarkMode ? '#64748b' : '#94a3b8', fontWeight: 500, marginTop: 4 }}>
                       Registered members
                     </div>
                   </div>
@@ -2397,7 +2426,7 @@ export const MembersManagement = ({
                 styles={{ body: { padding: '20px' } }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <CheckCircleOutlined style={{ fontSize: 22, color: '#16a34a', opacity: 0.75, flexShrink: 0 }} />
+                  <CheckCircleOutlined style={{ fontSize: 22, color: isDarkMode ? '#94a3b8' : '#475569', flexShrink: 0 }} />
                   <div>
                     <div style={{ fontSize: 13, color: isDarkMode ? '#888888' : '#64748b', fontWeight: 500 }}>
                       Active Members
@@ -2405,7 +2434,7 @@ export const MembersManagement = ({
                     <div style={{ fontSize: 24, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, marginTop: 2 }}>
                       {dynamicActive}
                     </div>
-                    <div style={{ fontSize: 12, color: '#16a34a', fontWeight: 600, marginTop: 4 }}>
+                    <div style={{ fontSize: 12, color: isDarkMode ? '#64748b' : '#94a3b8', fontWeight: 500, marginTop: 4 }}>
                       Current active plans
                     </div>
                   </div>
@@ -2425,7 +2454,7 @@ export const MembersManagement = ({
                 styles={{ body: { padding: '20px' } }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <ClockCircleOutlined style={{ fontSize: 22, color: '#d97706', opacity: 0.75, flexShrink: 0 }} />
+                  <ClockCircleOutlined style={{ fontSize: 22, color: isDarkMode ? '#94a3b8' : '#475569', flexShrink: 0 }} />
                   <div>
                     <div style={{ fontSize: 13, color: isDarkMode ? '#888888' : '#64748b', fontWeight: 500 }}>
                       Expiring Soon
@@ -2433,7 +2462,7 @@ export const MembersManagement = ({
                     <div style={{ fontSize: 24, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, marginTop: 2 }}>
                       {dynamicExpiringSoon}
                     </div>
-                    <div style={{ fontSize: 12, color: '#d97706', fontWeight: 600, marginTop: 4 }}>
+                    <div style={{ fontSize: 12, color: isDarkMode ? '#64748b' : '#94a3b8', fontWeight: 500, marginTop: 4 }}>
                       Requires renewal
                     </div>
                   </div>
@@ -2453,7 +2482,7 @@ export const MembersManagement = ({
                 styles={{ body: { padding: '20px' } }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <CloseCircleOutlined style={{ fontSize: 22, color: '#dc2626', opacity: 0.75, flexShrink: 0 }} />
+                  <CloseCircleOutlined style={{ fontSize: 22, color: isDarkMode ? '#94a3b8' : '#475569', flexShrink: 0 }} />
                   <div>
                     <div style={{ fontSize: 13, color: isDarkMode ? '#888888' : '#64748b', fontWeight: 500 }}>
                       Expired Members
@@ -2461,7 +2490,7 @@ export const MembersManagement = ({
                     <div style={{ fontSize: 24, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a', lineHeight: 1.2, marginTop: 2 }}>
                       {dynamicExpired}
                     </div>
-                    <div style={{ fontSize: 12, color: '#dc2626', fontWeight: 600, marginTop: 4 }}>
+                    <div style={{ fontSize: 12, color: isDarkMode ? '#64748b' : '#94a3b8', fontWeight: 500, marginTop: 4 }}>
                       Past validity date
                     </div>
                   </div>
@@ -3542,7 +3571,7 @@ export const MembersManagement = ({
                   <span><strong>Completed:</strong> Plan switch verified and executed. Member pass is updated.</span>
                 )}
                 {selectedSwitchReq.status.includes('REJECTED') && (
-                  <span><strong>Rejected:</strong> {selectedSwitchReq.rejectionReason || 'Switch request was declined.'}</span>
+                  <span><strong>Rejected:</strong> {selectedSwitchReq.gymApproval?.remarks || selectedSwitchReq.superAdminApproval?.remarks || selectedSwitchReq.rejectionReason || selectedSwitchReq.remarks || 'Switch request was declined.'}</span>
                 )}
               </div>
             </div>
@@ -3600,6 +3629,18 @@ export const MembersManagement = ({
                     ₹{((selectedSwitchReq.quoteSnapshot?.netAmountToPayPaise || 0) / 100).toFixed(2)}
                   </span>
                 </div>
+                {(selectedSwitchReq.quoteSnapshot?.leftoverCreditPaise || 0) > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 13.5, fontWeight: 700, color: isDarkMode ? '#e2e8f0' : '#334155' }}>
+                      {selectedSwitchReq.quoteSnapshot?.downgradePolicy === 'WALLET'
+                        ? 'Wallet Credit to Member:'
+                        : 'Refund Amount (to Member):'}
+                    </span>
+                    <span style={{ fontSize: 15, fontWeight: 800, color: '#16a34a' }}>
+                      ₹{((selectedSwitchReq.quoteSnapshot?.leftoverCreditPaise || 0) / 100).toFixed(2)}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -4489,6 +4530,7 @@ export const MembersManagement = ({
                   >
                     <DatePicker
                       format="DD-MM-YYYY"
+                      disabledDate={(current) => current && current.valueOf() < new Date().setHours(0, 0, 0, 0)}
                       style={{ width: '100%', height: 40, borderRadius: 'var(--radius-base)' }}
                       placeholder="DD-MM-YYYY"
                       onChange={(d) => setMembershipStartDate(d)}
@@ -4968,6 +5010,61 @@ export const MembersManagement = ({
                 Close
               </Button>
             </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Quote Refund to Member Modal (with strict max refund validation) */}
+      <Modal
+        open={Boolean(quoteModalReq)}
+        title={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <SendOutlined style={{ color: 'var(--color-primary)' }} />
+            <span>Quote Refund to Member</span>
+          </div>
+        }
+        onCancel={() => {
+          if (isSubmittingQuote) return;
+          setQuoteModalReq(null);
+          setQuoteAmountInput('');
+          setQuoteError('');
+        }}
+        onOk={handleSubmitQuoteModal}
+        okText="Send Quote"
+        cancelText="Cancel"
+        confirmLoading={isSubmittingQuote}
+        okButtonProps={{ disabled: Boolean(quoteError) || quoteAmountInput.trim() === '' }}
+        centered
+        destroyOnClose
+      >
+        {quoteModalReq && (
+          <div style={{ paddingTop: 4 }}>
+            <p style={{ margin: '0 0 10px 0', fontSize: 13.5 }}>
+              Quote the refund for <strong>{quoteModalReq.memberName}</strong> ({quoteModalReq.requestId}).
+            </p>
+            <Input
+              type="number"
+              addonBefore="₹"
+              value={quoteAmountInput}
+              min={0}
+              max={Number(quoteModalReq.maximumRefundAmount || 0)}
+              status={quoteError ? 'error' : ''}
+              onChange={(event) => {
+                const val = event.target.value;
+                setQuoteAmountInput(val);
+                setQuoteError(validateQuoteAmount(val, Number(quoteModalReq.maximumRefundAmount || 0)));
+              }}
+              placeholder="Enter refund amount"
+            />
+            {quoteError ? (
+              <div style={{ color: '#ef4444', fontSize: 12, fontWeight: 500, marginTop: 6 }}>
+                {quoteError}
+              </div>
+            ) : (
+              <div style={{ color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: 12, marginTop: 6 }}>
+                Max refundable amount: ₹{Number(quoteModalReq.maximumRefundAmount || 0).toLocaleString('en-IN')}
+              </div>
+            )}
           </div>
         )}
       </Modal>

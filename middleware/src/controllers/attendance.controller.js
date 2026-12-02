@@ -717,9 +717,18 @@ export const searchGymMembersForCheckIn = async (req, res, next) => {
         if (!q) return true;
         const name = m.userId?.fullName?.toLowerCase() || '';
         const phone = m.userId?.phone || '';
+        const email = m.userId?.email?.toLowerCase() || '';
+        const custId = m.userId?.customerId?.toLowerCase() || '';
         const memId = m.membershipId?.toLowerCase() || '';
         const otp = m.entryOtp || '';
-        return name.includes(q) || phone.includes(q) || memId.includes(q) || otp.includes(q);
+        return (
+          name.includes(q) ||
+          phone.includes(q) ||
+          email.includes(q) ||
+          custId.includes(q) ||
+          memId.includes(q) ||
+          otp.includes(q)
+        );
       })
       .map((m) => ({
         key: m._id.toString(),
@@ -746,9 +755,18 @@ export const searchGymMembersForCheckIn = async (req, res, next) => {
         if (!q) return true;
         const name = b.userId?.fullName?.toLowerCase() || '';
         const phone = b.userId?.phone || '';
+        const email = b.userId?.email?.toLowerCase() || '';
+        const custId = b.userId?.customerId?.toLowerCase() || '';
         const bId = b.bookingId?.toLowerCase() || '';
         const otp = b.entryOtp || '';
-        return name.includes(q) || phone.includes(q) || bId.includes(q) || otp.includes(q);
+        return (
+          name.includes(q) ||
+          phone.includes(q) ||
+          email.includes(q) ||
+          custId.includes(q) ||
+          bId.includes(q) ||
+          otp.includes(q)
+        );
       })
       .map((b) => ({
         key: b._id.toString(),

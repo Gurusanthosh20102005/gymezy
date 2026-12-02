@@ -80,10 +80,36 @@ export function verifyWebhookSignature({ rawBody, signature }) {
   return crypto.timingSafeEqual(expectedBuf, receivedBuf);
 }
 
+const RAZORPAY_METHOD_LABELS = {
+  upi: 'UPI',
+  card: 'Card',
+  netbanking: 'Net Banking',
+  wallet: 'Wallet',
+  emi: 'Card',
+  paylater: 'Wallet',
+};
+
+export function normalizeRazorpayMethodLabel(rawMethod) {
+  const key = String(rawMethod || '').toLowerCase().trim();
+  return RAZORPAY_METHOD_LABELS[key] || 'Razorpay';
+}
+
+export async function fetchRazorpayPaymentMethod(paymentId) {
+  if (!paymentId) return 'Razorpay';
+  try {
+    const client = getRazorpayClient();
+    const payment = await client.payments.fetch(paymentId);
+    return normalizeRazorpayMethodLabel(payment?.method);
+  } catch (err) {
+    console.warn(`[Razorpay] fetchRazorpayPaymentMethod(${paymentId}) failed:`, err?.message || err);
+    return 'Razorpay';
+  }
+}
+
 /**
  * Initiate an automated refund against a captured Razorpay payment.
  */
-export async function initiateRazorpayRefund({ paymentId, amountPaise, notes = {} }) {
+export async function initiateRazorpayRefund({ paymentId, amountPaise, notes = {}, reverseAll = false }) {
   if (!paymentId) {
     throw ApiError.badRequest('Razorpay paymentId is required for refund.');
   }
@@ -92,7 +118,19 @@ export async function initiateRazorpayRefund({ paymentId, amountPaise, notes = {
   if (Number.isInteger(amountPaise) && amountPaise > 0) {
     payload.amount = amountPaise;
   }
-  return client.payments.refund(paymentId, payload);
+  if (reverseAll) {
+    payload.reverse_all = 1;
+  }
+  try {
+    return await client.payments.refund(paymentId, payload);
+  } catch (err) {
+    const rzpDesc =
+      err?.error?.description ||
+      err?.description ||
+      err?.message ||
+      'Razorpay refund failed.';
+    throw ApiError.badGateway(`Razorpay refund failed: ${rzpDesc}`);
+  }
 }
 
 /**
@@ -140,37 +178,73 @@ export async function createRazorpayRouteTransfer({ paymentId, linkedAccountId, 
 }
 
 /**
- * Look up a Razorpay PaymentTransaction by domain referenceId and initiate refund if paid online.
+ * Look up a Razorpay PaymentTransaction by domain referenceId (or fallback paymentId)
+ * and initiate a Razorpay Merchant-to-Customer refund if paid online.
  */
-export async function refundPaymentForReference({ referenceId, amountPaise, reason = '', initiatedBy = 'SYSTEM' }) {
-  if (!referenceId || !amountPaise || amountPaise <= 0) return null;
-  const txn = await PaymentTransaction.findOne({
-    referenceId,
-    status: { $in: ['PAID', 'PARTIALLY_REFUNDED'] },
-  });
-  if (!txn || !txn.paymentId || !txn.paymentId.startsWith('pay_')) {
+export async function refundPaymentForReference({
+  referenceId,
+  fallbackPaymentId = '',
+  amountPaise,
+  reason = '',
+  initiatedBy = 'SYSTEM',
+}) {
+  if (!amountPaise || amountPaise <= 0) return null;
+
+  const cleanFallback = String(fallbackPaymentId || '').trim();
+  const txnQuery = referenceId
+    ? {
+        $or: [
+          { referenceId },
+          ...(cleanFallback.startsWith('pay_') ? [{ paymentId: cleanFallback }] : []),
+        ],
+        status: { $in: ['PAID', 'PARTIALLY_REFUNDED'] },
+      }
+    : cleanFallback.startsWith('pay_')
+    ? { paymentId: cleanFallback, status: { $in: ['PAID', 'PARTIALLY_REFUNDED'] } }
+    : null;
+
+  const txn = txnQuery ? await PaymentTransaction.findOne(txnQuery) : null;
+  const targetPaymentId =
+    txn?.paymentId && txn.paymentId.startsWith('pay_')
+      ? txn.paymentId
+      : cleanFallback.startsWith('pay_')
+      ? cleanFallback
+      : '';
+
+  if (!targetPaymentId) {
     return null;
   }
 
-  const alreadyRefunded = (txn.refunds || []).reduce((sum, r) => sum + (r.amountPaise || 0), 0);
-  const maxRefundable = Math.max(0, txn.amountPaise - alreadyRefunded);
-  const finalRefundPaise = Math.min(amountPaise, maxRefundable);
+  let finalRefundPaise = Math.round(Number(amountPaise));
+  let alreadyRefunded = 0;
+  if (txn) {
+    alreadyRefunded = (txn.refunds || []).reduce((sum, r) => sum + (r.amountPaise || 0), 0);
+    const maxRefundable = Math.max(0, txn.amountPaise - alreadyRefunded);
+    finalRefundPaise = Math.min(finalRefundPaise, maxRefundable);
+  }
   if (finalRefundPaise < 100) return null;
 
+  const reverseAll = txn?.routeTransfer?.status === 'TRANSFERRED';
   const refund = await initiateRazorpayRefund({
-    paymentId: txn.paymentId,
+    paymentId: targetPaymentId,
     amountPaise: finalRefundPaise,
-    notes: { reason: String(reason).slice(0, 200), referenceId: String(referenceId) },
+    notes: {
+      reason: String(reason).slice(0, 200),
+      referenceId: String(referenceId || targetPaymentId),
+    },
+    reverseAll,
   });
 
-  txn.refunds.push({
-    refundId: refund.id,
-    amountPaise: finalRefundPaise,
-    status: refund.status === 'processed' ? 'PROCESSED' : 'PENDING',
-    reason,
-    initiatedBy,
-  });
-  txn.status = alreadyRefunded + finalRefundPaise >= txn.amountPaise ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
-  await txn.save();
+  if (txn) {
+    txn.refunds.push({
+      refundId: refund.id,
+      amountPaise: finalRefundPaise,
+      status: refund.status === 'processed' ? 'PROCESSED' : 'PENDING',
+      reason,
+      initiatedBy,
+    });
+    txn.status = alreadyRefunded + finalRefundPaise >= txn.amountPaise ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+    await txn.save();
+  }
   return refund;
 }

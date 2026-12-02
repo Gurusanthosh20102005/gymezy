@@ -14,6 +14,7 @@ import {
   Modal,
   PermissionsAndroid,
   Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('screen');
@@ -270,20 +271,21 @@ export const CheckInScreen = ({ navigation, route }) => {
 
   const handleSelectMember = (member) => {
     setSelectedMember(member);
-    setCurrentStep('DETAILS');
+    handleConfirmCheckin(member);
   };
 
-  const handleConfirmCheckin = async () => {
-    if (!selectedMember) return;
+  const handleConfirmCheckin = async (memberOverride = null) => {
+    const targetMember = memberOverride || selectedMember;
+    if (!targetMember) return;
     const now = new Date();
     const isUpcoming =
-      selectedMember.status === 'UPCOMING' ||
-      selectedMember.status === 'Upcoming' ||
-      (selectedMember.startDate && new Date(selectedMember.startDate) > now);
+      targetMember.status === 'UPCOMING' ||
+      targetMember.status === 'Upcoming' ||
+      (targetMember.startDate && new Date(targetMember.startDate) > now);
 
     if (isUpcoming) {
-      const startStr = selectedMember.startDate
-        ? new Date(selectedMember.startDate).toLocaleDateString()
+      const startStr = targetMember.startDate
+        ? new Date(targetMember.startDate).toLocaleDateString()
         : 'a future date';
       Alert.alert(
         'Upcoming Membership',
@@ -293,7 +295,7 @@ export const CheckInScreen = ({ navigation, route }) => {
       return;
     }
 
-    if (selectedMember.status === 'EXPIRED' || selectedMember.status === 'Expired' || (selectedMember.endDate && new Date(selectedMember.endDate) < now)) {
+    if (targetMember.status === 'EXPIRED' || targetMember.status === 'Expired' || (targetMember.endDate && new Date(targetMember.endDate) < now)) {
       Alert.alert(
         'Expired Membership',
         'This membership pass has expired. Please renew the membership before marking check-in.',
@@ -302,7 +304,7 @@ export const CheckInScreen = ({ navigation, route }) => {
       return;
     }
 
-    if (selectedMember.status === 'CANCELLED' || selectedMember.status === 'Cancelled') {
+    if (targetMember.status === 'CANCELLED' || targetMember.status === 'Cancelled') {
       Alert.alert(
         'Cancelled Membership',
         'This membership pass has been cancelled. Entry is not permitted.',
@@ -315,8 +317,8 @@ export const CheckInScreen = ({ navigation, route }) => {
       const gymId = gym?.id || gym?._id || gym?.partnerId;
       const res = await apiService.checkInMember({
         gymId,
-        code: selectedMember.membershipId || selectedMember.id || selectedMember.entryOtp,
-        otp: selectedMember.entryOtp,
+        code: targetMember.membershipId || targetMember.id || targetMember.entryOtp,
+        otp: targetMember.entryOtp,
         area: selectedArea,
         method: currentStep === 'QR' ? 'QR' : 'Manual',
         verifiedBy: 'Gym Owner App',
@@ -325,7 +327,7 @@ export const CheckInScreen = ({ navigation, route }) => {
       const isCheckout = res?.action === 'CHECK_OUT';
       const memberData = res?.member || {};
       setSelectedMember((prev) => ({
-        ...prev,
+        ...(prev || targetMember),
         action: res?.action || 'CHECK_IN',
         durationStr: res?.durationStr || '',
         checkInTime: res?.checkInTime,
@@ -333,18 +335,18 @@ export const CheckInScreen = ({ navigation, route }) => {
         area: res?.area || selectedArea,
         attendedSessionsCount: memberData.attendedSessionsCount,
         durationDays: memberData.durationDays,
-        bookingType: memberData.bookingType || prev?.bookingType,
+        bookingType: memberData.bookingType || prev?.bookingType || targetMember?.bookingType,
       }));
 
       showToast({
         message: isCheckout
-          ? `Check-out recorded for ${selectedMember.name}! Duration: ${res?.durationStr}`
-          : `${selectedMember.name} checked in successfully for ${res?.area || selectedArea}!`,
+          ? `Check-out recorded for ${targetMember.name}! Duration: ${res?.durationStr}`
+          : `${targetMember.name} checked in successfully for ${res?.area || selectedArea}!`,
         isSuccess: true,
       });
       setCurrentStep('SUCCESS');
     } catch (err) {
-      Alert.alert('Verification Failed', err.message || 'Unable to process member entry/exit.');
+      Alert.alert('Check-in Failed', err.message || 'Unable to process member entry/exit.');
     }
   };
 
@@ -799,7 +801,7 @@ export const CheckInScreen = ({ navigation, route }) => {
         </View>
 
         {/* Search Results Section */}
-        {searchQuery.trim().length > 0 ? (
+        {searchQuery.trim().length > 0 && (
           <View style={styles.resultsSection}>
             <View style={styles.resultsHeaderRow}>
               <Text style={[styles.resultsTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
@@ -810,118 +812,59 @@ export const CheckInScreen = ({ navigation, route }) => {
               </TouchableOpacity>
             </View>
 
-            {filteredResults.length === 0 ? (
+            {isLoadingMembers ? (
+              <View style={styles.emptySearchBox}>
+                <ActivityIndicator size="small" color={AppColors.primaryColor} />
+                <Text style={[styles.emptySearchText, { color: isDark ? 'rgba(255,255,255,0.5)' : '#64748B', marginTop: 8 }]}>
+                  Searching members &amp; customers...
+                </Text>
+              </View>
+            ) : filteredResults.length === 0 ? (
               <View style={styles.emptySearchBox}>
                 <MaterialIcons name="person-off" size={44} color={isDark ? 'rgba(255,255,255,0.2)' : '#CBD5E1'} />
                 <Text style={[styles.emptySearchText, { color: isDark ? 'rgba(255,255,255,0.5)' : '#64748B' }]}>
-                  No customer or member found matching "{searchQuery}"
+                  No customer or member found matching &quot;{searchQuery}&quot;
                 </Text>
               </View>
             ) : (
-              filteredResults.map((m) => (
-                <TouchableOpacity
-                  key={m.id}
-                  style={[
-                    styles.resultCard,
-                    {
-                      backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
-                      borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-                    },
-                  ]}
-                  onPress={() => handleSelectMember(m)}
-                  activeOpacity={0.85}
-                >
-                  <View style={styles.resultAvatarCircle}>
-                    <Text style={styles.resultAvatarText}>{m.avatar}</Text>
-                  </View>
-                  <View style={styles.resultInfo}>
-                    <Text style={[styles.resultName, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
-                      {m.name}
-                    </Text>
-                    <Text style={[styles.resultId, { color: isDark ? 'rgba(255,255,255,0.6)' : '#64748B' }]}>
-                      {m.membershipId || m.id ? `Member ID: ${m.membershipId || m.id}` : m.bookingId ? `Booking ID: ${m.bookingId}` : `Customer ID: ${m.customerId}`}
-                    </Text>
-                    <Text style={[styles.resultPhone, { color: isDark ? 'rgba(255,255,255,0.5)' : '#94A3B8' }]}>
-                      {m.phone}
-                    </Text>
-                  </View>
-                  <MaterialIcons name="chevron-right" size={24} color={isDark ? 'rgba(255,255,255,0.4)' : '#94A3B8'} />
-                </TouchableOpacity>
-              ))
-            )}
-          </View>
-        ) : (
-          /* Recent Members Roster */
-          <View style={styles.recentMembersSection}>
-            <View style={styles.resultsHeaderRow}>
-              <Text style={[styles.resultsTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
-                Recent Members
-              </Text>
-            </View>
-
-            {liveMembers.slice(0, 10).map((m) => {
-              const isExpired = m.status === 'EXPIRED' || m.status === 'Expired';
-              const isUpcoming = m.status === 'UPCOMING' || m.status === 'Upcoming';
-              const isCancelled = m.status === 'CANCELLED' || m.status === 'Cancelled';
-              const avatarInitials = m.avatar && m.avatar.length <= 3 ? m.avatar : (m.name ? m.name.slice(0, 2).toUpperCase() : 'GM');
-              const badgeBg = isExpired || isCancelled
-                ? 'rgba(239, 68, 68, 0.12)'
-                : isUpcoming
-                ? 'rgba(245, 158, 11, 0.12)'
-                : 'rgba(0, 191, 98, 0.12)';
-              const badgeColor = isExpired || isCancelled
-                ? AppColors.dangerRed
-                : isUpcoming
-                ? '#D97706'
-                : AppColors.secondaryColor;
-
-              return (
-                <TouchableOpacity
-                  key={m.key || m.id || m.membershipId}
-                  style={[
-                    styles.resultCard,
-                    {
-                      backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
-                      borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-                    },
-                  ]}
-                  onPress={() => handleSelectMember(m)}
-                  activeOpacity={0.85}
-                >
-                  <View style={styles.resultAvatarCircle}>
-                    <Text style={styles.resultAvatarText}>{avatarInitials}</Text>
-                  </View>
-                  <View style={styles.resultInfo}>
-                    <Text style={[styles.resultName, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
-                      {m.name}
-                    </Text>
-                    <Text style={[styles.resultId, { color: isDark ? 'rgba(255,255,255,0.6)' : '#64748B' }]}>
-                      Member ID: {m.membershipId || m.id}
-                    </Text>
-                    <Text style={[styles.resultPhone, { color: isDark ? 'rgba(255,255,255,0.5)' : '#94A3B8' }]}>
-                      {m.phone}
-                    </Text>
-                  </View>
-                  <View
+              filteredResults.map((m) => {
+                const avatarInitials =
+                  m.avatar && typeof m.avatar === 'string' && m.avatar.length <= 3
+                    ? m.avatar
+                    : (m.name ? m.name.slice(0, 2).toUpperCase() : 'GM');
+                return (
+                  <TouchableOpacity
+                    key={m.key || m.membershipId || m.bookingId || m.id}
                     style={[
-                      styles.memberStatusBadge,
+                      styles.resultCard,
                       {
-                        backgroundColor: badgeBg,
+                        backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+                        borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
                       },
                     ]}
+                    onPress={() => handleSelectMember(m)}
+                    activeOpacity={0.85}
                   >
-                    <Text
-                      style={[
-                        styles.memberStatusText,
-                        { color: badgeColor },
-                      ]}
-                    >
-                      {m.status}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
+                    <View style={styles.resultAvatarCircle}>
+                      <Text style={styles.resultAvatarText}>{avatarInitials}</Text>
+                    </View>
+                    <View style={styles.resultInfo}>
+                      <Text style={[styles.resultName, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                        {m.name}
+                      </Text>
+                      <Text style={[styles.resultId, { color: isDark ? 'rgba(255,255,255,0.6)' : '#64748B' }]}>
+                        {m.membershipId || m.id ? `ID: ${m.membershipId || m.id}` : m.bookingId ? `Booking ID: ${m.bookingId}` : `Customer ID: ${m.customerId}`}
+                        {m.plan ? ` • ${m.plan}` : ''}
+                      </Text>
+                      <Text style={[styles.resultPhone, { color: isDark ? 'rgba(255,255,255,0.5)' : '#94A3B8' }]}>
+                        {m.phone}
+                      </Text>
+                    </View>
+                    <MaterialIcons name="chevron-right" size={24} color={isDark ? 'rgba(255,255,255,0.4)' : '#94A3B8'} />
+                  </TouchableOpacity>
+                );
+              })
+            )}
           </View>
         )}
       </ScrollView>

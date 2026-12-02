@@ -22,7 +22,7 @@ import { useToast } from './CustomScaffoldMessage';
 import { useAuth } from '../context/AuthContext';
 import { apiService } from '../services/apiService';
 import { DropdownSelect } from './DropdownSelect';
-import { DatePickerField, formatIsoToDDMMYYYY } from './DatePickerField';
+import { DatePickerField, formatIsoToDDMMYYYY, toIsoDate } from './DatePickerField';
 import { pickImageFromDevice, capturePhotoFromCamera } from '../utils/filePickerUtils';
 import {
   validatePersonName,
@@ -171,28 +171,30 @@ export const AddWalkInBookingModal = ({
     }
   }, [visible, targetGymId]);
 
-  // Reset form when modal opens
+  const resetForm = useCallback(() => {
+    setPhotoUri(null);
+    setCustomerName('');
+    setPhone('');
+    setEmail('');
+    setCountryCode('+91');
+    setSessionTier('PER_DAY');
+    const todayStr = initialDate ? formatDateYYYYMMDD(initialDate) : formatDateYYYYMMDD(new Date());
+    setStartDate(todayStr);
+    setNewCustomDateInput(todayStr);
+    setTimeSlot('07:00 AM');
+    setCustomDatesList([todayStr]);
+    setSelectedSectionId('general');
+    setSelectedTrainerId('none');
+    setPaymentMethod('Cash');
+    setEntryStatus('Checked-in');
+    setIsPriceCustomized(false);
+    setAmount(String(gymBasePrice));
+  }, [initialDate, gymBasePrice]);
+
+  // Reset form when modal opens or closes
   useEffect(() => {
-    if (visible) {
-      setPhotoUri(null);
-      setCustomerName('');
-      setPhone('');
-      setEmail('');
-      setCountryCode('+91');
-      setSessionTier('PER_DAY');
-      const todayStr = initialDate ? formatDateYYYYMMDD(initialDate) : formatDateYYYYMMDD(new Date());
-      setStartDate(todayStr);
-      setNewCustomDateInput(todayStr);
-      setTimeSlot('07:00 AM');
-      setCustomDatesList([todayStr]);
-      setSelectedSectionId('general');
-      setSelectedTrainerId('none');
-      setPaymentMethod('Cash');
-      setEntryStatus('Checked-in');
-      setIsPriceCustomized(false);
-      setAmount(String(gymBasePrice));
-    }
-  }, [visible, initialDate, gymBasePrice]);
+    resetForm();
+  }, [visible, resetForm]);
 
   // Selected Activity Object
   const selectedSection = useMemo(() => {
@@ -361,6 +363,7 @@ export const AddWalkInBookingModal = ({
         isSuccess: true,
       });
 
+      resetForm();
       onSuccess?.(result);
       onClose?.();
     } catch (err) {
@@ -646,6 +649,7 @@ export const AddWalkInBookingModal = ({
                     <DatePickerField
                       compact
                       value={newCustomDateInput}
+                      minDate={toIsoDate(new Date())}
                       onChange={setNewCustomDateInput}
                     />
                   </View>
@@ -752,6 +756,7 @@ export const AddWalkInBookingModal = ({
                     <DatePickerField
                       label={sessionTier === 'WEEKLY' ? 'Pass Start Date' : 'Session Date'}
                       value={startDate}
+                      minDate={toIsoDate(new Date())}
                       onChange={setStartDate}
                     />
                   </View>
