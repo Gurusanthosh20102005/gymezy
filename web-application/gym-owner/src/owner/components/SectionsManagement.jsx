@@ -66,7 +66,8 @@ export const SECTION_CATEGORIES = [
   { key: 'hiit', label: 'HIIT Workouts', icon: <FireOutlined />, color: '#e11d48' },
   { key: 'pilates', label: 'Pilates', icon: <HeartOutlined />, color: '#059669' },
   { key: 'boxing', label: 'Boxing / MMA', icon: <TrophyOutlined />, color: '#d97706' },
-  { key: 'other', label: 'Other Classes', icon: <AppstoreOutlined />, color: '#4b5563' },
+  { key: 'kickboxing', label: 'Kickboxing', icon: <TrophyOutlined />, color: '#dc2626' },
+  { key: 'dance', label: 'Dance Fitness', icon: <FireOutlined />, color: '#9333ea' },
 ];
 
 export const TIME_SLOTS = [
@@ -1297,9 +1298,9 @@ export const SectionsManagement = () => {
             <Col xs={24} md={8}>
               <Form.Item name="description" label="Section Description / Guidelines">
                 <Input.TextArea
-                  autoSize={{ minRows: 2, maxRows: 12 }}
+                  rows={4}
                   placeholder="Enter section description"
-                  style={{ borderRadius: 'var(--radius-base)' }}
+                  style={{ borderRadius: 'var(--radius-base)', overflowY: 'auto' }}
                 />
               </Form.Item>
             </Col>
@@ -1307,9 +1308,9 @@ export const SectionsManagement = () => {
             <Col xs={24} md={8}>
               <Form.Item name="inclusions" label="What's Included (One item per line)">
                 <Input.TextArea
-                  autoSize={{ minRows: 2, maxRows: 12 }}
+                  rows={4}
                   placeholder="Enter included items (one per line)"
-                  style={{ borderRadius: 'var(--radius-base)' }}
+                  style={{ borderRadius: 'var(--radius-base)', overflowY: 'auto' }}
                 />
               </Form.Item>
             </Col>
@@ -1317,9 +1318,9 @@ export const SectionsManagement = () => {
             <Col xs={24} md={8}>
               <Form.Item name="instructions" label="Special Guidelines / Notice">
                 <Input.TextArea
-                  autoSize={{ minRows: 2, maxRows: 12 }}
+                  rows={4}
                   placeholder="Enter special guidelines"
-                  style={{ borderRadius: 'var(--radius-base)' }}
+                  style={{ borderRadius: 'var(--radius-base)', overflowY: 'auto' }}
                 />
               </Form.Item>
             </Col>

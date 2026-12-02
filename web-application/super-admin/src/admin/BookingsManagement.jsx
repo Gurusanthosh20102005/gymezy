@@ -18,6 +18,7 @@ import {
   Spin,
   Tooltip,
   Badge,
+  DatePicker,
 } from 'antd';
 import {
   SearchOutlined,
@@ -46,6 +47,7 @@ import { downloadCSV, getDefaultExportFileName } from '../utils/exportHelper';
 
 const { Option } = Select;
 const { Text } = Typography;
+const { RangePicker } = DatePicker;
 
 const hasValidProfilePic = (avatar) => {
   if (!avatar || typeof avatar !== 'string') return false;
@@ -89,6 +91,7 @@ export const BookingsManagement = () => {
   const [didYouMean, setDidYouMean] = useState(null);
   const [gymFilter, setGymFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [dateRange, setDateRange] = useState(null);
 
   // Modal State
   const [selectedBooking, setSelectedBooking] = useState(null);
@@ -121,7 +124,7 @@ export const BookingsManagement = () => {
 
   // Fetch Bookings from API
   const fetchBookings = useCallback(
-    async (page = 1, type = activeTab, status = statusFilter, gym = gymFilter, search = debouncedSearch) => {
+    async (page = 1, type = activeTab, status = statusFilter, gym = gymFilter, search = debouncedSearch, dates = dateRange) => {
       setLoading(true);
       try {
         const params = {
@@ -131,6 +134,8 @@ export const BookingsManagement = () => {
           status: status === 'all' ? undefined : status,
           gymId: gym === 'all' ? undefined : gym,
           search: search?.trim() || undefined,
+          startDate: dates?.[0] ? dates[0].startOf('day').toISOString() : undefined,
+          endDate: dates?.[1] ? dates[1].endOf('day').toISOString() : undefined,
         };
         const res = await bookingService.getBookings(params);
         setBookings(res.bookings || []);
@@ -147,21 +152,21 @@ export const BookingsManagement = () => {
         setLoading(false);
       }
     },
-    [activeTab, statusFilter, gymFilter, debouncedSearch, pageSize]
+    [activeTab, statusFilter, gymFilter, debouncedSearch, dateRange, pageSize]
   );
 
   useEffect(() => {
-    fetchBookings(currentPage, activeTab, statusFilter, gymFilter, debouncedSearch);
-  }, [fetchBookings, currentPage, activeTab, statusFilter, gymFilter, debouncedSearch]);
+    fetchBookings(currentPage, activeTab, statusFilter, gymFilter, debouncedSearch, dateRange);
+  }, [fetchBookings, currentPage, activeTab, statusFilter, gymFilter, debouncedSearch, dateRange]);
 
   // Global App Refresh listener (from breadcrumb bar)
   useEffect(() => {
     const handleRefresh = () => {
-      fetchBookings(currentPage, activeTab, statusFilter, gymFilter, debouncedSearch);
+      fetchBookings(currentPage, activeTab, statusFilter, gymFilter, debouncedSearch, dateRange);
     };
     window.addEventListener('app:refresh', handleRefresh);
     return () => window.removeEventListener('app:refresh', handleRefresh);
-  }, [fetchBookings, currentPage, activeTab, statusFilter, gymFilter, debouncedSearch]);
+  }, [fetchBookings, currentPage, activeTab, statusFilter, gymFilter, debouncedSearch, dateRange]);
 
 
   const handleOpenDetails = (record) => {
@@ -177,7 +182,7 @@ export const BookingsManagement = () => {
     setIsExportModalOpen(true);
   };
 
-  const executeExport = async ({ fileName, scope, dateRange }) => {
+  const executeExport = async ({ fileName, scope, dateRange: customDateRange }) => {
     setIsExporting(true);
     try {
       const params = {
@@ -187,13 +192,17 @@ export const BookingsManagement = () => {
       };
 
       if (scope === 'filtered') {
-        if (bookingTypeFilter !== 'ALL') params.type = bookingTypeFilter;
-        if (statusFilter !== 'ALL') params.status = statusFilter;
-        if (gymFilter !== 'ALL') params.gymId = gymFilter;
+        if (activeTab !== 'all') params.type = activeTab;
+        if (statusFilter !== 'all') params.status = statusFilter;
+        if (gymFilter !== 'all') params.gymId = gymFilter;
         if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
-      } else if (scope === 'custom' && dateRange) {
-        params.startDate = dateRange[0].toISOString();
-        params.endDate = dateRange[1].toISOString();
+        if (dateRange?.[0] && dateRange?.[1]) {
+          params.startDate = dateRange[0].startOf('day').toISOString();
+          params.endDate = dateRange[1].endOf('day').toISOString();
+        }
+      } else if (scope === 'custom' && customDateRange) {
+        params.startDate = customDateRange[0].startOf('day').toISOString();
+        params.endDate = customDateRange[1].endOf('day').toISOString();
       }
 
       const res = await bookingService.getBookings(params);
@@ -528,18 +537,6 @@ export const BookingsManagement = () => {
               allowClear
             />
 
-            <Button
-              type="primary"
-              icon={<SearchOutlined />}
-              onClick={() => {
-                setCurrentPage(1);
-                fetchBookings(1, activeTab, statusFilter, gymFilter, searchQuery);
-              }}
-              style={{ backgroundColor: '#4f46e5', borderRadius: 'var(--radius-base)' }}
-            >
-              Search
-            </Button>
-
             <Select
               value={gymFilter}
               onChange={(val) => {
@@ -571,6 +568,18 @@ export const BookingsManagement = () => {
               <Option value="Completed">Completed</Option>
               <Option value="Cancelled">Cancelled</Option>
             </Select>
+
+            <RangePicker
+              value={dateRange}
+              onChange={(vals) => {
+                setDateRange(vals);
+                setCurrentPage(1);
+              }}
+              placeholder={['From Date', 'To Date']}
+              format="DD MMM YYYY"
+              allowClear
+              style={{ width: 250, borderRadius: 'var(--radius-base)' }}
+            />
           </div>
 
           <Button

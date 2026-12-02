@@ -1379,7 +1379,13 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
   const searchTokens = tokenizeAndNormalize(searchQuery);
   const didYouMean = searchTokens.length > 0 ? getDidYouMeanSuggestion(searchQuery) : null;
 
-  const andConditions = [];
+  const approvedFilter = {
+    $or: [
+      { approvalStatus: 'Approved' },
+      { approvalStatus: { $exists: false } },
+    ],
+  };
+  const andConditions = [approvedFilter];
 
   // Tier Filter
   const activeType = typeFilter || subscriptionType;
@@ -1492,7 +1498,7 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
     listingCount,
     cancelledSubs,
   ] = await Promise.all([
-    Gym.countDocuments({}),
+    Gym.countDocuments(approvedFilter),
     Gym.countDocuments(activeSubsQuery),
     Gym.countDocuments({ ...activeSubsQuery, subscriptionType: 'Hybrid' }),
     Gym.countDocuments({ ...activeSubsQuery, subscriptionType: 'App Only' }),

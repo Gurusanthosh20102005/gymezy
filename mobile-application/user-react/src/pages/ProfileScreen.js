@@ -154,7 +154,7 @@ const TERMS_SECTIONS = [
 ];
 
 export const ProfileScreen = ({ navigation, onNavigateToExplore, onNavigateToBookings, onNavigateToMemberships }) => {
-  const { isDark, colors } = useTheme();
+  const { isDark, colors, themeMode, setThemeMode } = useTheme();
   const insets = useSafeAreaInsets();
   const { bookings, memberships } = useBookingRepository();
   const { showToast } = useToast();
@@ -1294,6 +1294,66 @@ export const ProfileScreen = ({ navigation, onNavigateToExplore, onNavigateToBoo
         <Text style={[styles.sectionHeading, { color: textColor }]}>Preferences & Security</Text>
 
         <View style={[styles.preferencesCard, { backgroundColor: cardColor, borderColor: borderColor }]}>
+          {/* Theme Mode Selector: System / Light / Dark */}
+          <View style={styles.themeTile}>
+            <View style={styles.themeHeaderRow}>
+              <MaterialIcons
+                name={themeMode === 'system' ? 'brightness-auto' : isDark ? 'dark-mode' : 'light-mode'}
+                size={22}
+                color={isDark ? '#93C5FD' : '#003882'}
+                style={{ marginRight: 12 }}
+              />
+              <View style={styles.switchContent}>
+                <Text style={[styles.switchTitle, { color: textColor }]}>App Theme</Text>
+                <Text style={[styles.switchSubtitle, { color: subtitleColor }]}>
+                  {themeMode === 'system'
+                    ? `Matches device default (${isDark ? 'Dark' : 'Light'})`
+                    : themeMode === 'dark'
+                    ? 'Always use Dark theme'
+                    : 'Always use Light theme'}
+                </Text>
+              </View>
+            </View>
+            <View style={[styles.themeSegmentGroup, { backgroundColor: colors.surface, borderColor: borderColor }]}>
+              {[
+                { key: 'system', label: 'System', icon: 'brightness-auto' },
+                { key: 'light', label: 'Light', icon: 'light-mode' },
+                { key: 'dark', label: 'Dark', icon: 'dark-mode' },
+              ].map((opt) => {
+                const selected = themeMode === opt.key;
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    activeOpacity={0.75}
+                    onPress={() => setThemeMode(opt.key)}
+                    style={[
+                      styles.themeSegmentBtn,
+                      selected && {
+                        backgroundColor: isDark ? '#1E3A8A' : '#003882',
+                      },
+                    ]}
+                  >
+                    <MaterialIcons
+                      name={opt.icon}
+                      size={15}
+                      color={selected ? '#FFFFFF' : subtitleColor}
+                    />
+                    <Text
+                      style={[
+                        styles.themeSegmentText,
+                        { color: selected ? '#FFFFFF' : textColor },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={[styles.switchDivider, { backgroundColor: borderColor }]} />
+
           {/* Switch 1: Workout Reminders */}
           <View style={styles.switchTile}>
             <MaterialIcons name="notifications-active" size={22} color="#003882" style={{ marginRight: 12 }} />
@@ -2885,6 +2945,35 @@ const styles = StyleSheet.create({
   },
   switchDivider: {
     height: 1,
+  },
+  themeTile: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 10,
+  },
+  themeHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  themeSegmentGroup: {
+    flexDirection: 'row',
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 3,
+    gap: 4,
+  },
+  themeSegmentBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: 9,
+  },
+  themeSegmentText: {
+    fontSize: 12.5,
+    fontWeight: '600',
   },
 
   /* Logout Button */

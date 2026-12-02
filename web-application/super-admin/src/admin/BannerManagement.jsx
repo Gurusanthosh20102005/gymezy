@@ -84,7 +84,6 @@ export const BannerManagement = () => {
 
   // Live Modal Preview States
   const [formTitle, setFormTitle] = useState('');
-  const [formSubtitle, setFormSubtitle] = useState('');
   const [formBadge, setFormBadge] = useState('FEATURED DEAL');
 
   // Gym Search State for dynamic dropdown filtering
@@ -190,7 +189,6 @@ export const BannerManagement = () => {
     setPreviewImage('');
     setImageSizeKb(0);
     setFormTitle('');
-    setFormSubtitle('');
     setFormBadge('FEATURED DEAL');
     form.resetFields();
     form.setFieldsValue({
@@ -212,13 +210,11 @@ export const BannerManagement = () => {
     setPreviewImage(existingImg);
     setImageSizeKb(banner.image?.fileSizeKb || 0);
     setFormTitle(banner.title || '');
-    setFormSubtitle(banner.subtitle || '');
     setFormBadge(banner.badgeText || 'FEATURED DEAL');
 
     form.resetFields();
     form.setFieldsValue({
       title: banner.title,
-      subtitle: banner.subtitle,
       badgeText: banner.badgeText || 'FEATURED DEAL',
       gymId: banner.gymId?._id || banner.gymId,
       isPriority: Boolean(banner.isPriority),
@@ -261,7 +257,7 @@ export const BannerManagement = () => {
       setSubmitting(true);
       const payload = {
         title: values.title,
-        subtitle: values.subtitle || '',
+        subtitle: '',
         badgeText: values.badgeText || 'FEATURED DEAL',
         gymId: values.gymId,
         isPriority: Boolean(values.isPriority),
@@ -726,7 +722,7 @@ export const BannerManagement = () => {
             <Col xs={24} lg={13}>
               {/* Gym Selector */}
               <Form.Item
-                label="Select Gym (Auto-maps Mongo ObjectId & Location Slug)"
+                label="Select Gym"
                 name="gymId"
                 rules={[{ required: true, message: 'Please select a gym' }]}
                 style={{ marginBottom: 14 }}
@@ -755,7 +751,7 @@ export const BannerManagement = () => {
                   }}
                   options={(Array.isArray(gyms) ? gyms : []).map((g) => ({
                     value: g._id || g.id,
-                    label: `${g.name || 'Gym'} — ${g.area || g.city || 'Chennai'}${g.slug ? ` (/${g.slug})` : ''}`,
+                    label: `${g.name || 'Gym'}${g.area || g.city ? ` — ${g.area || g.city}` : ''}`,
                   }))}
                   style={{ borderRadius: 8 }}
                 />
@@ -773,16 +769,6 @@ export const BannerManagement = () => {
                   maxLength={120}
                   style={{ borderRadius: 8 }}
                   onChange={(e) => setFormTitle(e.target.value)}
-                />
-              </Form.Item>
-
-              {/* Subtitle / Description */}
-              <Form.Item label="Subtitle / Tagline (Optional)" name="subtitle" style={{ marginBottom: 14 }}>
-                <Input
-                  placeholder="e.g. Valid on all day passes & weekly workouts"
-                  maxLength={200}
-                  style={{ borderRadius: 8 }}
-                  onChange={(e) => setFormSubtitle(e.target.value)}
                 />
               </Form.Item>
 
@@ -1005,13 +991,10 @@ export const BannerManagement = () => {
                       )}
                     </div>
 
-                    {/* Bottom Headline & Subtitle */}
+                    {/* Bottom Headline */}
                     <div style={{ position: 'relative', zIndex: 2 }}>
                       <div style={{ color: '#ffffff', fontWeight: 800, fontSize: 15, textShadow: '0 1px 3px rgba(0,0,0,0.9)', lineHeight: 1.25 }}>
                         {formTitle || 'Banner Headline Appears Here'}
-                      </div>
-                      <div style={{ color: '#e2e8f0', fontSize: 11, marginTop: 4, textShadow: '0 1px 2px rgba(0,0,0,0.9)', lineHeight: 1.3 }}>
-                        {formSubtitle || 'Subtitle or promotional terms appear here'}
                       </div>
                     </div>
                   </div>

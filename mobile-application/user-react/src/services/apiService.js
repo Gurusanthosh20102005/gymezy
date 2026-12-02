@@ -2,8 +2,8 @@ import { NativeModules } from 'react-native';
 import { getCloudApiUrl, ACTIVE_ENV, ENV_TARGETS } from '../config/envConfig';
 
 const BACKEND_PORT = 5001;
-const CURRENT_MAC_IP = '192.168.0.11';
-const LOCAL_WIFI_IP = '192.168.0.11';
+const CURRENT_MAC_IP = '192.168.0.102';
+const LOCAL_WIFI_IP = '192.168.0.102';
 
 const getMetroHost = () => {
   try {

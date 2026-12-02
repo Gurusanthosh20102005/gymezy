@@ -84,8 +84,8 @@ export const AppSidebar = ({
           label: 'Active Members',
         },
         {
-          key: '/admin/memberships?tab=expiring',
-          label: 'Expiring Soon',
+          key: '/admin/memberships?tab=expired',
+          label: 'Expired',
         },
         {
           key: '/admin/memberships?tab=switched_cancelled',

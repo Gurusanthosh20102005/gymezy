@@ -1290,14 +1290,6 @@ export const HomeScreen = ({ navigation }) => {
                         style={styles.gymCardGradient}
                       />
 
-                      {/* Popular / Best Badge */}
-                      {gym.badgeText && (
-                        <View style={styles.cardPopularBadge}>
-                          <MaterialIcons name="local-fire-department" size={13} color="#FFFFFF" />
-                          <Text style={styles.cardPopularBadgeText}>{gym.badgeText}</Text>
-                        </View>
-                      )}
-
                       {/* Bookmark Button */}
                       <TouchableOpacity
                         onPress={() => toggleBookmark(gym)}
@@ -2460,23 +2452,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 50,
-  },
-  cardPopularBadge: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: AppColors.secondaryColor,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-  },
-  cardPopularBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: 'bold',
-    marginLeft: 3,
   },
   cardBookmarkBtn: {
     position: 'absolute',

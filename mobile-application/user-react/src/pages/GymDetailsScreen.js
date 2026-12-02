@@ -39,6 +39,7 @@ import {
   DEFAULT_TRAINER_AVATAR,
   DEFAULT_USER_AVATAR,
 } from '../utils/mediaUtils';
+import { formatRating } from '../utils/ratingUtils';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -924,7 +925,7 @@ export const GymDetailsScreen = ({ route, navigation }) => {
                           <>
                             <MaterialIcons name="star" size={12} color="#F59E0B" />
                             <Text style={[styles.trainerRatingText, { color: textColor }]}>
-                              {tr.rating}
+                              {formatRating(tr.rating)}
                             </Text>
                           </>
                         ) : (

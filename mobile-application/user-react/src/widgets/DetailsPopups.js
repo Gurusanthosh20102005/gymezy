@@ -14,6 +14,7 @@ import { MaterialIcons, Ionicons, MaterialCommunityIcons } from '@expo/vector-ic
 import { useTheme } from '../theme/ThemeContext';
 import { AppColors } from '../theme/appTheme';
 import { formatTimeAgo } from '../utils/dateUtils';
+import { formatRating } from '../utils/ratingUtils';
 import {
   getSafeImageUri,
   DEFAULT_TRAINER_AVATAR,
@@ -305,7 +306,7 @@ export const TrainersPopup = ({ visible, onClose, trainers = [], onTrainerTap })
                   <>
                     <MaterialIcons name="star" size={14} color="#F59E0B" />
                     <Text style={[styles.ratingVal, { color: colors.text }]}>
-                      {trainer.rating}
+                      {formatRating(trainer.rating)}
                       {trainer.reviewsCount ? ` (${trainer.reviewsCount})` : ''}
                     </Text>
                   </>
@@ -418,7 +419,7 @@ export const TrainerReviewsPopup = ({ visible, onClose, trainer, reviews = [], o
                 <>
                   <MaterialIcons name="star" size={14} color="#F59E0B" />
                   <Text style={[styles.ratingVal, { color: colors.text }]}>
-                    {trainer.rating}
+                    {formatRating(trainer.rating)}
                     {trainer.reviewsCount ? ` (${trainer.reviewsCount} Reviews)` : ''}
                   </Text>
                 </>
@@ -861,7 +862,9 @@ const styles = StyleSheet.create({
   },
   trainerInfo: {
     flex: 1,
+    minWidth: 0,
     marginLeft: 15,
+    marginRight: 8,
   },
   trainerName: {
     fontSize: 16,
@@ -869,7 +872,9 @@ const styles = StyleSheet.create({
   },
   trainerMetaRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    rowGap: 4,
     marginTop: 4,
   },
   trainerExp: {
@@ -883,6 +888,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
+    flexShrink: 1,
   },
   specialtyText: {
     color: AppColors.accentColor,

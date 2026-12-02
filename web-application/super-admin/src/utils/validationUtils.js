@@ -265,3 +265,85 @@ export const validateConfirmAccountNumber = (value, accountNumber) => {
   if (raw !== acct) return 'Account numbers do not match';
   return '';
 };
+
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+
+/**
+ * Gym / business name validation (required, no emojis, 3 to 100 chars).
+ */
+export const validateGymName = (value) => {
+  const raw = String(value ?? '');
+  const trimmed = raw.trim();
+  if (!trimmed) return 'Gym Name is required';
+  if (containsEmoji(raw)) return 'Emojis are not allowed in Gym Name';
+  if (trimmed.length < 3) return 'Gym Name must be at least 3 characters';
+  if (trimmed.length > 100) return 'Gym Name must be 100 characters or fewer';
+  return '';
+};
+
+/**
+ * Optional free-text validation that rejects emojis and enforces optional max length.
+ */
+export const validateNoEmojiText = (value, label = 'Field', max = 0) => {
+  const raw = String(value ?? '');
+  if (!raw.trim()) return '';
+  if (containsEmoji(raw)) return `Emojis are not allowed in ${label}`;
+  if (max > 0 && Array.from(raw.trim()).length > max) {
+    return `${label} must be ${max} characters or fewer`;
+  }
+  return '';
+};
+
+/**
+ * Optional 4-digit establishment year validation (1900 to current year, no emojis).
+ */
+export const validateYearEstablished = (value) => {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  if (containsEmoji(raw)) return 'Emojis are not allowed in Year Established';
+  if (!/^\d{4}$/.test(raw)) return 'Enter a valid 4-digit year (e.g. 2019)';
+  const year = Number(raw);
+  const currentYear = new Date().getFullYear();
+  if (year < 1900 || year > currentYear) {
+    return `Year Established must be between 1900 and ${currentYear}`;
+  }
+  return '';
+};
+
+/**
+ * Optional Indian GSTIN validation (15-char format, no emojis).
+ */
+export const validateGstNumber = (value) => {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  if (containsEmoji(raw)) return 'Emojis are not allowed in GST Number';
+  if (!GSTIN_REGEX.test(raw.toUpperCase())) {
+    return 'Invalid GSTIN format (e.g. 33AAAAA0000A1Z5)';
+  }
+  return '';
+};
+
+/**
+ * Optional Indian PAN validation (10-char format, no emojis).
+ */
+export const validatePanNumber = (value) => {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  if (containsEmoji(raw)) return 'Emojis are not allowed in PAN Number';
+  if (!PAN_REGEX.test(raw.toUpperCase())) {
+    return 'Invalid PAN format (e.g. ABCDE1234F)';
+  }
+  return '';
+};
+
+/**
+ * Adapts a string-returning validator ('' when valid) to an Ant Design Form rule validator.
+ */
+export const toAntdValidator = (validateFn, { optional = false } = {}) => (_, value) => {
+  if (optional && (value === undefined || value === null || String(value).trim() === '')) {
+    return Promise.resolve();
+  }
+  const err = validateFn(value);
+  return err ? Promise.reject(new Error(err)) : Promise.resolve();
+};

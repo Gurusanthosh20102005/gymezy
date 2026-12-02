@@ -2338,7 +2338,7 @@ export const updateGymStatus = asyncHandler(async (req, res) => {
   } else if (approvalStatus === 'Pending Approval') {
     gym.approvalStatus = 'Pending Approval';
     gym.status = 'Pending';
-  } else if (status && !approvalStatus) {
+  } else if (status) {
     gym.status = status;
   }
 

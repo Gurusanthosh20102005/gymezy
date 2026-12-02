@@ -16,6 +16,7 @@ import { MonthlyGridCalendar } from './CustomCalendar';
 import { TrainerReviewsPopup } from './DetailsPopups';
 import { generateAvailableSlots, generateTrainerAvailableSlots } from '../utils/gymTimingHelper';
 import { getSafeImageUri, getGymCoverImage } from '../utils/mediaUtils';
+import { formatRating } from '../utils/ratingUtils';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -420,7 +421,7 @@ export const SessionBookingFlow = ({
                   <View style={styles.trainerStatsRow}>
                     <MaterialIcons name="star" size={14} color="#F59E0B" />
                     <Text style={[styles.trainerRatingScore, { color: textColor }]}>
-                      {t.rating} ({t.reviews})
+                      {formatRating(t.rating, '0.0')} ({t.reviews})
                     </Text>
                     <Text style={styles.trainerPriceText}>{priceLabel}</Text>
                   </View>

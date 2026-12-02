@@ -662,9 +662,14 @@ export const GymsManagement = () => {
         onReject={(g, notes) => handleReject(g, notes)}
         onStatusChange={async (id, status) => {
           try {
-            await dispatch(updateGymStatusApi({ id, status, approvalStatus: status === 'Active' ? 'Approved' : status })).unwrap();
+            const updatedGym = await dispatch(updateGymStatusApi({ id, status })).unwrap();
+            setSelectedGym((prev) =>
+              prev
+                ? { ...prev, ...updatedGym, status: updatedGym?.status || status }
+                : updatedGym
+            );
             message.success(`Status updated to ${status}`);
-            dispatch(fetchGyms());
+            dispatch(fetchGyms({ force: true }));
           } catch (err) {
             message.error(err || 'Failed to update status');
           }

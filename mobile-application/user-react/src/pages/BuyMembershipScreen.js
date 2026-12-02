@@ -27,6 +27,7 @@ import { paymentService } from '../services/paymentService';
 import { apiService } from '../services/apiService';
 import { gymService } from '../services/gymService';
 import { getSafeImageUri, DEFAULT_TRAINER_AVATAR } from '../utils/mediaUtils';
+import { formatRating } from '../utils/ratingUtils';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -1039,7 +1040,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
                       <View style={styles.trainerStatsRow}>
                         <MaterialIcons name="star" size={14} color="#F59E0B" />
                         <Text style={[styles.trainerRatingScore, { color: textColor }]}>
-                          {t.rating} ({t.reviews})
+                          {formatRating(t.rating, '0.0')} ({t.reviews})
                         </Text>
                         <Text style={styles.trainerPriceText}>₹{Math.round(tFee)} / {selectedPlanName}</Text>
                       </View>
@@ -1205,16 +1206,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
           <View>
             {!hasRealTrainer ? (
               <View>
-                <Text style={[styles.labelSmall, { color: subtitleColor }]}>Membership Plan</Text>
-                <Text style={[styles.planBigTitle, { color: textColor }]}>
-                  {plans[selectedPlan]?.isCustom ? selectedPlanName : `${selectedPlanName} Plan`}
-                </Text>
-                <Text style={styles.planBigPrice}>₹{Math.round(planPrice)}</Text>
-                <Text style={[styles.planBigDuration, { color: subtitleColor }]}>
-                  Valid for {plans[selectedPlan]?.duration}
-                </Text>
-
-                <Text style={[styles.sectionSubtitle, { color: textColor, marginTop: 24 }]}>
+                <Text style={[styles.sectionSubtitle, { color: textColor, marginTop: 4 }]}>
                   Membership Summary
                 </Text>
                 <View style={[styles.receiptCard, { backgroundColor: cardColor, borderColor: borderColor, marginTop: 10 }]}>

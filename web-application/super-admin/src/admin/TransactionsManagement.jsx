@@ -510,18 +510,6 @@ export const TransactionsManagement = () => {
               allowClear
             />
 
-            <Button
-              type="primary"
-              icon={<SearchOutlined />}
-              onClick={() => {
-                setCurrentPage(1);
-                fetchTransactions(1, searchQuery, paymentModeFilter, statusFilter);
-              }}
-              style={{ backgroundColor: '#4f46e5', borderRadius: 'var(--radius-base)' }}
-            >
-              Search
-            </Button>
-
             <Select
               value={paymentModeFilter}
               onChange={(val) => {
