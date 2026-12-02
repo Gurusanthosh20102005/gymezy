@@ -19,8 +19,20 @@ class PaymentService {
       throw new Error('Invalid payment order response from server.');
     }
 
+    const safeDescription =
+      String(description || 'GYMEZY Payment')
+        .replace(/[^\x20-\x7E]/g, '')
+        .replace(/[^a-zA-Z0-9\s.,:&()\-_/]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 255) || 'GYMEZY Payment';
+
+    const safePrefillName = String(prefill.name || orderData.prefill?.name || '')
+      .replace(/[^\x20-\x7E]/g, '')
+      .trim();
+
     const options = {
-      description,
+      description: safeDescription,
       currency: orderData.currency || 'INR',
       key: orderData.keyId,
       amount: String(orderData.amountPaise),
@@ -29,7 +41,7 @@ class PaymentService {
       prefill: {
         email: prefill.email || orderData.prefill?.email || '',
         contact: prefill.contact || orderData.prefill?.contact || '',
-        name: prefill.name || orderData.prefill?.name || '',
+        name: safePrefillName,
       },
       theme: { color: '#003882' },
     };

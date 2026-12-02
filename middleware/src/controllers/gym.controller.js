@@ -795,8 +795,7 @@ export const getGymZones = asyncHandler(async (_req, res) => {
  * Helper to reliably resolve web-ready URLs/Base64 strings for gym media
  */
 export const resolveGymMediaUrls = (gym) => {
-  const defaultFallbackImage =
-    'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?q=80&w=800&auto=format&fit=crop';
+  const defaultFallbackImage = '';
 
   let resolvedLogo = '';
   if (gym?.logo) {

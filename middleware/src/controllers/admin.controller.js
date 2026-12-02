@@ -1509,7 +1509,7 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
 
   const estimatedMRR =
     hybridCount * 4999 + appOnlyCount * 2999 + gmsCount * 1999 + listingCount * 999;
-  const expiringSoonCount = Math.max(1, Math.round(activeSubs * 0.08));
+  const expiringSoonCount = 0;
 
   const kpis = {
     totalPartners,
@@ -1590,10 +1590,10 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
       email: g.email || '—',
       ownerName: g.ownerName || 'Gym Partner',
       usage: {
-        appBookings: Math.max(12, Math.round((g.rating || 4.5) * 28)),
-        walkIn: Math.max(25, Math.round((g.reviewsCount || 10) * 4)),
-        totalRevenue: (Math.max(15000, Math.round((g.rating || 4.5) * 8500))).toLocaleString('en-IN'),
-        profileViews: (Math.max(450, Math.round((g.reviewsCount || 20) * 35))).toLocaleString('en-IN'),
+        appBookings: 0,
+        walkIn: 0,
+        totalRevenue: '0',
+        profileViews: '0',
       },
     };
   };

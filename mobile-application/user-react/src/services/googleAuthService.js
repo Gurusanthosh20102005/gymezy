@@ -63,14 +63,8 @@ export const signInWithGoogle = async () => {
   const sdk = getGoogleSignin();
 
   if (!sdk || !sdk.GoogleSignin) {
-    if (__DEV__) {
-      console.warn(
-        '[GOOGLE AUTH] RNGoogleSignin native module is not registered in this Expo/APK binary. Using development simulated sign-in.'
-      );
-      return simulateDevGoogleLogin();
-    }
     throw new Error(
-      'Google Sign-In is unavailable in this build. Please update or reinstall the app.'
+      'Google Sign-In is unavailable in this build. Please use a native build or sign in with email/phone.'
     );
   }
 
@@ -112,20 +106,7 @@ export const signInWithGoogle = async () => {
       throw new Error('Google Sign-In is already in progress.');
     }
     if (statusCodes && error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-      if (__DEV__) {
-        return simulateDevGoogleLogin();
-      }
       throw new Error('Google Play Services is not available or needs an update.');
-    }
-
-    if (
-      __DEV__ &&
-      (error.code === 'DEVELOPER_ERROR' ||
-        error.message?.includes('DEVELOPER_ERROR') ||
-        error.code === '10')
-    ) {
-      console.warn('[GOOGLE AUTH] DEVELOPER_ERROR in dev mode. Using simulated Google account.');
-      return simulateDevGoogleLogin();
     }
 
     throw error;
@@ -142,82 +123,4 @@ export const signOutGoogle = async () => {
       // Ignore error
     }
   }
-};
-
-const toBase64 = (str) => {
-  try {
-    if (typeof btoa === 'function') return btoa(str);
-  } catch {}
-  try {
-    if (typeof Buffer !== 'undefined') return Buffer.from(str).toString('base64');
-  } catch {}
-  return '';
-};
-
-const simulateDevGoogleLogin = () => {
-  return new Promise((resolve, reject) => {
-    const defaultEmail = 'sam@gmail.com';
-    const buildToken = (email) => {
-      const cleanEmail = email.trim().toLowerCase();
-      const rawName = cleanEmail.split('@')[0].replace(/[._]/g, ' ');
-      const formattedName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
-      const mockPayload = {
-        sub: `mock_google_dev_${Date.now()}`,
-        email: cleanEmail,
-        name: formattedName,
-        picture: 'https://lh3.googleusercontent.com/a/default-user',
-      };
-      const header = toBase64(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-      const payload = toBase64(JSON.stringify(mockPayload));
-      return {
-        idToken: `${header}.${payload}.mockSignature`,
-        user: {
-          id: mockPayload.sub,
-          email: cleanEmail,
-          name: formattedName,
-          photo: mockPayload.picture,
-        },
-      };
-    };
-
-    if (Platform.OS === 'ios' && Alert.prompt) {
-      Alert.prompt(
-        'Dev Mode - Google Sign-In',
-        'Enter Google email to simulate Member Sign-In:',
-        [
-          {
-            text: 'Cancel',
-            onPress: () => reject(new Error('Google Sign-In was cancelled.')),
-            style: 'cancel',
-          },
-          {
-            text: 'Sign In',
-            onPress: (inputEmail) => resolve(buildToken(inputEmail || defaultEmail)),
-          },
-        ],
-        'plain-text',
-        defaultEmail
-      );
-    } else {
-      Alert.alert(
-        'Dev Mode - Google Sign-In',
-        `Native Google Sign-In is unavailable in Expo Go.\n\nContinue with simulated member account (${defaultEmail})?`,
-        [
-          {
-            text: 'Cancel',
-            onPress: () => reject(new Error('Google Sign-In was cancelled.')),
-            style: 'cancel',
-          },
-          {
-            text: 'Continue',
-            onPress: () => resolve(buildToken(defaultEmail)),
-          },
-        ],
-        {
-          cancelable: true,
-          onDismiss: () => reject(new Error('Google Sign-In was cancelled.')),
-        }
-      );
-    }
-  });
 };

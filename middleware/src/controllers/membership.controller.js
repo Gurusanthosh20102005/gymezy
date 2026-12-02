@@ -2139,7 +2139,8 @@ const findMembershipByParam = async (id) => {
 
 /**
  * PATCH /api/v1/memberships/:id/extend
- * Direct desk extension for WALK_IN memberships (SSOT: stacks from endDate if active, or today if expired).
+ * Direct desk extension for memberships (converts APP memberships to WALK_IN when extended at desk,
+ * and stacks from endDate if active/upcoming, or today if expired).
  */
 export const extendWalkInMembership = async (req, res, next) => {
   try {
@@ -2153,15 +2154,18 @@ export const extendWalkInMembership = async (req, res, next) => {
       throw ApiError.badRequest('Cancelled memberships cannot be extended. Please enroll as a new membership.');
     }
 
-    const isWalkIn =
-      membership.source === 'WALK_IN' ||
-      (membership.source !== 'APP' && Boolean(membership.walkInDetails?.bookedBy || membership.walkInDetails?.bookedByName));
-
-    if (!isWalkIn) {
-      throw ApiError.badRequest(
-        'Online App memberships cannot be billed directly at the desk. Please send a Renewal Offer to the member.'
-      );
+    if (membership.source !== 'WALK_IN') {
+      membership.source = 'WALK_IN';
+      const existingWalkIn = membership.walkInDetails?.toObject
+        ? membership.walkInDetails.toObject()
+        : membership.walkInDetails || {};
+      membership.walkInDetails = {
+        ...existingWalkIn,
+        bookedBy: existingWalkIn.bookedBy || req.user?._id || null,
+        bookedByName: existingWalkIn.bookedByName || req.user?.fullName || req.user?.name || 'Gym Admin',
+      };
     }
+    membership.pendingRenewalOffer = null;
 
     const {
       planTier,

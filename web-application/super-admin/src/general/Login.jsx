@@ -284,14 +284,14 @@ export const Login = () => {
             size="large"
           >
             <Form.Item
-              label={<span style={{ color: isDarkMode ? '#cccccc' : '#334155', fontWeight: 600, fontSize: 13 }}>Master Email / Phone</span>}
+              label={<span style={{ color: isDarkMode ? '#cccccc' : '#334155', fontWeight: 600, fontSize: 13 }}>Master Email</span>}
               name="email"
-              rules={[{ required: true, message: 'Please enter your master email or phone number' }]}
+              rules={[{ required: true, message: 'Please enter your master email' }]}
               style={{ marginBottom: 20 }}
             >
               <Input
                 prefix={<UserOutlined style={{ color: '#1677ff' }} />}
-                placeholder="e.g. admin@gymezy.com or +91 9150955071"
+                placeholder="e.g. admin@gymezy.com"
                 autoComplete="username"
                 style={{
                   height: 46,

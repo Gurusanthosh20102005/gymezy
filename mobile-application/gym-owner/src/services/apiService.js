@@ -1068,6 +1068,32 @@ class ApiService {
     return result.data || result;
   }
 
+  async getGymReviews(gymId) {
+    const target = gymId || 'me';
+    const response = await this.executeFetch(`/gyms/${target}/reviews`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Failed to load gym reviews.');
+    }
+    return result.data || {};
+  }
+
+  async getTrainerReviews(gymId, trainerId) {
+    if (!gymId || !trainerId) return { reviews: [], totalReviews: 0, averageRating: '0.0', numericRating: 0 };
+    const response = await this.executeFetch(`/gyms/${gymId}/trainers/${trainerId}/reviews`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Failed to load trainer reviews.');
+    }
+    return result.data || {};
+  }
+
 }
 
 export const apiService = new ApiService();

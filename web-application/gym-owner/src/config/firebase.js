@@ -53,40 +53,7 @@ export const signInWithGoogle = async () => {
     };
   }
 
-  // Development Fallback Mode: When live Firebase client keys are not yet configured in .env
-  console.info('⚠️ Firebase client credentials not set in VITE_FIREBASE_*. Prompting for simulated Google Sign-In.');
-  
-  const devEmail = window.prompt(
-    '[DEV MODE - Firebase Keys Not Set]\nEnter Google Email to simulate Sign-In:',
-    'owner@gymezy.com'
-  );
-
-  if (!devEmail) {
-    throw new Error('Google Sign-In was cancelled.');
-  }
-
-  const cleanEmail = devEmail.trim().toLowerCase();
-  const simulatedName = cleanEmail.split('@')[0].replace(/[._]/g, ' ');
-  const mockPayload = {
-    sub: `mock_google_${Date.now()}`,
-    email: cleanEmail,
-    name: simulatedName.charAt(0).toUpperCase() + simulatedName.slice(1),
-    picture: 'https://lh3.googleusercontent.com/a/default-user',
-  };
-
-  const header = btoa(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-  const payload = btoa(JSON.stringify(mockPayload));
-  const mockToken = `${header}.${payload}.mockSignature`;
-
-  return {
-    idToken: mockToken,
-    user: {
-      uid: mockPayload.sub,
-      email: mockPayload.email,
-      displayName: mockPayload.name,
-      photoURL: mockPayload.picture,
-    },
-  };
+  throw new Error('Google Sign-In is not configured. Please set VITE_FIREBASE_* environment variables.');
 };
 
 export { isConfigured };

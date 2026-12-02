@@ -12,6 +12,7 @@ import EmployeeManagement from './owner/components/EmployeeManagement';
 import GymProfileManagement from './owner/components/GymProfileManagement';
 import SectionsManagement from './owner/components/SectionsManagement';
 import TransactionsManagement from './owner/components/TransactionsManagement';
+import ReviewsManagement from './owner/components/ReviewsManagement';
 
 export function App() {
   return (
@@ -39,6 +40,7 @@ export function App() {
           <Route path="trainers" element={<EmployeeManagement />} />
           <Route path="employees" element={<EmployeeManagement />} />
           <Route path="staff" element={<EmployeeManagement />} />
+          <Route path="reviews" element={<ReviewsManagement />} />
           <Route path="settings" element={<GymProfileManagement />} />
           <Route path="profile" element={<GymProfileManagement />} />
         </Route>
@@ -53,6 +55,7 @@ export function App() {
         <Route path="/transactions" element={<Navigate to="/owner/transactions" replace />} />
         <Route path="/payments" element={<Navigate to="/owner/transactions" replace />} />
         <Route path="/trainers" element={<Navigate to="/owner/employees" replace />} />
+        <Route path="/reviews" element={<Navigate to="/owner/reviews" replace />} />
         <Route path="/employees" element={<Navigate to="/owner/employees" replace />} />
         <Route path="/staff" element={<Navigate to="/owner/employees" replace />} />
         <Route path="/settings" element={<Navigate to="/owner/settings" replace />} />

@@ -1259,20 +1259,17 @@ export const GymsManagement = () => {
                 dataIndex: 'requestedOn',
                 key: 'requestedOn',
                 width: 150,
-                render: (date) => (
-                  <span style={{ color: isDarkMode ? '#888888' : '#64748b', fontSize: 13 }}>{date || 'Recent'}</span>
-                ),
-              },
-              {
-                title: 'Changes',
-                dataIndex: 'changesCount',
-                key: 'changesCount',
-                width: 120,
-                render: (count) => (
-                  <Tag color="orange" style={{ fontWeight: 700, borderRadius: 4 }}>
-                    {count || 1} Changes
-                  </Tag>
-                ),
+                render: (date, record) => {
+                  const rawDate = date || record.submittedAt || record.createdAt || record.updatedAt;
+                  const parsed = rawDate ? new Date(rawDate) : null;
+                  const formatted =
+                    parsed && !Number.isNaN(parsed.getTime())
+                      ? parsed.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+                      : (typeof rawDate === 'string' && rawDate.trim() ? rawDate : '—');
+                  return (
+                    <span style={{ color: isDarkMode ? '#888888' : '#64748b', fontSize: 13 }}>{formatted}</span>
+                  );
+                },
               },
               {
                 title: 'Status',

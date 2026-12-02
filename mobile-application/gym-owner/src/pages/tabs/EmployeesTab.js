@@ -1046,7 +1046,7 @@ export const EmployeesTab = ({ topInset, navigation }) => {
                 </View>
 
                 {/* Emergency Contact */}
-                {selectedEmployee.emergencyContact && (selectedEmployee.emergencyContact.name || selectedEmployee.emergencyContact.phone || selectedEmployee.emergencyContact.relation) && (
+                {selectedEmployee.emergencyContact && (selectedEmployee.emergencyContact.name || selectedEmployee.emergencyContact.phone || selectedEmployee.emergencyContact.relationship || selectedEmployee.emergencyContact.relation) && (
                   <View style={styles.sectionBlock}>
                     <Text style={[styles.sectionTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
                       Emergency Contact
@@ -1060,7 +1060,7 @@ export const EmployeesTab = ({ topInset, navigation }) => {
                     <View style={styles.detailRow}>
                       <Text style={[styles.detailKey, { color: isDark ? '#94A3B8' : '#64748B' }]}>Relation</Text>
                       <Text style={[styles.detailVal, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
-                        {selectedEmployee.emergencyContact.relation || 'N/A'}
+                        {selectedEmployee.emergencyContact.relationship || selectedEmployee.emergencyContact.relation || 'N/A'}
                       </Text>
                     </View>
                     <View style={styles.detailRow}>

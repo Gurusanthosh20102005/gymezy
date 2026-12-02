@@ -185,9 +185,9 @@ export const AddEmployeeModal = ({
   // Previous Employment
   const [prevCompany, setPrevCompany] = useState('');
   const [prevDesignation, setPrevDesignation] = useState('');
-  const [prevExp, setPrevExp] = useState('1-2 Years');
+  const [prevExp, setPrevExp] = useState('');
   const [prevEmployments, setPrevEmployments] = useState([
-    { id: 1, companyName: '', designation: '', experience: '1-2 Years' },
+    { id: 1, companyName: '', designation: '', experience: '' },
   ]);
   const [empDocs, setEmpDocs] = useState([]);
 
@@ -203,6 +203,7 @@ export const AddEmployeeModal = ({
   // Schedule & Compensation (Matching Web Console)
   const [workingTimeStart, setWorkingTimeStart] = useState('06:00 AM');
   const [workingTimeEnd, setWorkingTimeEnd] = useState('02:00 PM');
+  const [shiftTimePickerTarget, setShiftTimePickerTarget] = useState(null); // 'start' | 'end' | null
   const [workingDays, setWorkingDays] = useState(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
   const [payType, setPayType] = useState('Monthly');
   const [showPayTypeDropdown, setShowPayTypeDropdown] = useState(false);
@@ -223,6 +224,7 @@ export const AddEmployeeModal = ({
   const [showDocTypeDropdown, setShowDocTypeDropdown] = useState(false);
   const [attachDocNum, setAttachDocNum] = useState('');
   const [attachDocFile, setAttachDocFile] = useState(null);
+  const [attachDocError, setAttachDocError] = useState('');
 
   // Sync form states when visible, initialEmployee, or defaultRole changes
   useEffect(() => {
@@ -378,8 +380,8 @@ export const AddEmployeeModal = ({
     setCustomCert('');
     setPrevCompany('');
     setPrevDesignation('');
-    setPrevExp('1-2 Years');
-    setPrevEmployments([{ id: 1, companyName: '', designation: '', experience: '1-2 Years' }]);
+    setPrevExp('');
+    setPrevEmployments([{ id: 1, companyName: '', designation: '', experience: '' }]);
     setEmpDocs([]);
     setEmergencyName('');
     setEmergencyPhone('');
@@ -460,22 +462,64 @@ export const AddEmployeeModal = ({
     }
     setAttachDocNum('');
     setAttachDocFile(null);
+    setAttachDocError('');
     setShowDocTypeDropdown(false);
     setShowAttachDocModal(true);
   };
 
   const handleSelectDocFile = async () => {
-    const picked = await pickImageFromDevice({ maxWidth: 1600, maxHeight: 1600 });
-    if (picked) {
-      setAttachDocFile(picked);
+    const picked = await pickImageFromDevice({
+      maxWidth: 1600,
+      maxHeight: 1600,
+      maxSizeBytes: 2 * 1024 * 1024,
+    });
+    if (!picked) return;
+
+    const fileName = picked.fileName || picked.name || '';
+    const mime = String(picked.type || '').toLowerCase();
+    const isAllowedFormat =
+      ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'].includes(mime) ||
+      /\.(pdf|jpe?g|png)$/i.test(fileName);
+
+    if (!isAllowedFormat) {
+      setAttachDocError('Invalid file format. Only PDF, JPG, and PNG files are allowed.');
+      return;
     }
+
+    if (typeof picked.fileSize === 'number' && picked.fileSize > 2 * 1024 * 1024) {
+      setAttachDocError('File size exceeds 2MB limit. Please select a smaller file.');
+      return;
+    }
+
+    setAttachDocError('');
+    setAttachDocFile(picked);
   };
 
   const handleSaveAttachedDoc = () => {
     if (!attachDocType) {
-      showToast({ message: 'Please select document type', isError: true });
+      setAttachDocError('Please select document type.');
       return;
     }
+    if (!attachDocFile || !(attachDocFile.fileData || attachDocFile.uri)) {
+      setAttachDocError('Please upload a document file (PDF, JPG, or PNG up to 2MB).');
+      return;
+    }
+
+    const fileName = attachDocFile.name || attachDocFile.fileName || '';
+    const mime = String(attachDocFile.type || '').toLowerCase();
+    const isAllowedFormat =
+      ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'].includes(mime) ||
+      /\.(pdf|jpe?g|png)$/i.test(fileName);
+    if (!isAllowedFormat) {
+      setAttachDocError('Invalid file format. Only PDF, JPG, and PNG files are allowed.');
+      return;
+    }
+    if (typeof attachDocFile.fileSize === 'number' && attachDocFile.fileSize > 2 * 1024 * 1024) {
+      setAttachDocError('File size exceeds 2MB limit.');
+      return;
+    }
+    setAttachDocError('');
+
     const todayFormatted = new Date().toLocaleDateString('en-GB', {
       day: '2-digit',
       month: 'short',
@@ -487,11 +531,8 @@ export const AddEmployeeModal = ({
       certType: attachDocType,
       docNum: attachDocNum.trim(),
       certNum: attachDocNum.trim(),
-      fileName:
-        attachDocFile?.name ||
-        attachDocFile?.fileName ||
-        `${attachDocType.replace(/\s+/g, '_').toLowerCase()}.jpg`,
-      fileData: attachDocFile?.fileData || attachDocFile?.uri || '',
+      fileName: fileName || 'uploaded_document.jpg',
+      fileData: attachDocFile.fileData || attachDocFile.uri,
       addedOn: todayFormatted,
     };
 
@@ -540,6 +581,22 @@ export const AddEmployeeModal = ({
 
     const emergPhoneRes = validateMobile(emergencyPhone, countryCode);
     if (!emergPhoneRes.valid) nextErrors.emergencyPhone = emergPhoneRes.message;
+
+    if (isTrainer) {
+      const words = (aboutMe || '').trim().split(/\s+/).filter(Boolean).length;
+      if (words < 50) {
+        nextErrors.aboutMe = `About Me must be at least 50 words (${words}/50)`;
+      }
+      if (!Array.isArray(servicesOffered) || servicesOffered.length === 0) {
+        nextErrors.servicesOffered = 'Select at least 1 service offered';
+      }
+      if (!Array.isArray(languages) || languages.length === 0) {
+        nextErrors.languages = 'Select at least 1 language';
+      }
+      if (!Array.isArray(certifications) || certifications.length === 0) {
+        nextErrors.certifications = 'Select at least 1 certification';
+      }
+    }
 
     setErrors(nextErrors);
     const firstError = Object.values(nextErrors)[0];
@@ -1211,16 +1268,27 @@ export const AddEmployeeModal = ({
                 </Text>
 
                 {/* About Me / Trainer Description */}
-                <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', marginTop: 12 }]}>
-                  About Me / Trainer Description
-                </Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, marginBottom: 4 }}>
+                  <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', marginBottom: 0 }]}>
+                    About Me / Trainer Description *
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: '600',
+                      color: (aboutMe || '').trim().split(/\s+/).filter(Boolean).length >= 50 ? '#10B981' : '#F59E0B',
+                    }}
+                  >
+                    {(aboutMe || '').trim().split(/\s+/).filter(Boolean).length} / 50 words min
+                  </Text>
+                </View>
                 <TextInput
                   style={[
                     styles.formInput,
                     styles.textAreaInput,
                     {
                       backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
-                      borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                      borderColor: errors.aboutMe ? '#EF4444' : (isDark ? AppColors.darkBorder : '#E2E8F0'),
                       color: isDark ? '#FFFFFF' : '#0F172A',
                     },
                   ]}
@@ -1228,13 +1296,16 @@ export const AddEmployeeModal = ({
                   numberOfLines={3}
                   value={aboutMe}
                   onChangeText={setAboutMe}
-                  placeholder="e.g. Certified fitness trainer with 8+ years of experience helping clients achieve their fitness goals through personalized training and nutrition guidance."
+                  placeholder="Describe training philosophy, specialties, and coaching background (minimum 50 words)."
                   placeholderTextColor={isDark ? 'rgba(255,255,255,0.3)' : '#94A3B8'}
                 />
+                {errors.aboutMe && (
+                  <Text style={{ color: '#EF4444', fontSize: 11.5, marginTop: 4 }}>{errors.aboutMe}</Text>
+                )}
 
                 {/* Services Offered (Multi-select Dropdown matching Web) */}
                 <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', marginTop: 12 }]}>
-                  Services Offered
+                  Services Offered *
                 </Text>
                 <TouchableOpacity
                   style={[
@@ -1356,7 +1427,7 @@ export const AddEmployeeModal = ({
                           height: 44,
                           paddingVertical: 0,
                           backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
-                          borderColor: showLanguagesDropdown ? AppColors.primaryColor : (isDark ? AppColors.darkBorder : '#E2E8F0'),
+                          borderColor: errors.languages ? '#EF4444' : showLanguagesDropdown ? AppColors.primaryColor : (isDark ? AppColors.darkBorder : '#E2E8F0'),
                           flexDirection: 'row',
                           alignItems: 'center',
                           justifyContent: 'space-between',
@@ -1483,7 +1554,7 @@ export const AddEmployeeModal = ({
                     styles.formInput,
                     {
                       backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
-                      borderColor: showCertsDropdown ? AppColors.primaryColor : (isDark ? AppColors.darkBorder : '#E2E8F0'),
+                      borderColor: errors.certifications ? '#EF4444' : showCertsDropdown ? AppColors.primaryColor : (isDark ? AppColors.darkBorder : '#E2E8F0'),
                       flexDirection: 'row',
                       alignItems: 'center',
                       justifyContent: 'space-between',
@@ -1628,41 +1699,57 @@ export const AddEmployeeModal = ({
                     <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', fontSize: 12 }]}>
                       Shift Start Time
                     </Text>
-                    <TextInput
-                      value={workingTimeStart}
-                      onChangeText={setWorkingTimeStart}
-                      placeholder="06:00 AM"
-                      placeholderTextColor={isDark ? 'rgba(255,255,255,0.3)' : '#94A3B8'}
+                    <TouchableOpacity
+                      onPress={() => setShiftTimePickerTarget('start')}
+                      activeOpacity={0.8}
                       style={[
                         styles.formInput,
                         {
                           marginBottom: 0,
-                          color: isDark ? '#FFFFFF' : '#0F172A',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
                           borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
                           backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
                         },
                       ]}
-                    />
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <MaterialIcons name="access-time" size={16} color={AppColors.primaryColor} />
+                        <Text style={{ fontSize: 13.5, fontWeight: '600', color: isDark ? '#FFFFFF' : '#0F172A' }}>
+                          {workingTimeStart || '06:00 AM'}
+                        </Text>
+                      </View>
+                      <MaterialIcons name="keyboard-arrow-down" size={18} color={isDark ? '#94A3B8' : '#64748B'} />
+                    </TouchableOpacity>
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.formLabel, { color: isDark ? '#FFFFFF' : '#0F172A', fontSize: 12 }]}>
                       Shift End Time
                     </Text>
-                    <TextInput
-                      value={workingTimeEnd}
-                      onChangeText={setWorkingTimeEnd}
-                      placeholder="02:00 PM"
-                      placeholderTextColor={isDark ? 'rgba(255,255,255,0.3)' : '#94A3B8'}
+                    <TouchableOpacity
+                      onPress={() => setShiftTimePickerTarget('end')}
+                      activeOpacity={0.8}
                       style={[
                         styles.formInput,
                         {
                           marginBottom: 0,
-                          color: isDark ? '#FFFFFF' : '#0F172A',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
                           borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
                           backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF',
                         },
                       ]}
-                    />
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <MaterialIcons name="access-time" size={16} color={AppColors.primaryColor} />
+                        <Text style={{ fontSize: 13.5, fontWeight: '600', color: isDark ? '#FFFFFF' : '#0F172A' }}>
+                          {workingTimeEnd || '02:00 PM'}
+                        </Text>
+                      </View>
+                      <MaterialIcons name="keyboard-arrow-down" size={18} color={isDark ? '#94A3B8' : '#64748B'} />
+                    </TouchableOpacity>
                   </View>
                 </View>
 
@@ -2646,6 +2733,86 @@ export const AddEmployeeModal = ({
         </KeyboardAvoidingView>
       </Modal>
 
+      {/* Shift Time Selector Modal */}
+      <Modal
+        visible={Boolean(shiftTimePickerTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShiftTimePickerTarget(null)}
+      >
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => setShiftTimePickerTarget(null)}
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: 20,
+          }}
+        >
+          <View
+            onStartShouldSetResponder={() => true}
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              borderRadius: 16,
+              padding: 16,
+              backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+              borderWidth: 1,
+              borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: isDark ? '#FFFFFF' : '#0F172A' }}>
+                {shiftTimePickerTarget === 'start' ? 'Select Shift Start Time' : 'Select Shift End Time'}
+              </Text>
+              <TouchableOpacity onPress={() => setShiftTimePickerTarget(null)}>
+                <MaterialIcons name="close" size={20} color={isDark ? '#94A3B8' : '#64748B'} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 320 }} showsVerticalScrollIndicator={false}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {[
+                  '05:00 AM', '05:30 AM', '06:00 AM', '06:30 AM', '07:00 AM', '07:30 AM',
+                  '08:00 AM', '08:30 AM', '09:00 AM', '09:30 AM', '10:00 AM', '10:30 AM',
+                  '11:00 AM', '11:30 AM', '12:00 PM', '12:30 PM', '01:00 PM', '01:30 PM',
+                  '02:00 PM', '02:30 PM', '03:00 PM', '03:30 PM', '04:00 PM', '04:30 PM',
+                  '05:00 PM', '05:30 PM', '06:00 PM', '06:30 PM', '07:00 PM', '07:30 PM',
+                  '08:00 PM', '08:30 PM', '09:00 PM', '09:30 PM', '10:00 PM', '10:30 PM',
+                ].map((slot) => {
+                  const activeVal = shiftTimePickerTarget === 'start' ? workingTimeStart : workingTimeEnd;
+                  const isActive = activeVal === slot;
+                  return (
+                    <TouchableOpacity
+                      key={slot}
+                      onPress={() => {
+                        if (shiftTimePickerTarget === 'start') setWorkingTimeStart(slot);
+                        else setWorkingTimeEnd(slot);
+                        setShiftTimePickerTarget(null);
+                      }}
+                      style={{
+                        width: '31%',
+                        paddingVertical: 10,
+                        borderRadius: 8,
+                        alignItems: 'center',
+                        borderWidth: 1,
+                        borderColor: isActive ? AppColors.primaryColor : (isDark ? AppColors.darkBorder : '#E2E8F0'),
+                        backgroundColor: isActive ? AppColors.primaryColor : (isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC'),
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: isActive ? '#FFFFFF' : (isDark ? '#E2E8F0' : '#334155') }}>
+                        {slot}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
       {/* Attach Document Modal */}
       <Modal
         visible={showAttachDocModal}
@@ -2803,12 +2970,16 @@ export const AddEmployeeModal = ({
                 style={[
                   styles.fileUploadBox,
                   {
-                    borderColor: attachDocFile
+                    borderColor: attachDocError
+                      ? '#EF4444'
+                      : attachDocFile
                       ? '#10B981'
                       : isDark
                       ? 'rgba(37,99,235,0.4)'
                       : '#93C5FD',
-                    backgroundColor: attachDocFile
+                    backgroundColor: attachDocError
+                      ? (isDark ? 'rgba(239,68,68,0.08)' : '#FEF2F2')
+                      : attachDocFile
                       ? (isDark ? 'rgba(16,185,129,0.06)' : '#F0FDF4')
                       : (isDark ? 'rgba(37,99,235,0.03)' : '#F8FAFC'),
                   },
@@ -2884,6 +3055,28 @@ export const AddEmployeeModal = ({
                   </View>
                 )}
               </TouchableOpacity>
+
+              {Boolean(attachDocError) && (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    marginTop: 8,
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
+                    borderRadius: 8,
+                    backgroundColor: isDark ? 'rgba(239,68,68,0.12)' : '#FEF2F2',
+                    borderWidth: 1,
+                    borderColor: isDark ? 'rgba(239,68,68,0.3)' : '#FECACA',
+                  }}
+                >
+                  <MaterialIcons name="error-outline" size={16} color="#EF4444" />
+                  <Text style={{ flex: 1, fontSize: 12, fontWeight: '600', color: '#EF4444' }}>
+                    {attachDocError}
+                  </Text>
+                </View>
+              )}
 
               <View style={{ flexDirection: 'row', gap: 12, marginTop: 20 }}>
                 <TouchableOpacity

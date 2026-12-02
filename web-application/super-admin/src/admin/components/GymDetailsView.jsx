@@ -68,6 +68,7 @@ import {
 import { useTheme } from '../../theme/ThemeContext';
 import { apiClient } from '../../services/apiClient';
 import { fetchGyms } from '../../redux/slices/gymSlice';
+import { BANKS, getBankByName } from '../../utils/bankData';
 
 const { Title, Text, Paragraph } = Typography;
 const { Option } = Select;
@@ -234,6 +235,7 @@ export const GymDetailsView = ({
   const dispatch = useDispatch();
   const { isDarkMode } = useTheme();
   const [editForm] = Form.useForm();
+  const watchedTimingMode = Form.useWatch('timingMode', editForm);
 
   // Basic Gym Details View State
   const [activeTab, setActiveTab] = useState('overview');
@@ -444,6 +446,7 @@ export const GymDetailsView = ({
       email: gym.email || '',
       businessType: gym.businessType || 'Private Limited',
       yearEstablished: gym.yearEstablished || '',
+      genderAllowed: gym.genderAllowed || gym.genderPolicy || 'Unisex',
       subscriptionType: gym.subscriptionType || 'Hybrid',
       gstNumber: gym.gstNumber || '',
       panNumber: gym.panNumber || '',
@@ -453,7 +456,8 @@ export const GymDetailsView = ({
       city: gym.city || 'Chennai',
       state: gym.state || 'Tamil Nadu',
       pincode: gym.pincode || '',
-      googleMapsUrl: gym.googleMapsUrl || '',
+      landmark: gym.landmark || '',
+      googleMapsUrl: gym.googleMapsUrl || gym.socialLinks?.googleBusinessUrl || '',
 
       timingMode: gym.openingHours?.mode || (gym.openingHours?.is24Hours ? '24_HOURS' : (gym.openingHours?.isSplitShift ? 'SPLIT_SHIFT' : 'REGULAR')),
       weekdayOpen: gym.openingHours?.weekdayOpen || '05:30 AM',
@@ -465,23 +469,38 @@ export const GymDetailsView = ({
       eveningOpen: gym.openingHours?.eveningOpen || '04:30 PM',
       eveningClose: gym.openingHours?.eveningClose || '10:30 PM',
 
+      facilities: Array.isArray(gym.facilities) ? gym.facilities : [],
+      workouts: Array.isArray(gym.workouts) ? gym.workouts : [],
+      amenities: Array.isArray(gym.amenities) ? gym.amenities : [],
+      rules: Array.isArray(gym.rules) ? gym.rules : [],
+      safety: Array.isArray(gym.safetyMeasures) ? gym.safetyMeasures : (Array.isArray(gym.safety) ? gym.safety : []),
+
       singleSessionBookingEnabled: gym.singleSessionBookingEnabled !== undefined ? Boolean(gym.singleSessionBookingEnabled) : true,
       singleSessionPrice: gym.singleSessionPrice || gym.pricingPlans?.singleSession || 199,
       weeklyPassPrice: gym.pricingPlans?.weeklyPass || 799,
       monthlyPrice: gym.pricingPlans?.monthly || 1999,
       quarterlyPrice: gym.pricingPlans?.quarterly || 4999,
+      halfYearlyPrice: gym.pricingPlans?.halfYearly || 8999,
       annualPrice: gym.pricingPlans?.annual || 14999,
+      refundPercentage: gym.refundPercentage ?? 100,
+      rescheduleAllowedCount: gym.rescheduleAllowedCount ?? 2,
 
       floorSpaceSqFt: gym.floorSpaceSqFt || 2000,
       maxFloorCapacity: gym.maxFloorCapacity || 50,
-      platformCommission: gym.platformCommission || 10,
+      platformCommission: gym.platformCommission || gym.commissionRate || 10,
       aboutText: gym.aboutText || '',
 
       accountHolder: gym.bankDetails?.accountHolder || '',
       bankName: gym.bankDetails?.bankName || '',
       accountNumber: gym.bankDetails?.accountNumber || '',
       ifscCode: gym.bankDetails?.ifscCode || '',
+      bankAccountType: gym.bankDetails?.accountType || 'Current Account',
+      bankBranch: gym.bankDetails?.branch || '',
       upiId: gym.bankDetails?.upiId || '',
+
+      socialWhatsapp: gym.socialLinks?.whatsapp || '',
+      socialInstagram: gym.socialLinks?.instagramHandle || '',
+      socialWebsite: gym.socialLinks?.website || '',
     });
     setIsEditModalOpen(true);
   };
@@ -497,6 +516,40 @@ export const GymDetailsView = ({
     try {
       const payload = {
         ...values,
+        genderAllowed: values.genderAllowed || gym.genderAllowed || 'Unisex',
+        commissionRate: values.platformCommission ?? gym.commissionRate ?? 10,
+        pricingPlans: {
+          ...(gym.pricingPlans || {}),
+          singleSession: Number(values.singleSessionPrice) || 0,
+          weeklyPass: Number(values.weeklyPassPrice) || 0,
+          monthly: Number(values.monthlyPrice) || 0,
+          quarterly: Number(values.quarterlyPrice) || 0,
+          halfYearly: Number(values.halfYearlyPrice) || 0,
+          annual: Number(values.annualPrice) || 0,
+        },
+        facilities: Array.isArray(values.facilities) ? values.facilities : [],
+        workouts: Array.isArray(values.workouts) ? values.workouts : [],
+        amenities: Array.isArray(values.amenities) ? values.amenities : [],
+        rules: Array.isArray(values.rules) ? values.rules : [],
+        safety: Array.isArray(values.safety) ? values.safety : [],
+        safetyMeasures: Array.isArray(values.safety) ? values.safety : [],
+        bankDetails: {
+          ...(gym.bankDetails || {}),
+          accountHolder: values.accountHolder || '',
+          bankName: values.bankName || '',
+          accountNumber: values.accountNumber || '',
+          ifscCode: values.ifscCode || '',
+          accountType: values.bankAccountType || 'Current Account',
+          branch: values.bankBranch || '',
+          upiId: values.upiId || '',
+        },
+        socialLinks: {
+          ...(gym.socialLinks || {}),
+          whatsapp: values.socialWhatsapp || '',
+          instagramHandle: values.socialInstagram || '',
+          website: values.socialWebsite || '',
+          googleBusinessUrl: values.googleMapsUrl || '',
+        },
         openingHours: {
           mode: values.timingMode || gym.openingHours?.mode || 'REGULAR',
           weekdayOpen: values.weekdayOpen || gym.openingHours?.weekdayOpen || '05:30 AM',
@@ -516,6 +569,10 @@ export const GymDetailsView = ({
       if (res.data?.success) {
         message.success(`Gym "${values.name || gym.name}" updated successfully.`);
         setIsEditModalOpen(false);
+        const updatedGym = res.data?.data?.gym || res.data?.data;
+        if (onSelectGym && updatedGym) {
+          onSelectGym({ ...gym, ...updatedGym, id: updatedGym.id || updatedGym._id || gym.id });
+        }
         dispatch(fetchGyms());
       } else {
         message.error(res.data?.message || 'Failed to update gym details.');
@@ -928,11 +985,20 @@ export const GymDetailsView = ({
       </Card>
 
       {/* 3. INTERACTIVE SECTION TABS */}
-      <Tabs
-        activeKey={activeTab}
-        onChange={setActiveTab}
-        className="gym-details-tabs"
-        items={[
+      {(() => {
+        const isUnapprovedGym =
+          ['Pending Approval', 'Pending', 'On Hold', 'Rejected'].includes(gym?.approvalStatus) ||
+          ['Pending Approval', 'Pending', 'On Hold', 'Rejected'].includes(gym?.status);
+        const hiddenTabs = new Set(['bookings', 'classes', 'reviews']);
+        const resolvedActiveTab =
+          isUnapprovedGym && hiddenTabs.has(activeTab) ? 'overview' : activeTab;
+
+        return (
+          <Tabs
+            activeKey={resolvedActiveTab}
+            onChange={setActiveTab}
+            className="gym-details-tabs"
+            items={[
           {
             key: 'overview',
             label: (
@@ -2523,8 +2589,10 @@ export const GymDetailsView = ({
               </Card>
             ),
           },
-        ]}
-      />
+            ].filter((item) => !(isUnapprovedGym && hiddenTabs.has(item.key)))}
+          />
+        );
+      })()}
 
       {/* Hold Modal */}
       <Modal
@@ -2634,7 +2702,8 @@ export const GymDetailsView = ({
         open={isEditModalOpen}
         onCancel={() => setIsEditModalOpen(false)}
         footer={null}
-        width={760}
+        width={1120}
+        style={{ maxWidth: '95vw' }}
         centered
         destroyOnClose
       >
@@ -2642,8 +2711,9 @@ export const GymDetailsView = ({
           form={editForm}
           layout="vertical"
           onFinish={handleSaveGymDetails}
-          style={{ marginTop: 16 }}
+          style={{ marginTop: 8 }}
         >
+          <div style={{ maxHeight: '68vh', overflowY: 'auto', overflowX: 'hidden', padding: '0 8px' }}>
           <Tabs
             defaultActiveKey="basic"
             items={[
@@ -2653,7 +2723,7 @@ export const GymDetailsView = ({
                 children: (
                   <>
                     <Row gutter={16}>
-                      <Col xs={24} sm={12}>
+                      <Col xs={24} sm={8}>
                         <Form.Item
                           name="name"
                           label="Gym Name"
@@ -2662,14 +2732,12 @@ export const GymDetailsView = ({
                           <Input placeholder="e.g. Super Max Gym" />
                         </Form.Item>
                       </Col>
-                      <Col xs={24} sm={12}>
+                      <Col xs={24} sm={8}>
                         <Form.Item name="tagline" label="Tagline / Slogan">
                           <Input placeholder="e.g. Elevate Your Strength" />
                         </Form.Item>
                       </Col>
-                    </Row>
-                    <Row gutter={16}>
-                      <Col xs={24} sm={12}>
+                      <Col xs={24} sm={8}>
                         <Form.Item
                           name="ownerName"
                           label="Owner / Contact Person"
@@ -2678,7 +2746,9 @@ export const GymDetailsView = ({
                           <Input placeholder="Owner full name" />
                         </Form.Item>
                       </Col>
-                      <Col xs={24} sm={12}>
+                    </Row>
+                    <Row gutter={16}>
+                      <Col xs={24} sm={8}>
                         <Form.Item
                           name="phone"
                           label="Phone Number"
@@ -2687,20 +2757,39 @@ export const GymDetailsView = ({
                           <Input placeholder="e.g. 9876543210" />
                         </Form.Item>
                       </Col>
-                    </Row>
-                    <Row gutter={16}>
-                      <Col xs={24}>
-                        <Form.Item
-                          name="email"
-                          label="Official Email"
-                          rules={[{ type: 'email', message: 'Enter a valid email' }]}
-                        >
+                      <Col xs={24} sm={8}>
+                        <Form.Item name="email" label="Official Email" rules={[{ type: 'email', message: 'Enter a valid email' }]}>
                           <Input placeholder="gym@example.com" />
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={8}>
+                        <Form.Item name="genderAllowed" label="Gender Policy">
+                          <Select>
+                            <Option value="Unisex">Unisex</Option>
+                            <Option value="Men Only">Men Only</Option>
+                            <Option value="Women Only">Women Only</Option>
+                            <Option value="Co-ed">Co-ed</Option>
+                          </Select>
                         </Form.Item>
                       </Col>
                     </Row>
                     <Row gutter={16}>
-                      <Col xs={24} sm={12}>
+                      <Col xs={24} sm={6}>
+                        <Form.Item name="businessType" label="Business Type">
+                          <Select>
+                            <Option value="Sole Proprietorship">Sole Proprietorship</Option>
+                            <Option value="Partnership">Partnership</Option>
+                            <Option value="Private Limited">Private Limited</Option>
+                            <Option value="LLP">LLP</Option>
+                          </Select>
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={6}>
+                        <Form.Item name="yearEstablished" label="Year Established">
+                          <Input placeholder="e.g. 2019" maxLength={4} />
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={6}>
                         <Form.Item name="subscriptionType" label="Subscription Tier">
                           <Select>
                             <Option value="Listing Only">Listing Only</Option>
@@ -2710,7 +2799,7 @@ export const GymDetailsView = ({
                           </Select>
                         </Form.Item>
                       </Col>
-                      <Col xs={24} sm={8}>
+                      <Col xs={24} sm={6}>
                         <Form.Item name="platformCommission" label="Commission (%)">
                           <InputNumber min={0} max={50} style={{ width: '100%' }} />
                         </Form.Item>
@@ -2718,6 +2807,11 @@ export const GymDetailsView = ({
                     </Row>
                     <Row gutter={16}>
                       <Col xs={24} sm={12}>
+                        <Form.Item name="aboutText" label="About Gym / Facility Description">
+                          <Input.TextArea rows={2} placeholder="Describe the facility, equipment, and coaching..." />
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={6}>
                         <Form.Item
                           name="gstNumber"
                           label="GST Number"
@@ -2726,7 +2820,7 @@ export const GymDetailsView = ({
                           <Input maxLength={15} placeholder="15-digit GSTIN (e.g. 33AAAAA0000A1Z5)" />
                         </Form.Item>
                       </Col>
-                      <Col xs={24} sm={12}>
+                      <Col xs={24} sm={6}>
                         <Form.Item
                           name="panNumber"
                           label="PAN Number"
@@ -2775,6 +2869,9 @@ export const GymDetailsView = ({
                         </Form.Item>
                       </Col>
                     </Row>
+                    <Form.Item name="landmark" label="Landmark">
+                      <Input placeholder="e.g. Near Metro Station" />
+                    </Form.Item>
                     <Form.Item name="googleMapsUrl" label="Google Maps URL / Coordinates">
                       <Input placeholder="https://maps.google.com/?q=..." />
                     </Form.Item>
@@ -2790,48 +2887,71 @@ export const GymDetailsView = ({
                       </Radio.Group>
                     </Form.Item>
 
-                    <Row gutter={16}>
-                      <Col xs={12} sm={6}>
-                        <Form.Item name="weekdayOpen" label="Weekday Open">
-                          <Input placeholder="05:30 AM" />
-                        </Form.Item>
-                      </Col>
-                      <Col xs={12} sm={6}>
-                        <Form.Item name="weekdayClose" label="Weekday Close">
-                          <Input placeholder="10:30 PM" />
-                        </Form.Item>
-                      </Col>
-                      <Col xs={12} sm={6}>
-                        <Form.Item name="weekendOpen" label="Weekend Open">
-                          <Input placeholder="06:00 AM" />
-                        </Form.Item>
-                      </Col>
-                      <Col xs={12} sm={6}>
-                        <Form.Item name="weekendClose" label="Weekend Close">
-                          <Input placeholder="09:00 PM" />
-                        </Form.Item>
-                      </Col>
-                      <Col xs={12} sm={6}>
-                        <Form.Item name="morningOpen" label="Morning Shift Open">
-                          <Input placeholder="05:30 AM" />
-                        </Form.Item>
-                      </Col>
-                      <Col xs={12} sm={6}>
-                        <Form.Item name="morningClose" label="Morning Shift Close">
-                          <Input placeholder="11:30 AM" />
-                        </Form.Item>
-                      </Col>
-                      <Col xs={12} sm={6}>
-                        <Form.Item name="eveningOpen" label="Evening Shift Open">
-                          <Input placeholder="04:30 PM" />
-                        </Form.Item>
-                      </Col>
-                      <Col xs={12} sm={6}>
-                        <Form.Item name="eveningClose" label="Evening Shift Close">
-                          <Input placeholder="10:30 PM" />
-                        </Form.Item>
-                      </Col>
-                    </Row>
+                    {(() => {
+                      const activeTimingMode = watchedTimingMode || gym?.openingHours?.mode || 'REGULAR';
+                      if (activeTimingMode === '24_HOURS') {
+                        return (
+                          <div style={{ padding: '12px 16px', borderRadius: 'var(--radius-base)', backgroundColor: isDarkMode ? 'rgba(16,185,129,0.1)' : '#ecfdf5', border: '1px solid #6ee7b7', fontSize: 13, color: isDarkMode ? '#6ee7b7' : '#065f46', marginBottom: 12 }}>
+                            <strong>24/7 Facility Access Active:</strong> All open days allow round-the-clock check-ins. Customer booking slots are generated continuously across all 24 hours.
+                          </div>
+                        );
+                      }
+                      if (activeTimingMode === 'SPLIT_SHIFT') {
+                        return (
+                          <>
+                            <div style={{ padding: '12px 16px', borderRadius: 'var(--radius-base)', backgroundColor: isDarkMode ? 'rgba(168,85,247,0.1)' : '#faf5ff', border: '1px solid #d8b4fe', fontSize: 13, color: isDarkMode ? '#e9d5ff' : '#6b21a8', marginBottom: 14 }}>
+                              <strong>Split Shift Model Active:</strong> Separate Morning and Evening sessions. Afternoon break is reserved for sanitization and staff rest.
+                            </div>
+                            <Row gutter={16}>
+                              <Col xs={12} sm={6}>
+                                <Form.Item name="morningOpen" label="Morning Shift Open">
+                                  <Input placeholder="05:30 AM" />
+                                </Form.Item>
+                              </Col>
+                              <Col xs={12} sm={6}>
+                                <Form.Item name="morningClose" label="Morning Shift Close">
+                                  <Input placeholder="11:30 AM" />
+                                </Form.Item>
+                              </Col>
+                              <Col xs={12} sm={6}>
+                                <Form.Item name="eveningOpen" label="Evening Shift Open">
+                                  <Input placeholder="04:30 PM" />
+                                </Form.Item>
+                              </Col>
+                              <Col xs={12} sm={6}>
+                                <Form.Item name="eveningClose" label="Evening Shift Close">
+                                  <Input placeholder="10:30 PM" />
+                                </Form.Item>
+                              </Col>
+                            </Row>
+                          </>
+                        );
+                      }
+                      return (
+                        <Row gutter={16}>
+                          <Col xs={12} sm={6}>
+                            <Form.Item name="weekdayOpen" label="Weekday Open">
+                              <Input placeholder="05:30 AM" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={12} sm={6}>
+                            <Form.Item name="weekdayClose" label="Weekday Close">
+                              <Input placeholder="10:30 PM" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={12} sm={6}>
+                            <Form.Item name="weekendOpen" label="Weekend Open">
+                              <Input placeholder="06:00 AM" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={12} sm={6}>
+                            <Form.Item name="weekendClose" label="Weekend Close">
+                              <Input placeholder="09:00 PM" />
+                            </Form.Item>
+                          </Col>
+                        </Row>
+                      );
+                    })()}
                   </>
                 ),
               },
@@ -2843,8 +2963,20 @@ export const GymDetailsView = ({
 
                     <Row gutter={16}>
                       <Col xs={24} sm={12}>
-                        <Form.Item name="singleSessionPrice" label="Single Session Pass Base Price (₹)">
-                          <InputNumber min={0} style={{ width: '100%' }} />
+                        <Form.Item
+                          name="singleSessionPrice"
+                          label="Single Session Pass Base Price (₹)"
+                          rules={[
+                            { required: true, message: 'Single session price is required' },
+                            { type: 'number', min: 1, message: 'Price must be at least ₹1' },
+                          ]}
+                        >
+                          <InputNumber
+                            min={1}
+                            placeholder="e.g. 199"
+                            parser={(val) => (val ? String(val).replace(/\D/g, '') : '')}
+                            style={{ width: '100%' }}
+                          />
                         </Form.Item>
                       </Col>
                     </Row>
@@ -2854,68 +2986,185 @@ export const GymDetailsView = ({
                           name="enabledSessionCategories"
                           label="Active Day Pass Booking Categories (Checked categories are enabled for members)"
                         >
-                          <Checkbox.Group style={{ width: '100%' }}>
-                            <div style={{ fontSize: 12, fontWeight: 700, color: '#1677ff', marginBottom: 6 }}>
-                              PRIMARY CATEGORIES
+                          <Checkbox.Group style={{ width: '100%', display: 'block' }}>
+                            <div style={{ width: '100%' }}>
+                              <div style={{ fontSize: 12, fontWeight: 700, color: '#1677ff', marginBottom: 6 }}>
+                                PRIMARY CATEGORIES
+                              </div>
+                              <Row gutter={[16, 8]} style={{ marginBottom: 12 }}>
+                                {[
+                                  { label: 'Gym Access', value: 'Gym Access' },
+                                  { label: 'Group Classes', value: 'Group Classes' },
+                                  { label: 'Yoga Classes', value: 'Yoga Classes' },
+                                  { label: 'Zumba Sessions', value: 'Zumba Sessions' },
+                                ].map((cat) => (
+                                  <Col xs={12} sm={6} key={cat.value}>
+                                    <Checkbox value={cat.value}>{cat.label}</Checkbox>
+                                  </Col>
+                                ))}
+                              </Row>
+                              <div style={{ fontSize: 12, fontWeight: 700, color: '#00bf62', marginBottom: 6 }}>
+                                OTHER FITNESS CLASSES GROUP
+                              </div>
+                              <Row gutter={[16, 8]}>
+                                {[
+                                  { label: 'HIIT', value: 'HIIT' },
+                                  { label: 'CrossFit', value: 'CrossFit' },
+                                  { label: 'Pilates', value: 'Pilates' },
+                                  { label: 'Kickboxing', value: 'Kickboxing' },
+                                  { label: 'Dance Fitness', value: 'Dance Fitness' },
+                                ].map((cat) => (
+                                  <Col xs={12} sm={6} md={4} key={cat.value}>
+                                    <Checkbox value={cat.value}>{cat.label}</Checkbox>
+                                  </Col>
+                                ))}
+                              </Row>
                             </div>
-                            <Row gutter={[16, 8]} style={{ marginBottom: 12 }}>
-                              {[
-                                { label: 'Gym Access', value: 'Gym Access' },
-                                { label: 'Group Classes', value: 'Group Classes' },
-                                { label: 'Yoga Classes', value: 'Yoga Classes' },
-                                { label: 'Zumba Sessions', value: 'Zumba Sessions' },
-                              ].map((cat) => (
-                                <Col xs={24} sm={6} key={cat.value}>
-                                  <Checkbox value={cat.value}>{cat.label}</Checkbox>
-                                </Col>
-                              ))}
-                            </Row>
-                            <div style={{ fontSize: 12, fontWeight: 700, color: '#00bf62', marginBottom: 6 }}>
-                              OTHER FITNESS CLASSES GROUP
-                            </div>
-                            <Row gutter={[16, 8]}>
-                              {[
-                                { label: 'HIIT', value: 'HIIT' },
-                                { label: 'CrossFit', value: 'CrossFit' },
-                                { label: 'Pilates', value: 'Pilates' },
-                                { label: 'Kickboxing', value: 'Kickboxing' },
-                                { label: 'Dance Fitness', value: 'Dance Fitness' },
-                              ].map((cat) => (
-                                <Col xs={24} sm={6} md={4} key={cat.value}>
-                                  <Checkbox value={cat.value}>{cat.label}</Checkbox>
-                                </Col>
-                              ))}
-                            </Row>
                           </Checkbox.Group>
                         </Form.Item>
                       </Col>
                     </Row>
                     <Row gutter={16}>
-                      <Col xs={24} sm={8}>
-                        <Form.Item name="monthlyPrice" label="Monthly Pass (₹)">
-                          <InputNumber min={0} style={{ width: '100%' }} />
+                      <Col xs={24} sm={6}>
+                        <Form.Item
+                          name="weeklyPassPrice"
+                          label="Weekly Pass (₹)"
+                          rules={[{ type: 'number', min: 1, message: 'Must be at least ₹1' }]}
+                        >
+                          <InputNumber
+                            min={1}
+                            placeholder="e.g. 799"
+                            parser={(val) => (val ? String(val).replace(/\D/g, '') : '')}
+                            style={{ width: '100%' }}
+                          />
                         </Form.Item>
                       </Col>
-                      <Col xs={24} sm={8}>
-                        <Form.Item name="quarterlyPrice" label="Quarterly Pass (₹)">
-                          <InputNumber min={0} style={{ width: '100%' }} />
+                      <Col xs={24} sm={6}>
+                        <Form.Item
+                          name="monthlyPrice"
+                          label="Monthly Pass (₹)"
+                          rules={[
+                            { required: true, message: 'Monthly pass price is required' },
+                            { type: 'number', min: 1, message: 'Must be at least ₹1' },
+                          ]}
+                        >
+                          <InputNumber
+                            min={1}
+                            placeholder="e.g. 1999"
+                            parser={(val) => (val ? String(val).replace(/\D/g, '') : '')}
+                            style={{ width: '100%' }}
+                          />
                         </Form.Item>
                       </Col>
-                      <Col xs={24} sm={8}>
-                        <Form.Item name="annualPrice" label="Annual Pass (₹)">
-                          <InputNumber min={0} style={{ width: '100%' }} />
+                      <Col xs={24} sm={6}>
+                        <Form.Item
+                          name="quarterlyPrice"
+                          label="Quarterly Pass (₹)"
+                          rules={[{ type: 'number', min: 1, message: 'Must be at least ₹1' }]}
+                        >
+                          <InputNumber
+                            min={1}
+                            placeholder="e.g. 4999"
+                            parser={(val) => (val ? String(val).replace(/\D/g, '') : '')}
+                            style={{ width: '100%' }}
+                          />
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={6}>
+                        <Form.Item
+                          name="halfYearlyPrice"
+                          label="Half Yearly Pass (₹)"
+                          rules={[{ type: 'number', min: 1, message: 'Must be at least ₹1' }]}
+                        >
+                          <InputNumber
+                            min={1}
+                            placeholder="e.g. 8999"
+                            parser={(val) => (val ? String(val).replace(/\D/g, '') : '')}
+                            style={{ width: '100%' }}
+                          />
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={6}>
+                        <Form.Item
+                          name="annualPrice"
+                          label="Annual Pass (₹)"
+                          rules={[{ type: 'number', min: 1, message: 'Must be at least ₹1' }]}
+                        >
+                          <InputNumber
+                            min={1}
+                            placeholder="e.g. 14999"
+                            parser={(val) => (val ? String(val).replace(/\D/g, '') : '')}
+                            style={{ width: '100%' }}
+                          />
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={6}>
+                        <Form.Item
+                          name="refundPercentage"
+                          label="Refund Policy (%)"
+                          rules={[{ type: 'number', min: 0, max: 100, message: 'Must be 0–100%' }]}
+                        >
+                          <InputNumber min={0} max={100} style={{ width: '100%' }} />
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={6}>
+                        <Form.Item
+                          name="rescheduleAllowedCount"
+                          label="Max Reschedules"
+                          rules={[{ type: 'number', min: 0, max: 10, message: 'Must be 0–10' }]}
+                        >
+                          <InputNumber min={0} max={10} style={{ width: '100%' }} />
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={6}>
+                        <Form.Item name="singleSessionBookingEnabled" label="Day Pass Enabled" valuePropName="checked">
+                          <Checkbox>Allow Single Session</Checkbox>
                         </Form.Item>
                       </Col>
                     </Row>
                     <Row gutter={16}>
                       <Col xs={24} sm={12}>
-                        <Form.Item name="floorSpaceSqFt" label="Floor Space (Sq. Ft)">
-                          <InputNumber min={0} style={{ width: '100%' }} />
+                        <Form.Item
+                          name="floorSpaceSqFt"
+                          label="Floor Space (Sq. Ft)"
+                          rules={[
+                            {
+                              type: 'number',
+                              min: 200,
+                              max: 100000,
+                              message: 'Floor space must be between 200 and 100,000 sq. ft.',
+                            },
+                          ]}
+                        >
+                          <InputNumber
+                            min={200}
+                            max={100000}
+                            placeholder="e.g. 3500"
+                            parser={(val) => (val ? String(val).replace(/\D/g, '') : '')}
+                            style={{ width: '100%' }}
+                          />
                         </Form.Item>
                       </Col>
                       <Col xs={24} sm={12}>
-                        <Form.Item name="maxFloorCapacity" label="Max Floor Capacity">
-                          <InputNumber min={1} style={{ width: '100%' }} />
+                        <Form.Item
+                          name="maxFloorCapacity"
+                          label="Max Floor Capacity"
+                          rules={[
+                            {
+                              type: 'number',
+                              min: 5,
+                              max: 2000,
+                              message: 'Capacity must be between 5 and 2,000',
+                            },
+                          ]}
+                        >
+                          <InputNumber
+                            min={5}
+                            max={2000}
+                            placeholder="e.g. 50"
+                            parser={(val) => (val ? String(val).replace(/\D/g, '') : '')}
+                            style={{ width: '100%' }}
+                          />
                         </Form.Item>
                       </Col>
                     </Row>
@@ -2923,8 +3172,43 @@ export const GymDetailsView = ({
                 ),
               },
               {
+                key: 'facilities',
+                label: 'Facilities & Rules',
+                children: (
+                  <>
+                    <Form.Item name="facilities" label="Facilities & Equipment">
+                      <Select mode="tags" placeholder="Add facilities (e.g. AC Gym, Locker Facility, Cardio Zone)" style={{ width: '100%' }}>
+                        {['AC Gym', 'Locker Facility', 'Shower Available', 'Cardio Zone', 'Free Weights', 'CrossFit Rig', 'Steam & Sauna', 'Parking Available'].map((f) => (
+                          <Option key={f} value={f}>{f}</Option>
+                        ))}
+                      </Select>
+                    </Form.Item>
+                    <Form.Item name="workouts" label="Workouts Offered">
+                      <Select mode="tags" placeholder="Add workout categories (e.g. GYM, Yoga, Zumba, HIIT)" style={{ width: '100%' }}>
+                        {['GYM', 'Yoga', 'Zumba', 'HIIT', 'CrossFit', 'Pilates', 'Kickboxing', 'Dance Fitness'].map((w) => (
+                          <Option key={w} value={w}>{w}</Option>
+                        ))}
+                      </Select>
+                    </Form.Item>
+                    <Form.Item name="amenities" label="Amenities">
+                      <Select mode="tags" placeholder="Add amenities (e.g. Drinking Water, Towel Service, Wi-Fi)" style={{ width: '100%' }}>
+                        {['Drinking Water', 'Towel Service', 'Parking Available', 'Free Wi-Fi', 'Changing Room', 'Protein Bar'].map((a) => (
+                          <Option key={a} value={a}>{a}</Option>
+                        ))}
+                      </Select>
+                    </Form.Item>
+                    <Form.Item name="rules" label="Gym Rules">
+                      <Select mode="tags" placeholder="Add gym rules" style={{ width: '100%' }} />
+                    </Form.Item>
+                    <Form.Item name="safety" label="Safety & Hygiene Measures">
+                      <Select mode="tags" placeholder="Add safety & hygiene measures" style={{ width: '100%' }} />
+                    </Form.Item>
+                  </>
+                ),
+              },
+              {
                 key: 'banking',
-                label: 'Bank Details',
+                label: 'Bank & Social',
                 children: (
                   <>
                     <Row gutter={16}>
@@ -2935,7 +3219,21 @@ export const GymDetailsView = ({
                       </Col>
                       <Col xs={24} sm={12}>
                         <Form.Item name="bankName" label="Bank Name">
-                          <Input placeholder="e.g. HDFC Bank" />
+                          <Select
+                            showSearch
+                            optionFilterProp="children"
+                            placeholder="Select bank"
+                            onChange={(bankName) => {
+                              const prefix = getBankByName(bankName)?.ifscPrefix || '';
+                              if (prefix) {
+                                editForm.setFieldValue('ifscCode', prefix);
+                              }
+                            }}
+                          >
+                            {BANKS.map((bank) => (
+                              <Option key={bank.name} value={bank.name}>{bank.name}</Option>
+                            ))}
+                          </Select>
                         </Form.Item>
                       </Col>
                     </Row>
@@ -2946,21 +3244,92 @@ export const GymDetailsView = ({
                         </Form.Item>
                       </Col>
                       <Col xs={24} sm={12}>
-                        <Form.Item name="ifscCode" label="IFSC Code" normalize={(val) => val ? val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11) : ''}>
+                        <Form.Item
+                          name="ifscCode"
+                          label="IFSC Code"
+                          rules={[
+                            {
+                              pattern: /^[A-Z]{4}0[A-Z0-9]{6}$/,
+                              message: 'Invalid IFSC (e.g. HDFC0001234)',
+                            },
+                          ]}
+                          normalize={(val) => {
+                            if (!val) return '';
+                            const selectedBank = editForm.getFieldValue('bankName');
+                            const bankPrefix = getBankByName(selectedBank)?.ifscPrefix || '';
+                            const raw = val.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                            if (bankPrefix) {
+                              if (!raw.startsWith(bankPrefix)) {
+                                const branchPart = raw.replace(
+                                  new RegExp(`^${bankPrefix.slice(0, 3)}|^${bankPrefix.slice(0, 2)}|^${bankPrefix.slice(0, 1)}`, 'i'),
+                                  ''
+                                );
+                                return (bankPrefix + branchPart).slice(0, 11);
+                              }
+                              return raw.slice(0, 11);
+                            }
+                            return raw.slice(0, 11);
+                          }}
+                        >
                           <Input placeholder="e.g. HDFC0001234" maxLength={11} />
                         </Form.Item>
                       </Col>
                     </Row>
-                    <Form.Item name="upiId" label="Settlement UPI ID / VPA">
-                      <Input placeholder="e.g. gymezy@upi" />
-                    </Form.Item>
+                    <Row gutter={16}>
+                      <Col xs={24} sm={8}>
+                        <Form.Item name="bankAccountType" label="Account Type">
+                          <Select>
+                            <Option value="Current Account">Current Account</Option>
+                            <Option value="Savings Account">Savings Account</Option>
+                          </Select>
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={8}>
+                        <Form.Item name="bankBranch" label="Branch">
+                          <Input placeholder="Branch name" />
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={8}>
+                        <Form.Item name="upiId" label="Settlement UPI ID / VPA">
+                          <Input placeholder="e.g. gymezy@upi" />
+                        </Form.Item>
+                      </Col>
+                    </Row>
+                    <Divider style={{ margin: '12px 0' }} />
+                    <Row gutter={16}>
+                      <Col xs={24} sm={8}>
+                        <Form.Item name="socialWhatsapp" label="WhatsApp Number">
+                          <Input placeholder="+91 9876543210" />
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={8}>
+                        <Form.Item name="socialInstagram" label="Instagram Handle">
+                          <Input placeholder="@yourgym" />
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={8}>
+                        <Form.Item name="socialWebsite" label="Website">
+                          <Input placeholder="https://yourgym.com" />
+                        </Form.Item>
+                      </Col>
+                    </Row>
                   </>
                 ),
               },
             ]}
           />
+          </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 24 }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              gap: 10,
+              marginTop: 14,
+              paddingTop: 14,
+              borderTop: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}`,
+            }}
+          >
             <Button onClick={() => setIsEditModalOpen(false)}>Cancel</Button>
             <Button
               type="primary"

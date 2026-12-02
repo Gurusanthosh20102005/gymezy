@@ -7,6 +7,8 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
+  Image,
+  Alert,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
@@ -19,6 +21,15 @@ import { AppColors } from '../theme/appTheme';
 import { useToast } from './CustomScaffoldMessage';
 import { useAuth } from '../context/AuthContext';
 import { apiService } from '../services/apiService';
+import { DropdownSelect } from './DropdownSelect';
+import { DatePickerField, formatIsoToDDMMYYYY } from './DatePickerField';
+import { pickImageFromDevice, capturePhotoFromCamera } from '../utils/filePickerUtils';
+import {
+  validatePersonName,
+  validatePhone,
+  validateEmail,
+  digitsOnly,
+} from '../utils/validationUtils';
 
 export const SESSION_TIERS = [
   { key: 'PER_DAY', label: '1 Day Pass', days: 1, desc: 'Single session pass' },
@@ -78,6 +89,7 @@ export const AddWalkInBookingModal = ({
   const targetGymId = gym?._id || gym?.id || user?.gymId;
 
   // Form Fields
+  const [photoUri, setPhotoUri] = useState(null);
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -127,20 +139,27 @@ export const AddWalkInBookingModal = ({
 
       Promise.all([
         apiService.getSections({ gymId: targetGymId }).catch(() => []),
-        apiService.getEmployees().catch(() => []),
+        apiService.getEmployees({ gymId: targetGymId, limit: 100 }).catch(() => null),
       ])
         .then(([sectionsData, employeesData]) => {
           if (!isMounted) return;
           if (Array.isArray(sectionsData)) {
             setGymSections(sectionsData.filter((s) => s.isActive !== false));
           }
-          if (Array.isArray(employeesData)) {
-            setGymTrainers(
-              employeesData.filter(
-                (e) => (e.role || '').toLowerCase().includes('train') || (e.role || '').toLowerCase().includes('coach')
-              )
-            );
-          }
+          const employees = Array.isArray(employeesData)
+            ? employeesData
+            : Array.isArray(employeesData?.employees)
+              ? employeesData.employees
+              : [];
+          setGymTrainers(
+            employees.filter(
+              (e) =>
+                ((e.role || '').toLowerCase().includes('train') ||
+                  (e.role || '').toLowerCase().includes('coach')) &&
+                e.status !== 'Inactive' &&
+                e.approvalStatus !== 'Rejected'
+            )
+          );
         })
         .finally(() => {
           if (isMounted) setIsLoadingCatalogs(false);
@@ -155,6 +174,7 @@ export const AddWalkInBookingModal = ({
   // Reset form when modal opens
   useEffect(() => {
     if (visible) {
+      setPhotoUri(null);
       setCustomerName('');
       setPhone('');
       setEmail('');
@@ -247,18 +267,34 @@ export const AddWalkInBookingModal = ({
   };
 
   // Submission handler
-  const handleSubmit = async () => {
-    const cleanName = customerName.trim();
-    const cleanPhone = phone.trim().replace(/\D/g, '');
+  const [errors, setErrors] = useState({});
+  const [touched, setTouched] = useState({});
 
-    if (!cleanName) {
-      showToast({ message: 'Customer full name is required', isError: true });
+  const validateBookingField = (field, val) => {
+    let msg = '';
+    if (field === 'customerName') {
+      msg = validatePersonName(val, 'Customer full name', 2, 100);
+    } else if (field === 'phone') {
+      msg = validatePhone(val);
+    } else if (field === 'email') {
+      msg = String(val ?? '').trim() ? validateEmail(val) : '';
+    }
+    setErrors((prev) => ({ ...prev, [field]: msg }));
+    return msg;
+  };
+
+  const handleSubmit = async () => {
+    setTouched({ customerName: true, phone: true, email: true });
+    const nameErr = validateBookingField('customerName', customerName);
+    const phoneErr = validateBookingField('phone', phone);
+    const emailErr = validateBookingField('email', email);
+    const firstErr = nameErr || phoneErr || emailErr;
+    if (firstErr) {
+      showToast({ message: firstErr, isError: true });
       return;
     }
-    if (!cleanPhone || cleanPhone.length < 10) {
-      showToast({ message: 'Valid 10-digit mobile number is required', isError: true });
-      return;
-    }
+    const cleanName = customerName.trim();
+    const cleanPhone = digitsOnly(phone);
     if (sessionTier === 'CUSTOM' && customDatesList.length === 0) {
       showToast({ message: 'Please select at least one date for custom schedule', isError: true });
       return;
@@ -298,6 +334,7 @@ export const AddWalkInBookingModal = ({
         customerName: cleanName,
         phone: cleanPhone,
         email: email.trim() || undefined,
+        avatar: photoUri || undefined,
         bookingType: isGroupClass ? 'GROUP_CLASS' : 'GYM_SESSION',
         title: passTitle,
         sectionId: selectedSection ? selectedSection._id || selectedSection.id : undefined,
@@ -360,8 +397,8 @@ export const AddWalkInBookingModal = ({
           {/* Header */}
           <View style={styles.sheetHeader}>
             <View style={styles.headerLeft}>
-              <View style={styles.headerIconWrap}>
-                <MaterialIcons name="confirmation-number" size={20} color="#7C3AED" />
+              <View style={[styles.headerIconWrap, { backgroundColor: 'rgba(0, 56, 130, 0.1)' }]}>
+                <MaterialIcons name="confirmation-number" size={20} color={AppColors.primaryColor} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.sheetTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
@@ -400,6 +437,63 @@ export const AddWalkInBookingModal = ({
                 Customer Details
               </Text>
 
+              {/* Profile Photo */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    Alert.alert('Visitor Profile Photo', 'Only JPG, PNG, or WEBP images up to 2 MB are supported.', [
+                      { text: 'Cancel', style: 'cancel' },
+                      {
+                        text: 'Take Photo',
+                        onPress: async () => {
+                          const photo = await capturePhotoFromCamera({ maxSizeBytes: 2 * 1024 * 1024 });
+                          if (photo?.fileData || photo?.uri) setPhotoUri(photo.fileData || photo.uri);
+                        },
+                      },
+                      {
+                        text: 'Choose from Gallery',
+                        onPress: async () => {
+                          const photo = await pickImageFromDevice({ maxSizeBytes: 2 * 1024 * 1024 });
+                          if (photo?.fileData || photo?.uri) setPhotoUri(photo.fileData || photo.uri);
+                        },
+                      },
+                    ]);
+                  }}
+                  style={{
+                    width: 66,
+                    height: 66,
+                    borderRadius: 12,
+                    borderWidth: 1.5,
+                    borderStyle: 'dashed',
+                    borderColor: photoUri ? AppColors.primaryColor : isDark ? '#334155' : '#CBD5E1',
+                    backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {photoUri ? (
+                    <Image source={{ uri: photoUri }} style={{ width: '100%', height: '100%' }} />
+                  ) : (
+                    <MaterialIcons name="add-a-photo" size={22} color={AppColors.primaryColor} />
+                  )}
+                </TouchableOpacity>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: isDark ? '#F8FAFC' : '#0F172A' }}>
+                    Visitor Profile Photo
+                  </Text>
+                  <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B', marginTop: 2 }}>
+                    Optional (JPG, PNG, WEBP up to 2 MB • No PDF)
+                  </Text>
+                  {photoUri ? (
+                    <TouchableOpacity onPress={() => setPhotoUri(null)} style={{ marginTop: 4 }}>
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#EF4444' }}>Remove Photo</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              </View>
+
               {/* Full Name */}
               <View style={styles.inputWrap}>
                 <Text style={[styles.fieldLabel, { color: isDark ? '#CBD5E1' : '#475569' }]}>
@@ -407,18 +501,28 @@ export const AddWalkInBookingModal = ({
                 </Text>
                 <TextInput
                   value={customerName}
-                  onChangeText={setCustomerName}
+                  onChangeText={(val) => {
+                    setCustomerName(val);
+                    if (touched.customerName || val.trim()) validateBookingField('customerName', val);
+                  }}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, customerName: true }));
+                    validateBookingField('customerName', customerName);
+                  }}
                   placeholder="e.g. Arun Kumar"
                   placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
                   style={[
                     styles.textInput,
                     {
                       backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
-                      borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                      borderColor: touched.customerName && errors.customerName ? '#EF4444' : isDark ? AppColors.darkBorder : '#E2E8F0',
                       color: isDark ? '#FFFFFF' : '#0F172A',
                     },
                   ]}
                 />
+                {touched.customerName && !!errors.customerName && (
+                  <Text style={{ fontSize: 11.5, color: '#EF4444', marginTop: 4 }}>{errors.customerName}</Text>
+                )}
               </View>
 
               {/* Phone and Email */}
@@ -432,7 +536,7 @@ export const AddWalkInBookingModal = ({
                       styles.phoneInputRow,
                       {
                         backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
-                        borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                        borderColor: touched.phone && errors.phone ? '#EF4444' : isDark ? AppColors.darkBorder : '#E2E8F0',
                       },
                     ]}
                   >
@@ -443,7 +547,15 @@ export const AddWalkInBookingModal = ({
                     </View>
                     <TextInput
                       value={phone}
-                      onChangeText={setPhone}
+                      onChangeText={(val) => {
+                        const clean = digitsOnly(val).slice(0, 10);
+                        setPhone(clean);
+                        if (touched.phone || clean.length > 0) validateBookingField('phone', clean);
+                      }}
+                      onBlur={() => {
+                        setTouched((prev) => ({ ...prev, phone: true }));
+                        validateBookingField('phone', phone);
+                      }}
                       keyboardType="phone-pad"
                       maxLength={10}
                       placeholder="9876543210"
@@ -451,6 +563,9 @@ export const AddWalkInBookingModal = ({
                       style={[styles.phoneTextInput, { color: isDark ? '#FFFFFF' : '#0F172A' }]}
                     />
                   </View>
+                  {touched.phone && !!errors.phone && (
+                    <Text style={{ fontSize: 11.5, color: '#EF4444', marginTop: 4 }}>{errors.phone}</Text>
+                  )}
                 </View>
 
                 <View style={{ flex: 1 }}>
@@ -459,7 +574,14 @@ export const AddWalkInBookingModal = ({
                   </Text>
                   <TextInput
                     value={email}
-                    onChangeText={setEmail}
+                    onChangeText={(val) => {
+                      setEmail(val);
+                      if (touched.email || val.trim()) validateBookingField('email', val);
+                    }}
+                    onBlur={() => {
+                      setTouched((prev) => ({ ...prev, email: true }));
+                      validateBookingField('email', email);
+                    }}
                     keyboardType="email-address"
                     autoCapitalize="none"
                     placeholder="name@mail.com"
@@ -468,81 +590,30 @@ export const AddWalkInBookingModal = ({
                       styles.textInput,
                       {
                         backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
-                        borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                        borderColor: touched.email && errors.email ? '#EF4444' : isDark ? AppColors.darkBorder : '#E2E8F0',
                         color: isDark ? '#FFFFFF' : '#0F172A',
                       },
                     ]}
                   />
+                  {touched.email && !!errors.email && (
+                    <Text style={{ fontSize: 11.5, color: '#EF4444', marginTop: 4 }}>{errors.email}</Text>
+                  )}
                 </View>
               </View>
             </View>
 
-            {/* Section 2: Session Duration & Pass Type */}
-            <View style={styles.formGroup}>
-              <Text style={[styles.groupHeading, { color: isDark ? '#E2E8F0' : '#334155' }]}>
-                Pass Type & Duration <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <View style={styles.tierSelectorRow}>
-                {SESSION_TIERS.map((tier) => {
-                  const isSelected = sessionTier === tier.key;
-                  return (
-                    <TouchableOpacity
-                      key={tier.key}
-                      style={[
-                        styles.tierCard,
-                        isSelected
-                          ? {
-                              backgroundColor: isDark ? 'rgba(124, 58, 237, 0.15)' : '#F5F3FF',
-                              borderColor: '#7C3AED',
-                            }
-                          : {
-                              backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
-                              borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-                            },
-                      ]}
-                      onPress={() => setSessionTier(tier.key)}
-                      activeOpacity={0.8}
-                    >
-                      <View style={styles.tierCardTop}>
-                        <MaterialIcons
-                          name={
-                            tier.key === 'PER_DAY'
-                              ? 'today'
-                              : tier.key === 'WEEKLY'
-                              ? 'date-range'
-                              : 'event-repeat'
-                          }
-                          size={18}
-                          color={isSelected ? '#7C3AED' : '#94A3B8'}
-                        />
-                        <Text
-                          style={[
-                            styles.tierTitle,
-                            {
-                              color: isSelected
-                                ? '#7C3AED'
-                                : isDark
-                                ? '#FFFFFF'
-                                : '#0F172A',
-                            },
-                          ]}
-                        >
-                          {tier.label}
-                        </Text>
-                      </View>
-                      <Text
-                        style={[
-                          styles.tierSub,
-                          { color: isDark ? 'rgba(255,255,255,0.55)' : '#64748B' },
-                        ]}
-                      >
-                        {tier.desc}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
+            {/* Section 2: Pass Type & Duration Dropdown */}
+            <DropdownSelect
+              label="Pass Type & Duration"
+              required
+              value={sessionTier}
+              onSelect={(val) => setSessionTier(val)}
+              options={SESSION_TIERS.map((t) => ({
+                value: t.key,
+                label: t.label,
+                subtitle: t.desc,
+              }))}
+            />
 
             {/* Custom Multi-Date Selector (Shown only when CUSTOM is selected) */}
             {sessionTier === 'CUSTOM' && (
@@ -550,19 +621,19 @@ export const AddWalkInBookingModal = ({
                 style={[
                   styles.customDatesBox,
                   {
-                    backgroundColor: isDark ? 'rgba(124, 58, 237, 0.08)' : '#FAF5FF',
-                    borderColor: isDark ? 'rgba(124, 58, 237, 0.3)' : '#E9D5FF',
+                    backgroundColor: isDark ? '#141B29' : '#F8FAFC',
+                    borderColor: isDark ? '#243044' : '#E2E8F0',
                   },
                 ]}
               >
                 <View style={styles.customDatesHeader}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <MaterialIcons name="event-available" size={17} color="#7C3AED" />
-                    <Text style={[styles.customDatesTitle, { color: isDark ? '#DDD6FE' : '#6B21A8' }]}>
-                      Pick Custom Session Dates
+                    <MaterialIcons name="event-available" size={17} color={AppColors.primaryColor} />
+                    <Text style={[styles.customDatesTitle, { color: isDark ? '#F8FAFC' : '#0F172A' }]}>
+                      Custom Session Dates
                     </Text>
                   </View>
-                  <View style={styles.badgePill}>
+                  <View style={[styles.badgePill, { backgroundColor: AppColors.primaryColor }]}>
                     <Text style={styles.badgePillText}>
                       {customDatesList.length} date{customDatesList.length === 1 ? '' : 's'}
                     </Text>
@@ -571,22 +642,15 @@ export const AddWalkInBookingModal = ({
 
                 {/* Add Date Input Row */}
                 <View style={styles.addDateInputRow}>
-                  <TextInput
-                    value={newCustomDateInput}
-                    onChangeText={setNewCustomDateInput}
-                    placeholder="YYYY-MM-DD"
-                    placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
-                    style={[
-                      styles.customDateInput,
-                      {
-                        backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
-                        borderColor: isDark ? AppColors.darkBorder : '#CBD5E1',
-                        color: isDark ? '#FFFFFF' : '#0F172A',
-                      },
-                    ]}
-                  />
+                  <View style={{ flex: 1 }}>
+                    <DatePickerField
+                      compact
+                      value={newCustomDateInput}
+                      onChange={setNewCustomDateInput}
+                    />
+                  </View>
                   <TouchableOpacity
-                    style={[styles.addDateBtn, { backgroundColor: '#7C3AED' }]}
+                    style={[styles.addDateBtn, { backgroundColor: AppColors.primaryColor }]}
                     onPress={handleAddCustomDate}
                   >
                     <MaterialIcons name="add" size={18} color="#FFFFFF" />
@@ -628,12 +692,12 @@ export const AddWalkInBookingModal = ({
                   ) : (
                     customDatesList.map((dStr) => (
                       <View key={dStr} style={styles.dateTag}>
-                        <Text style={styles.dateTagText}>{dStr}</Text>
+                        <Text style={styles.dateTagText}>{formatIsoToDDMMYYYY(dStr)}</Text>
                         <TouchableOpacity
                           onPress={() => handleRemoveCustomDate(dStr)}
                           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                         >
-                          <MaterialIcons name="close" size={14} color="#6B21A8" />
+                          <MaterialIcons name="close" size={14} color={AppColors.primaryColor} />
                         </TouchableOpacity>
                       </View>
                     ))
@@ -642,343 +706,65 @@ export const AddWalkInBookingModal = ({
               </View>
             )}
 
-            {/* Section 3: Activity / Ongoing Section Selector */}
-            <View style={styles.formGroup}>
-              <Text style={[styles.groupHeading, { color: isDark ? '#E2E8F0' : '#334155' }]}>
-                Activity / Workout Program <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <View style={styles.activityOptionsList}>
-                {/* General Gym Floor Access */}
-                <TouchableOpacity
-                  style={[
-                    styles.activityCard,
-                    selectedSectionId === 'general'
-                      ? {
-                          backgroundColor: isDark ? 'rgba(0, 56, 130, 0.15)' : '#EFF6FF',
-                          borderColor: AppColors.primaryColor,
-                        }
-                      : {
-                          backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
-                          borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-                        },
-                  ]}
-                  onPress={() => setSelectedSectionId('general')}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.activityCardLeft}>
-                    <View
-                      style={[
-                        styles.activityIconWrap,
-                        {
-                          backgroundColor:
-                            selectedSectionId === 'general'
-                              ? 'rgba(0, 56, 130, 0.2)'
-                              : isDark
-                              ? 'rgba(255,255,255,0.06)'
-                              : '#E2E8F0',
-                        },
-                      ]}
-                    >
-                      <MaterialIcons
-                        name="fitness-center"
-                        size={18}
-                        color={selectedSectionId === 'general' ? AppColors.primaryColor : '#64748B'}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.activityCardTitle,
-                          {
-                            color:
-                              selectedSectionId === 'general'
-                                ? AppColors.primaryColor
-                                : isDark
-                                ? '#FFFFFF'
-                                : '#0F172A',
-                          },
-                        ]}
-                      >
-                        General Gym Access (Floor & Machines)
-                      </Text>
-                      <Text
-                        style={[
-                          styles.activityCardSub,
-                          { color: isDark ? 'rgba(255,255,255,0.55)' : '#64748B' },
-                        ]}
-                      >
-                        Standard day pass • ₹{gymBasePrice} / session
-                      </Text>
-                    </View>
-                  </View>
-                  <View
-                    style={[
-                      styles.radioCircle,
-                      selectedSectionId === 'general' && {
-                        borderColor: AppColors.primaryColor,
-                        backgroundColor: AppColors.primaryColor,
-                      },
-                    ]}
-                  >
-                    {selectedSectionId === 'general' && (
-                      <View style={styles.radioInnerDot} />
-                    )}
-                  </View>
-                </TouchableOpacity>
+            {/* Section 3: Activity / Ongoing Section Dropdown */}
+            <DropdownSelect
+              label="Activity / Workout Program"
+              required
+              value={selectedSectionId}
+              onSelect={(val) => setSelectedSectionId(val)}
+              options={[
+                {
+                  value: 'general',
+                  label: 'General Gym Access (Floor & Machines)',
+                  subtitle: `Standard day pass • ₹${gymBasePrice} / session`,
+                },
+                ...gymSections.map((sec) => ({
+                  value: String(sec._id || sec.id),
+                  label: sec.title,
+                  subtitle: `${sec.startTime} - ${sec.endTime} • ₹${Number(sec.cost || gymBasePrice)} / session`,
+                })),
+              ]}
+            />
 
-                {/* Configured Classes / Sections */}
-                {gymSections.map((sec) => {
-                  const secId = String(sec._id || sec.id);
-                  const isSelected = selectedSectionId === secId;
-                  const secCost = Number(sec.cost || gymBasePrice);
-                  return (
-                    <TouchableOpacity
-                      key={secId}
-                      style={[
-                        styles.activityCard,
-                        isSelected
-                          ? {
-                              backgroundColor: isDark ? 'rgba(0, 56, 130, 0.15)' : '#EFF6FF',
-                              borderColor: AppColors.primaryColor,
-                            }
-                          : {
-                              backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
-                              borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-                            },
-                      ]}
-                      onPress={() => setSelectedSectionId(secId)}
-                      activeOpacity={0.8}
-                    >
-                      <View style={styles.activityCardLeft}>
-                        <View
-                          style={[
-                            styles.activityIconWrap,
-                            {
-                              backgroundColor: isSelected
-                                ? 'rgba(0, 56, 130, 0.2)'
-                                : isDark
-                                ? 'rgba(255,255,255,0.06)'
-                                : '#E2E8F0',
-                            },
-                          ]}
-                        >
-                          <MaterialIcons
-                            name="groups"
-                            size={18}
-                            color={isSelected ? AppColors.primaryColor : '#64748B'}
-                          />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text
-                            style={[
-                              styles.activityCardTitle,
-                              {
-                                color: isSelected
-                                  ? AppColors.primaryColor
-                                  : isDark
-                                  ? '#FFFFFF'
-                                  : '#0F172A',
-                              },
-                            ]}
-                          >
-                            {sec.title}
-                          </Text>
-                          <Text
-                            style={[
-                              styles.activityCardSub,
-                              { color: isDark ? 'rgba(255,255,255,0.55)' : '#64748B' },
-                            ]}
-                          >
-                            {sec.startTime} - {sec.endTime} • ₹{secCost} / session
-                          </Text>
-                        </View>
-                      </View>
-                      <View
-                        style={[
-                          styles.radioCircle,
-                          isSelected && {
-                            borderColor: AppColors.primaryColor,
-                            backgroundColor: AppColors.primaryColor,
-                          },
-                        ]}
-                      >
-                        {isSelected && <View style={styles.radioInnerDot} />}
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Section 4: Personal Trainer Add-On */}
-            <View style={styles.formGroup}>
-              <Text style={[styles.groupHeading, { color: isDark ? '#E2E8F0' : '#334155' }]}>
-                Personal Trainer Add-on (Optional)
-              </Text>
-
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.trainersScroll}>
-                {/* No Trainer Option */}
-                <TouchableOpacity
-                  style={[
-                    styles.trainerChipCard,
-                    selectedTrainerId === 'none'
-                      ? {
-                          backgroundColor: isDark ? 'rgba(0, 56, 130, 0.15)' : '#EFF6FF',
-                          borderColor: AppColors.primaryColor,
-                        }
-                      : {
-                          backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
-                          borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-                        },
-                  ]}
-                  onPress={() => setSelectedTrainerId('none')}
-                >
-                  <MaterialIcons
-                    name="person-outline"
-                    size={16}
-                    color={selectedTrainerId === 'none' ? AppColors.primaryColor : '#64748B'}
-                  />
-                  <Text
-                    style={[
-                      styles.trainerChipText,
-                      {
-                        color:
-                          selectedTrainerId === 'none'
-                            ? AppColors.primaryColor
-                            : isDark
-                            ? '#FFFFFF'
-                            : '#0F172A',
-                        fontWeight: selectedTrainerId === 'none' ? '700' : '500',
-                      },
-                    ]}
-                  >
-                    No Trainer
-                  </Text>
-                </TouchableOpacity>
-
-                {/* Available Trainers */}
-                {gymTrainers.map((tr) => {
-                  const trId = String(tr._id || tr.id || tr.employeeId);
-                  const isSelected = selectedTrainerId === trId;
+            {/* Section 4: Personal Trainer Add-On Dropdown */}
+            <DropdownSelect
+              label="Personal Trainer Add-on (Optional)"
+              value={selectedTrainerId}
+              onSelect={(val) => setSelectedTrainerId(val)}
+              options={[
+                { value: 'none', label: 'No Trainer', subtitle: 'General gym floor access' },
+                ...gymTrainers.map((tr) => {
                   const fee = Number(tr.trainerPricing?.singleSession || 0);
-                  return (
-                    <TouchableOpacity
-                      key={trId}
-                      style={[
-                        styles.trainerChipCard,
-                        isSelected
-                          ? {
-                              backgroundColor: isDark ? 'rgba(0, 56, 130, 0.15)' : '#EFF6FF',
-                              borderColor: AppColors.primaryColor,
-                            }
-                          : {
-                              backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
-                              borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-                            },
-                      ]}
-                      onPress={() => setSelectedTrainerId(trId)}
-                    >
-                      <MaterialIcons
-                        name="sports"
-                        size={16}
-                        color={isSelected ? AppColors.primaryColor : '#64748B'}
-                      />
-                      <Text
-                        style={[
-                          styles.trainerChipText,
-                          {
-                            color: isSelected
-                              ? AppColors.primaryColor
-                              : isDark
-                              ? '#FFFFFF'
-                              : '#0F172A',
-                            fontWeight: isSelected ? '700' : '500',
-                          },
-                        ]}
-                      >
-                        {tr.name} {fee > 0 ? `(+₹${fee})` : ''}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
+                  return {
+                    value: String(tr._id || tr.id || tr.employeeId),
+                    label: tr.name,
+                    subtitle: fee > 0 ? `+₹${fee} / session` : tr.specialty || 'Trainer',
+                  };
+                }),
+              ]}
+            />
 
             {/* Section 5: Date & Slot Details */}
             {sessionTier !== 'CUSTOM' && (
               <View style={styles.formGroup}>
                 <View style={styles.rowTwoCols}>
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.fieldLabel, { color: isDark ? '#CBD5E1' : '#475569' }]}>
-                      {sessionTier === 'WEEKLY' ? 'Pass Start Date' : 'Session Date'}
-                    </Text>
-                    <TextInput
+                    <DatePickerField
+                      label={sessionTier === 'WEEKLY' ? 'Pass Start Date' : 'Session Date'}
                       value={startDate}
-                      onChangeText={setStartDate}
-                      placeholder="YYYY-MM-DD"
-                      placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
-                      style={[
-                        styles.textInput,
-                        {
-                          backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
-                          borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-                          color: isDark ? '#FFFFFF' : '#0F172A',
-                        },
-                      ]}
+                      onChange={setStartDate}
                     />
                   </View>
 
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.fieldLabel, { color: isDark ? '#CBD5E1' : '#475569' }]}>
-                      Slot Time
-                    </Text>
-                    <TextInput
+                    <DropdownSelect
+                      label="Slot Time"
                       value={timeSlot}
-                      onChangeText={setTimeSlot}
-                      placeholder="07:00 AM"
-                      placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
-                      style={[
-                        styles.textInput,
-                        {
-                          backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
-                          borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-                          color: isDark ? '#FFFFFF' : '#0F172A',
-                        },
-                      ]}
+                      onSelect={(val) => setTimeSlot(val)}
+                      options={DEFAULT_TIME_SLOTS.map((slot) => ({ value: slot, label: slot }))}
                     />
                   </View>
                 </View>
-
-                {/* Quick Time Slots Chips */}
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
-                  {DEFAULT_TIME_SLOTS.map((slot) => {
-                    const isSelected = timeSlot === slot;
-                    return (
-                      <TouchableOpacity
-                        key={slot}
-                        style={[
-                          styles.timeSlotChip,
-                          isSelected
-                            ? { backgroundColor: AppColors.primaryColor, borderColor: AppColors.primaryColor }
-                            : {
-                                backgroundColor: isDark ? AppColors.darkSurface : '#F1F5F9',
-                                borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-                              },
-                        ]}
-                        onPress={() => setTimeSlot(slot)}
-                      >
-                        <Text
-                          style={[
-                            styles.timeSlotChipText,
-                            { color: isSelected ? '#FFFFFF' : isDark ? '#CBD5E1' : '#475569' },
-                          ]}
-                        >
-                          {slot}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
               </View>
             )}
 
@@ -988,7 +774,6 @@ export const AddWalkInBookingModal = ({
                 Payment & Gate Entry
               </Text>
 
-              {/* Amount and Payment Method */}
               <View style={styles.rowTwoCols}>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.fieldLabel, { color: isDark ? '#CBD5E1' : '#475569' }]}>
@@ -1007,136 +792,68 @@ export const AddWalkInBookingModal = ({
                         backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
                         borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
                         color: isDark ? '#FFFFFF' : '#0F172A',
-                        fontWeight: '800',
-                        fontSize: 16,
+                        fontWeight: '700',
+                        fontSize: 15,
                       },
                     ]}
                   />
                 </View>
 
                 <View style={{ flex: 1.2 }}>
-                  <Text style={[styles.fieldLabel, { color: isDark ? '#CBD5E1' : '#475569' }]}>
-                    Payment Channel
-                  </Text>
-                  <View style={styles.payMethodsRow}>
-                    {PAYMENT_METHODS.map((pm) => {
-                      const isSelected = paymentMethod === pm.key;
-                      return (
-                        <TouchableOpacity
-                          key={pm.key}
-                          style={[
-                            styles.payMethodBtn,
-                            isSelected
-                              ? {
-                                  backgroundColor: '#10B981',
-                                  borderColor: '#10B981',
-                                }
-                              : {
-                                  backgroundColor: isDark ? AppColors.darkSurface : '#F1F5F9',
-                                  borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-                                },
-                          ]}
-                          onPress={() => setPaymentMethod(pm.key)}
-                        >
-                          <MaterialIcons
-                            name={pm.icon}
-                            size={15}
-                            color={isSelected ? '#FFFFFF' : isDark ? '#CBD5E1' : '#64748B'}
-                          />
-                          <Text
-                            style={[
-                              styles.payMethodText,
-                              { color: isSelected ? '#FFFFFF' : isDark ? '#CBD5E1' : '#475569' },
-                            ]}
-                          >
-                            {pm.key}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
+                  <DropdownSelect
+                    label="Payment Channel"
+                    required
+                    value={paymentMethod}
+                    onSelect={(val) => setPaymentMethod(val)}
+                    options={PAYMENT_METHODS.map((pm) => ({
+                      value: pm.key,
+                      label: pm.label,
+                    }))}
+                  />
                 </View>
               </View>
 
-              {/* Live Price Breakdown Banner (Exact Web Console Feature) */}
+              {/* Live Price Breakdown Banner */}
               <View
                 style={[
                   styles.priceBreakdownBanner,
                   {
-                    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#F0FDF4',
-                    borderColor: isDark ? 'rgba(16, 185, 129, 0.3)' : '#BBF7D0',
+                    backgroundColor: isDark ? '#141B29' : '#F8FAFC',
+                    borderColor: isDark ? '#243044' : '#E2E8F0',
                   },
                 ]}
               >
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.priceBreakdownTitle, { color: isDark ? '#86EFAC' : '#15803D' }]}>
-                    Price Breakdown:
+                  <Text style={[styles.priceBreakdownTitle, { color: isDark ? '#F8FAFC' : '#0F172A' }]}>
+                    Total Payable:
                   </Text>
-                  <Text style={[styles.priceBreakdownSub, { color: isDark ? '#A7F3D0' : '#166534' }]}>
+                  <Text style={[styles.priceBreakdownSub, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                     {sessionTier === 'PER_DAY'
                       ? '1 Day Single Session'
                       : sessionTier === 'WEEKLY'
                       ? '7 Consecutive Days Access'
                       : `${customDatesList.length || 1} Selected Session Date(s)`}
-                    {selectedTrainer ? ` + ${selectedTrainer.name} Add-on` : ''}
+                    {selectedTrainer ? ` + ${selectedTrainer.name}` : ''}
                   </Text>
                 </View>
-                <View style={styles.autoCalcTag}>
+                <View style={[styles.autoCalcTag, { backgroundColor: AppColors.primaryColor }]}>
                   <Text style={styles.autoCalcTagText}>₹{amount}</Text>
                 </View>
               </View>
 
-              {/* Entry Status Switch */}
-              <Text style={[styles.fieldLabel, { color: isDark ? '#CBD5E1' : '#475569', marginTop: 12 }]}>
-                Initial Entry Status <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <View style={styles.statusOptionsRow}>
-                {ENTRY_STATUSES.map((st) => {
-                  const isSelected = entryStatus === st.key;
-                  return (
-                    <TouchableOpacity
-                      key={st.key}
-                      style={[
-                        styles.statusCard,
-                        isSelected
-                          ? {
-                              backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#F0FDF4',
-                              borderColor: '#10B981',
-                            }
-                          : {
-                              backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
-                              borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-                            },
-                      ]}
-                      onPress={() => setEntryStatus(st.key)}
-                      activeOpacity={0.8}
-                    >
-                      <View style={styles.statusCardTop}>
-                        <MaterialIcons
-                          name={st.key === 'Checked-in' ? 'check-circle' : 'schedule'}
-                          size={17}
-                          color={isSelected ? '#10B981' : '#94A3B8'}
-                        />
-                        <Text
-                          style={[
-                            styles.statusCardTitle,
-                            { color: isSelected ? '#10B981' : isDark ? '#FFFFFF' : '#0F172A' },
-                          ]}
-                        >
-                          {st.label}
-                        </Text>
-                      </View>
-                      <Text
-                        style={[
-                          styles.statusCardSub,
-                          { color: isDark ? 'rgba(255,255,255,0.5)' : '#64748B' },
-                        ]}
-                      >
-                        {st.desc}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
+              {/* Entry Status Dropdown */}
+              <View style={{ marginTop: 12 }}>
+                <DropdownSelect
+                  label="Initial Entry Status"
+                  required
+                  value={entryStatus}
+                  onSelect={(val) => setEntryStatus(val)}
+                  options={ENTRY_STATUSES.map((st) => ({
+                    value: st.key,
+                    label: st.label,
+                    subtitle: st.desc,
+                  }))}
+                />
               </View>
             </View>
           </ScrollView>
@@ -1387,10 +1104,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
-    backgroundColor: 'rgba(124, 58, 237, 0.14)',
+    backgroundColor: 'rgba(0, 56, 130, 0.1)',
   },
   presetChipText: {
-    color: '#7C3AED',
+    color: AppColors.primaryColor,
     fontSize: 10.5,
     fontWeight: '600',
   },
@@ -1402,7 +1119,7 @@ const styles = StyleSheet.create({
   dateTag: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#EDE9FE',
+    backgroundColor: '#EFF6FF',
     paddingVertical: 3,
     paddingHorizontal: 8,
     borderRadius: 6,
@@ -1410,7 +1127,7 @@ const styles = StyleSheet.create({
   },
   dateTagText: {
     fontSize: 11.5,
-    color: '#6B21A8',
+    color: AppColors.primaryColor,
     fontWeight: '600',
   },
   activityOptionsList: {

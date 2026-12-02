@@ -13,7 +13,6 @@ const bookingSchema = new mongoose.Schema(
     bookingId: {
       type: String,
       required: true,
-      unique: true,
       trim: true,
       index: true,
     },
@@ -238,6 +237,9 @@ bookingSchema.pre('save', function () {
   });
 });
 
+// Compound index guaranteeing uniqueness of bookingId per gym
+bookingSchema.index({ gymId: 1, bookingId: 1 }, { unique: true });
+
 // Compound partial index to prevent duplicate active bookings for the same section
 bookingSchema.index(
   { sectionId: 1, userId: 1 },
@@ -252,4 +254,25 @@ bookingSchema.index(
 );
 
 export const Booking = mongoose.model('Booking', bookingSchema);
+
+// Drop legacy global unique index on bookingId_1 if it exists so gyms can share BK101, BK102, etc.
+const dropLegacyBookingIdIndex = async () => {
+  try {
+    const indexes = await Booking.collection.indexes();
+    const legacy = indexes.find((idx) => idx.name === 'bookingId_1' && idx.unique);
+    if (legacy) {
+      await Booking.collection.dropIndex('bookingId_1');
+      console.log('[BOOKING MODEL] Dropped legacy global unique index bookingId_1');
+    }
+  } catch {
+    // Collection may not exist yet or index already dropped
+  }
+};
+
+if (mongoose.connection.readyState === 1) {
+  dropLegacyBookingIdIndex();
+} else {
+  mongoose.connection.once('open', dropLegacyBookingIdIndex);
+}
+
 export default Booking;

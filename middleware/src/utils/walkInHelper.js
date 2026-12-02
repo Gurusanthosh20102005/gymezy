@@ -4,7 +4,7 @@ import User, { USER_ROLES } from '../models/user.model.js';
 /**
  * Find or create a User account for a Walk-in Customer by Phone Number (SSOT)
  */
-export async function findOrCreateWalkInCustomer({ fullName, phone, email }) {
+export async function findOrCreateWalkInCustomer({ fullName, phone, email, avatar }) {
   const cleanPhone = String(phone || '').replace(/[^\d+]/g, '').trim();
   const digitsOnly = cleanPhone.replace(/[^\d]/g, '');
   const last10Digits = digitsOnly.slice(-10);
@@ -35,10 +35,21 @@ export async function findOrCreateWalkInCustomer({ fullName, phone, email }) {
       password: randomPassword,
       role: USER_ROLES.CUSTOMER,
       isVerified: true,
+      ...(avatar ? { profilePicture: avatar } : {}),
     });
-  } else if (fullName && fullName.trim() && (!user.fullName || user.fullName === 'Walk-in Member')) {
-    user.fullName = fullName.trim();
-    await user.save();
+  } else {
+    let changed = false;
+    if (fullName && fullName.trim() && (!user.fullName || user.fullName === 'Walk-in Member')) {
+      user.fullName = fullName.trim();
+      changed = true;
+    }
+    if (avatar && !user.profilePicture) {
+      user.profilePicture = avatar;
+      changed = true;
+    }
+    if (changed) {
+      await user.save();
+    }
   }
 
   return user;

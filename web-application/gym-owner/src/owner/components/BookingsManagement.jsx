@@ -49,6 +49,7 @@ import {
   PhoneOutlined,
   CreditCardOutlined,
   InfoCircleOutlined,
+  CameraOutlined,
 } from '@ant-design/icons';
 import { useTheme } from '../../theme/ThemeContext';
 
@@ -113,6 +114,7 @@ export const BookingsManagement = ({
   const [sourceFilter, setSourceFilter] = useState('ALL'); // 'ALL' | 'APP' | 'WALK_IN'
 
   const [bookings, setBookings] = useState([]);
+  const [walkInPhoto, setWalkInPhoto] = useState(null);
   const [isLoadingBookings, setIsLoadingBookings] = useState(true);
   const [nameSearch, setNameSearch] = useState('');
   const [bookingIdSearch, setBookingIdSearch] = useState('');
@@ -428,6 +430,7 @@ export const BookingsManagement = ({
         customerName: values.customerName,
         phone: values.phone,
         email: values.email || undefined,
+        avatar: walkInPhoto || undefined,
         bookingType: isGroupClass ? 'GROUP_CLASS' : 'GYM_SESSION',
         title: selectedSection
           ? selectedSection.title
@@ -451,6 +454,7 @@ export const BookingsManagement = ({
       if (res.data?.success) {
         message.success(`Walk-in booking created successfully for ${values.customerName}!`);
         setIsAddModalOpen(false);
+        setWalkInPhoto(null);
         form.resetFields();
         setSelectedSectionId('general');
         setSelectedTrainerId('none');
@@ -1009,7 +1013,6 @@ export const BookingsManagement = ({
           </Text>
         </div>
 
-        {/* cmd walk-in button
         <Button
           type="primary"
           icon={<PlusOutlined />}
@@ -1024,9 +1027,8 @@ export const BookingsManagement = ({
             boxShadow: isDarkMode ? 'none' : '0 2px 6px rgba(0, 56, 130, 0.2)',
           }}
         >
-          Add Walk-in
+          New Walk-in Booking
         </Button>
-        cmd walk-in button */}
       </div>
 
       {/* FILTER & SEARCH CARD */}
@@ -1358,41 +1360,117 @@ export const BookingsManagement = ({
         open={isAddModalOpen}
         onCancel={() => {
           setIsAddModalOpen(false);
+          setWalkInPhoto(null);
           form.resetFields();
         }}
         footer={null}
+        width={860}
+        centered
         destroyOnClose
       >
         <Form form={form} layout="vertical" onFinish={handleAddWalkIn} style={{ marginTop: 16 }}>
-          <Row gutter={16}>
-            <Col xs={24} sm={12}>
-              <Form.Item
-                label="Customer Full Name"
-                name="customerName"
-                rules={[{ required: true, message: 'Please enter customer name' }]}
+          <Row gutter={18} align="top" style={{ marginBottom: 8 }}>
+            <Col xs={24} md={5}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155', marginBottom: 6 }}>
+                Visitor Photo
+              </div>
+              <div
+                onClick={() => {
+                  const input = document.createElement('input');
+                  input.type = 'file';
+                  input.accept = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
+                  input.onchange = (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+                    if (!allowed.includes(file.type.toLowerCase()) || file.name.toLowerCase().endsWith('.pdf')) {
+                      message.error('Only JPG, PNG, or WEBP images are supported (PDF is not allowed).');
+                      return;
+                    }
+                    if (file.size > 2 * 1024 * 1024) {
+                      message.error('Image size must be 2 MB or smaller.');
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = (re) => setWalkInPhoto(re.target?.result);
+                    reader.readAsDataURL(file);
+                    message.success('Photo uploaded');
+                  };
+                  input.click();
+                }}
+                style={{
+                  height: 98,
+                  borderRadius: 'var(--radius-base)',
+                  border: `2px dashed ${walkInPhoto ? 'var(--color-primary)' : isDarkMode ? '#333333' : '#d0d7de'}`,
+                  backgroundColor: isDarkMode ? '#141414' : '#fafafa',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  padding: 6,
+                  textAlign: 'center',
+                  overflow: 'hidden',
+                }}
               >
-                <Input placeholder="e.g. Arun Kumar" style={{ height: 42, borderRadius: 'var(--radius-base)' }} />
-              </Form.Item>
+                {walkInPhoto ? (
+                  <img
+                    src={walkInPhoto}
+                    alt="Visitor Preview"
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 6 }}
+                  />
+                ) : (
+                  <>
+                    <CameraOutlined style={{ fontSize: 20, color: 'var(--color-primary)', marginBottom: 4 }} />
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--color-primary)' }}>
+                      Upload Photo
+                    </div>
+                    <div style={{ fontSize: 9.5, color: isDarkMode ? '#888888' : '#64748b' }}>
+                      JPG/PNG/WEBP (2MB)
+                    </div>
+                  </>
+                )}
+              </div>
             </Col>
-            <Col xs={24} sm={12}>
-              <Form.Item
-                label="Phone Number"
-                name="phone"
-                rules={[{ required: true, message: 'Please enter phone number' }]}
-              >
-                <Input placeholder="+91 98765 43210" style={{ height: 42, borderRadius: 'var(--radius-base)' }} />
-              </Form.Item>
+            <Col xs={24} md={19}>
+              <Row gutter={12}>
+                <Col xs={24} md={8}>
+                  <Form.Item
+                    label="Customer Full Name"
+                    name="customerName"
+                    rules={[{ required: true, message: 'Please enter customer name' }]}
+                  >
+                    <Input placeholder="e.g. Arun Kumar" style={{ height: 42, borderRadius: 'var(--radius-base)' }} />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={8}>
+                  <Form.Item
+                    label="Phone Number"
+                    name="phone"
+                    rules={[
+                      { required: true, message: 'Please enter phone number' },
+                      { pattern: /^(\+?91)?[6-9]\d{9}$/, message: 'Enter valid 10-digit mobile' },
+                    ]}
+                  >
+                    <Input placeholder="9876543210" style={{ height: 42, borderRadius: 'var(--radius-base)' }} />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={8}>
+                  <Form.Item
+                    label="Email Address (Optional)"
+                    name="email"
+                    rules={[{ type: 'email', message: 'Enter a valid email' }]}
+                  >
+                    <Input placeholder="customer@example.com" style={{ height: 42, borderRadius: 'var(--radius-base)' }} />
+                  </Form.Item>
+                </Col>
+              </Row>
             </Col>
           </Row>
 
-          <Row gutter={16}>
-            <Col xs={24} sm={12}>
-              <Form.Item label="Email Address (Optional)" name="email">
-                <Input placeholder="customer@example.com" style={{ height: 42, borderRadius: 'var(--radius-base)' }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={12}>
-              <div style={{ marginBottom: 8, fontSize: 13, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155' }}>
+          <Row gutter={16} style={{ marginBottom: 16 }}>
+            <Col xs={24} md={12}>
+              <div style={{ marginBottom: 6, fontSize: 13, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155' }}>
                 Session Duration / Pass Type <span style={{ color: '#ef4444' }}>*</span>
               </div>
               <Segmented
@@ -1400,38 +1478,33 @@ export const BookingsManagement = ({
                 value={sessionTier}
                 onChange={(val) => setSessionTier(val)}
                 options={[
-                  { label: 'Single Session (1 Day)', value: 'PER_DAY' },
-                  { label: 'Weekly Pass (7 Days)', value: 'WEEKLY' },
+                  { label: '1 Day Pass', value: 'PER_DAY' },
+                  { label: '7 Days Pass', value: 'WEEKLY' },
                   { label: 'Custom Dates', value: 'CUSTOM' },
                 ]}
                 style={{ height: 42, padding: 3, borderRadius: 'var(--radius-base)' }}
               />
             </Col>
-          </Row>
-
-          {/* Activity / Ongoing Section Selector */}
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ marginBottom: 6, fontSize: 13, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155' }}>
-              Activity / Ongoing Section <span style={{ color: '#ef4444' }}>*</span>
-            </div>
-            <Select
-              value={selectedSectionId}
-              onChange={handleSectionChange}
-              style={{ width: '100%', height: 42 }}
-            >
-              <Option value="general">
-                General Gym Access (Floor & Machines) — ₹{gymSingleSessionPrice} / session
-              </Option>
-              {gymSections.map((sec) => (
-                <Option key={sec._id || sec.id} value={sec._id || sec.id}>
-                  {sec.title} ({sec.startTime} - {sec.endTime}) — ₹{sec.cost || gymSingleSessionPrice} / session
+            <Col xs={24} md={12}>
+              <div style={{ marginBottom: 6, fontSize: 13, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155' }}>
+                Activity / Ongoing Section <span style={{ color: '#ef4444' }}>*</span>
+              </div>
+              <Select
+                value={selectedSectionId}
+                onChange={handleSectionChange}
+                style={{ width: '100%', height: 42 }}
+              >
+                <Option value="general">
+                  General Gym Access (Floor &amp; Machines) — ₹{gymSingleSessionPrice} / session
                 </Option>
-              ))}
-            </Select>
-            <div style={{ fontSize: 11, color: isDarkMode ? '#888888' : '#64748b', marginTop: 4 }}>
-              Choose whether the visitor is attending general gym workout or joining an ongoing group class/section.
-            </div>
-          </div>
+                {gymSections.map((sec) => (
+                  <Option key={sec._id || sec.id} value={sec._id || sec.id}>
+                    {sec.title} ({sec.startTime} - {sec.endTime}) — ₹{sec.cost || gymSingleSessionPrice} / session
+                  </Option>
+                ))}
+              </Select>
+            </Col>
+          </Row>
 
           {/* Personal Trainer Selector */}
           <div style={{ marginBottom: 16 }}>
@@ -1490,7 +1563,8 @@ export const BookingsManagement = ({
                 <Badge count={`${customDatesList.length} dates selected`} style={{ backgroundColor: 'var(--color-primary)' }} />
               </div>
               <DatePicker
-                placeholder="Click to pick and add a session date"
+                format="DD-MM-YYYY"
+                placeholder="Click to pick and add a session date (DD-MM-YYYY)"
                 style={{ width: '100%', height: 40, marginBottom: 10, borderRadius: 'var(--radius-base)' }}
                 onChange={(d) => {
                   if (d) {
@@ -1529,7 +1603,11 @@ export const BookingsManagement = ({
                 label={sessionTier === 'WEEKLY' ? 'Pass Start Date (7 Days Validity)' : sessionTier === 'CUSTOM' ? 'First Session Date (Optional)' : 'Session Date'}
                 name="date"
               >
-                <DatePicker style={{ width: '100%', height: 42, borderRadius: 'var(--radius-base)' }} />
+                <DatePicker
+                  format="DD-MM-YYYY"
+                  placeholder="DD-MM-YYYY"
+                  style={{ width: '100%', height: 42, borderRadius: 'var(--radius-base)' }}
+                />
               </Form.Item>
             </Col>
             <Col xs={24} sm={12}>

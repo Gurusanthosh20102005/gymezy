@@ -348,14 +348,14 @@ export const Login = () => {
             size="large"
           >
             <Form.Item
-              label={<span style={{ color: isDarkMode ? '#cccccc' : '#334155', fontWeight: 600, fontSize: 13 }}>Email / Phone</span>}
+              label={<span style={{ color: isDarkMode ? '#cccccc' : '#334155', fontWeight: 600, fontSize: 13 }}>Email</span>}
               name="email"
-              rules={[{ required: true, message: 'Please enter your email or phone number' }]}
+              rules={[{ required: true, message: 'Please enter your email' }]}
               style={{ marginBottom: 20 }}
             >
               <Input
                 prefix={<UserOutlined style={{ color: '#1677ff' }} />}
-                placeholder="e.g. owner@gym.com or +91 9876543210"
+                placeholder="e.g. owner@gym.com"
                 autoComplete="username"
                 style={{
                   height: 46,

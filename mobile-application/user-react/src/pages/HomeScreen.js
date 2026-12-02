@@ -316,22 +316,7 @@ export const HomeScreen = ({ navigation }) => {
     void fetchPromotionalBanners();
   }, [fetchPromotionalBanners]);
 
-  const bannersToDisplay = useMemo(() => {
-    if (promotionalBanners.length > 0) return promotionalBanners;
-    return [
-      {
-        _id: 'default_banner_1',
-        title: gyms[0]?.name || 'GYMEZY Partner Gym',
-        subtitle: gyms[0]?.location || 'Exclusive Membership Deal',
-        badgeText: '30% OFF PASS',
-        image: 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?q=80&w=800&auto=format&fit=crop',
-        gymName: gyms[0]?.name || 'GYMEZY Partner Gym',
-        gymArea: gyms[0]?.area || 'Near You',
-        gym: gyms[0] || null,
-        isPriority: false,
-      },
-    ];
-  }, [promotionalBanners, gyms]);
+  const bannersToDisplay = useMemo(() => promotionalBanners, [promotionalBanners]);
 
   const handleBannerChange = React.useCallback(
     (index) => {
@@ -842,6 +827,7 @@ export const HomeScreen = ({ navigation }) => {
           pointerEvents={isSearching ? 'none' : 'auto'}
         >
           {/* 3. High-Impact Promotional Flash Banner Carousel (Location-aware & Priority-sorted) */}
+          {bannersToDisplay.length > 0 && (
           <View style={styles.promoBannerWrapper}>
           <Animated.ScrollView
             ref={bannerScrollRef}
@@ -890,7 +876,7 @@ export const HomeScreen = ({ navigation }) => {
               const bannerTitle = banner.title || gymName;
               const gymArea = banner.gymArea || banner.gym?.area || '';
               const distanceText = banner.distanceKm != null ? `${banner.distanceKm} km away` : (gymArea || 'Near You');
-              const badgeLabel = banner.badgeText || (isPriority ? 'PRIORITY DEAL' : '30% OFF PASS');
+              const badgeLabel = banner.badgeText || (isPriority ? 'PRIORITY DEAL' : 'FEATURED');
 
               return (
                 <TouchableOpacity
@@ -1045,6 +1031,7 @@ export const HomeScreen = ({ navigation }) => {
             </View>
           )}
         </View>
+        )}
 
         {/* 4. Curated Category Chips */}
         <ScrollView
@@ -1116,9 +1103,6 @@ export const HomeScreen = ({ navigation }) => {
                   Top Rated Near You
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => setSelectedCategory('All')}>
-                <Text style={styles.seeAllText}>See all</Text>
-              </TouchableOpacity>
             </View>
 
             <ScrollView
@@ -2321,11 +2305,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: 'bold',
     marginLeft: 6,
-  },
-  seeAllText: {
-    fontSize: 13,
-    fontWeight: 'bold',
-    color: AppColors.secondaryColor,
   },
   spotlightScroll: {
     paddingHorizontal: 16,

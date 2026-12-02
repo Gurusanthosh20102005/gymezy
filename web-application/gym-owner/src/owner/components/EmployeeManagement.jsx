@@ -216,6 +216,19 @@ export const EmployeeManagement = ({
 
   const addRoleWatch = Form.useWatch('role', addEmployeeForm);
   const editRoleWatch = Form.useWatch('role', editEmployeeForm);
+  const addDescWatch = Form.useWatch('description', addEmployeeForm);
+  const detailDescWatch = Form.useWatch('description', editEmployeeForm);
+
+  const countWords = (text) => (text || '').trim().split(/\s+/).filter(Boolean).length;
+
+  const SHIFT_TIME_OPTIONS = [
+    '05:00 AM', '05:30 AM', '06:00 AM', '06:30 AM', '07:00 AM', '07:30 AM',
+    '08:00 AM', '08:30 AM', '09:00 AM', '09:30 AM', '10:00 AM', '10:30 AM',
+    '11:00 AM', '11:30 AM', '12:00 PM', '12:30 PM', '01:00 PM', '01:30 PM',
+    '02:00 PM', '02:30 PM', '03:00 PM', '03:30 PM', '04:00 PM', '04:30 PM',
+    '05:00 PM', '05:30 PM', '06:00 PM', '06:30 PM', '07:00 PM', '07:30 PM',
+    '08:00 PM', '08:30 PM', '09:00 PM', '09:30 PM', '10:00 PM', '10:30 PM',
+  ];
   const isTrainerRole = (role) => {
     if (!role) return false;
     const norm = String(role).trim().toLowerCase();
@@ -376,10 +389,10 @@ export const EmployeeManagement = ({
   const [personalDocs, setPersonalDocs] = useState([]);
   const [trainerCerts, setTrainerCerts] = useState([]);
   const [addPrevEmployments, setAddPrevEmployments] = useState([
-    { id: 1, companyName: '', designation: '', experience: '1-2 Years' },
+    { id: 1, companyName: '', designation: '', experience: '' },
   ]);
   const [editPrevEmployments, setEditPrevEmployments] = useState([
-    { id: 1, companyName: '', designation: '', experience: '1-2 Years' },
+    { id: 1, companyName: '', designation: '', experience: '' },
   ]);
 
   // Document Attachment Handlers
@@ -493,6 +506,7 @@ export const EmployeeManagement = ({
   const [editPhoto, setEditPhoto] = useState(null);
   const [editEmpDocs, setEditEmpDocs] = useState([]);
   const [editWorkingDays, setEditWorkingDays] = useState(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+  const [addWorkingDays, setAddWorkingDays] = useState(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
   const [editActiveTab, setEditActiveTab] = useState('personal');
   const [showTrainerShowcaseTab, setShowTrainerShowcaseTab] = useState(true);
 
@@ -557,7 +571,7 @@ export const EmployeeManagement = ({
         },
       ]);
     } else {
-      setEditPrevEmployments([{ id: 1, companyName: '', designation: '', experience: '1-2 Years' }]);
+      setEditPrevEmployments([{ id: 1, companyName: '', designation: '', experience: '' }]);
     }
 
     const rawPhone = String(record.phone || '');
@@ -619,6 +633,31 @@ export const EmployeeManagement = ({
 
   const handleSaveDetails = async (values) => {
     if (!selectedEmployee) return;
+    const resolvedRole = detailRole || values.role || selectedEmployee.role || 'Trainer';
+    if (isTrainerRole(resolvedRole) && showTrainerShowcaseTab) {
+      const descText = values.description || values.aboutMe || '';
+      const words = countWords(descText);
+      if (words < 50) {
+        message.error(`About Me must be at least 50 words (currently ${words}/50).`);
+        return;
+      }
+      const srvList = Array.isArray(values.servicesOffered) ? values.servicesOffered : [];
+      if (srvList.length === 0) {
+        message.error('Please select at least 1 Service Offered.');
+        return;
+      }
+      const langList = Array.isArray(values.languages) ? values.languages : [];
+      if (langList.length === 0) {
+        message.error('Please select at least 1 Language.');
+        return;
+      }
+      const certList = Array.isArray(values.certifications) ? values.certifications : [];
+      if (certList.length === 0) {
+        message.error('Please add at least 1 Certification.');
+        return;
+      }
+    }
+
     const targetId = selectedEmployee.id || selectedEmployee._id || selectedEmployee.key;
     setIsSavingDetails(true);
 
@@ -659,7 +698,9 @@ export const EmployeeManagement = ({
         })),
       previousCompany: editPrevEmployments[0]?.companyName?.trim() || (values.prevCompany !== undefined ? values.prevCompany.trim() : (selectedEmployee.previousCompany || '')),
       previousDesignation: editPrevEmployments[0]?.designation?.trim() || (values.prevDesignation !== undefined ? values.prevDesignation.trim() : (selectedEmployee.previousDesignation || '')),
-      previousExp: editPrevEmployments[0]?.experience || (values.prevExp !== undefined ? values.prevExp.trim() : (selectedEmployee.previousExp || '')),
+      previousExp: (editPrevEmployments[0]?.companyName?.trim() || editPrevEmployments[0]?.designation?.trim())
+        ? (editPrevEmployments[0]?.experience || '')
+        : (values.prevExp !== undefined ? values.prevExp.trim() : (selectedEmployee.previousExp || '')),
       schedule: {
         workingDays: editWorkingDays && editWorkingDays.length > 0
           ? editWorkingDays
@@ -832,8 +873,32 @@ export const EmployeeManagement = ({
   };
 
   const handleCompleteAddEmployee = async (values) => {
-    setIsSubmittingAdd(true);
     const allFormValues = { ...addEmployeeForm.getFieldsValue(true), ...values };
+    if (isTrainerRole(allFormValues.role || 'Trainer')) {
+      const descText = allFormValues.description || allFormValues.aboutMe || '';
+      const words = countWords(descText);
+      if (words < 50) {
+        message.error(`About Me must be at least 50 words (currently ${words}/50).`);
+        return;
+      }
+      const srvList = Array.isArray(allFormValues.servicesOffered) ? allFormValues.servicesOffered : [];
+      if (srvList.length === 0) {
+        message.error('Please select at least 1 Service Offered.');
+        return;
+      }
+      const langList = Array.isArray(allFormValues.languages) ? allFormValues.languages : [];
+      if (langList.length === 0) {
+        message.error('Please select at least 1 Language.');
+        return;
+      }
+      const certList = Array.isArray(allFormValues.certifications) ? allFormValues.certifications : [];
+      if (certList.length === 0) {
+        message.error('Please add at least 1 Certification.');
+        return;
+      }
+    }
+
+    setIsSubmittingAdd(true);
 
     const activeGymId = gymId || user?.gym?._id || user?.gym?.id || user?.gymId || user?.id || user?.userId;
     const activeGymPartnerId = gymPartnerId || user?.gym?.partnerId || user?.partnerId || 'GYM1';
@@ -899,6 +964,25 @@ export const EmployeeManagement = ({
         relationship: allFormValues.emergencyRel || '',
         phone: allFormValues.emergencyPhone || '',
       },
+      schedule: {
+        workingDays: addWorkingDays && addWorkingDays.length > 0 ? addWorkingDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+        workingTimeStart: allFormValues.workingTimeStart || '06:00 AM',
+        workingTimeEnd: allFormValues.workingTimeEnd || '02:00 PM',
+        isDifferentDays: false,
+      },
+      compensation: {
+        payType: allFormValues.payType || 'Monthly',
+        payAmount: Number(allFormValues.payAmount) || 0,
+        payFreq: (allFormValues.payType || 'Monthly') === 'Monthly' ? 'Monthly' : 'Monthly',
+      },
+      trainerPricing: {
+        monthly: Number(String(allFormValues.trainerMonthly ?? 0).replace(/,/g, '')) || 0,
+        quarterly: Number(String(allFormValues.trainerQuarterly ?? 0).replace(/,/g, '')) || 0,
+        halfYearly: Number(String(allFormValues.trainerHalfYearly ?? 0).replace(/,/g, '')) || 0,
+        annual: Number(String(allFormValues.trainerAnnual ?? 0).replace(/,/g, '')) || 0,
+        singleSession: Number(String(allFormValues.trainerSingleSession ?? 0).replace(/,/g, '')) || 0,
+      },
+      personalTrainingFee: Number(String(allFormValues.trainerMonthly ?? 0).replace(/,/g, '')) || 0,
       documents: cleanDocs,
       trainerCerts: cleanCerts,
     };
@@ -922,7 +1006,8 @@ export const EmployeeManagement = ({
       setPersonalDocs([]);
       setEmpDocs([]);
       setTrainerCerts([]);
-      setAddPrevEmployments([{ id: 1, companyName: '', designation: '', experience: '1-2 Years' }]);
+      setAddPrevEmployments([{ id: 1, companyName: '', designation: '', experience: '' }]);
+      setAddWorkingDays(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
 
       // Trigger Success Confirmation Modal & Canvas Confetti
       setIsSuccessModalOpen(true);
@@ -2401,7 +2486,7 @@ export const EmployeeManagement = ({
                           onClick={() =>
                             setEditPrevEmployments((prev) => [
                               ...prev,
-                              { id: Date.now(), companyName: '', designation: '', experience: '1-2 Years' },
+                              { id: Date.now(), companyName: '', designation: '', experience: '' },
                             ])
                           }
                           style={{
@@ -2527,13 +2612,29 @@ export const EmployeeManagement = ({
                       children: (
                         <div style={{ paddingTop: 8 }}>
                           <Form.Item
-                            label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>About Me / Trainer Description</span>}
+                            label={
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 12 }}>
+                                <span style={{ fontWeight: 600, fontSize: 12.5 }}>About Me / Trainer Description</span>
+                                <span style={{ fontSize: 11.5, fontWeight: 600, color: countWords(detailDescWatch) >= 50 ? '#10b981' : '#f59e0b' }}>
+                                  {countWords(detailDescWatch)} / 50 words min
+                                </span>
+                              </div>
+                            }
                             name="description"
+                            rules={[
+                              { required: true, message: 'About Me is required' },
+                              {
+                                validator: (_, val) =>
+                                  countWords(val) >= 50
+                                    ? Promise.resolve()
+                                    : Promise.reject(new Error(`About Me must be at least 50 words (${countWords(val)}/50)`)),
+                              },
+                            ]}
                             style={{ marginBottom: 14 }}
                           >
                             <TextArea
                               rows={3}
-                              placeholder="e.g. Certified fitness trainer helping clients achieve their fitness goals through personalized training."
+                              placeholder="Describe training philosophy, specialties, and coaching background (minimum 50 words)."
                               style={{ borderRadius: 'var(--radius-base)' }}
                             />
                           </Form.Item>
@@ -2543,6 +2644,7 @@ export const EmployeeManagement = ({
                               <Form.Item
                                 label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Services Offered</span>}
                                 name="servicesOffered"
+                                rules={[{ required: true, type: 'array', min: 1, message: 'Select at least 1 service' }]}
                                 style={{ marginBottom: 14 }}
                               >
                                 <Select mode="multiple" placeholder="Select services" style={{ width: '100%' }}>
@@ -2569,6 +2671,7 @@ export const EmployeeManagement = ({
                               <Form.Item
                                 label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Languages</span>}
                                 name="languages"
+                                rules={[{ required: true, type: 'array', min: 1, message: 'Select at least 1 language' }]}
                                 style={{ marginBottom: 14 }}
                               >
                                 <Select mode="tags" placeholder="Languages" style={{ width: '100%' }}>
@@ -2585,6 +2688,7 @@ export const EmployeeManagement = ({
                           <Form.Item
                             label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Certifications</span>}
                             name="certifications"
+                            rules={[{ required: true, type: 'array', min: 1, message: 'Add at least 1 certification' }]}
                             style={{ marginBottom: 14 }}
                           >
                             <Select
@@ -2622,12 +2726,20 @@ export const EmployeeManagement = ({
                       <Row gutter={16}>
                         <Col xs={24} sm={12}>
                           <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift Start Time</span>} name="workingTimeStart" initialValue="06:00 AM" style={{ marginBottom: 14 }}>
-                            <Input placeholder="06:00 AM" style={{ height: 40, borderRadius: 'var(--radius-base)' }} />
+                            <Select showSearch placeholder="Select start time" style={{ width: '100%', height: 40 }}>
+                              {SHIFT_TIME_OPTIONS.map((t) => (
+                                <Option key={t} value={t}>{t}</Option>
+                              ))}
+                            </Select>
                           </Form.Item>
                         </Col>
                         <Col xs={24} sm={12}>
                           <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift End Time</span>} name="workingTimeEnd" initialValue="02:00 PM" style={{ marginBottom: 14 }}>
-                            <Input placeholder="02:00 PM" style={{ height: 40, borderRadius: 'var(--radius-base)' }} />
+                            <Select showSearch placeholder="Select end time" style={{ width: '100%', height: 40 }}>
+                              {SHIFT_TIME_OPTIONS.map((t) => (
+                                <Option key={t} value={t}>{t}</Option>
+                              ))}
+                            </Select>
                           </Form.Item>
                         </Col>
                       </Row>
@@ -3040,7 +3152,7 @@ export const EmployeeManagement = ({
           setPersonalDocs([]);
           setEmpDocs([]);
           setTrainerCerts([]);
-          setAddPrevEmployments([{ id: 1, companyName: '', designation: '', experience: '1-2 Years' }]);
+          setAddPrevEmployments([{ id: 1, companyName: '', designation: '', experience: '' }]);
         }}
         footer={null}
         width={760}
@@ -3313,13 +3425,29 @@ export const EmployeeManagement = ({
                 </div>
 
                 <Form.Item
-                  label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>About Me / Trainer Description</span>}
+                  label={
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 12 }}>
+                      <span style={{ fontWeight: 600, fontSize: 12.5 }}>About Me / Trainer Description</span>
+                      <span style={{ fontSize: 11.5, fontWeight: 600, color: countWords(addDescWatch) >= 50 ? '#10b981' : '#f59e0b' }}>
+                        {countWords(addDescWatch)} / 50 words min
+                      </span>
+                    </div>
+                  }
                   name="description"
+                  rules={[
+                    { required: true, message: 'About Me is required' },
+                    {
+                      validator: (_, val) =>
+                        countWords(val) >= 50
+                          ? Promise.resolve()
+                          : Promise.reject(new Error(`About Me must be at least 50 words (${countWords(val)}/50)`)),
+                    },
+                  ]}
                   style={{ marginBottom: 12 }}
                 >
                   <TextArea
                     rows={3}
-                    placeholder="e.g. Certified fitness trainer helping clients achieve their fitness goals through personalized training."
+                    placeholder="Describe training philosophy, specialties, and coaching background (minimum 50 words)."
                     style={{ borderRadius: 'var(--radius-base)', backgroundColor: isDarkMode ? '#1e1e1e' : '#ffffff' }}
                   />
                 </Form.Item>
@@ -3329,6 +3457,7 @@ export const EmployeeManagement = ({
                     <Form.Item
                       label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Services Offered</span>}
                       name="servicesOffered"
+                      rules={[{ required: true, type: 'array', min: 1, message: 'Select at least 1 service' }]}
                       style={{ marginBottom: 12 }}
                     >
                       <Select mode="multiple" placeholder="Select services offered" style={{ width: '100%' }}>
@@ -3360,6 +3489,7 @@ export const EmployeeManagement = ({
                     <Form.Item
                       label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Languages</span>}
                       name="languages"
+                      rules={[{ required: true, type: 'array', min: 1, message: 'Select at least 1 language' }]}
                       style={{ marginBottom: 12 }}
                     >
                       <Select mode="tags" placeholder="Languages spoken" style={{ width: '100%' }}>
@@ -3376,6 +3506,7 @@ export const EmployeeManagement = ({
                 <Form.Item
                   label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Certifications</span>}
                   name="certifications"
+                  rules={[{ required: true, type: 'array', min: 1, message: 'Add at least 1 certification' }]}
                   style={{ marginBottom: 12 }}
                 >
                   <Select
@@ -3410,7 +3541,7 @@ export const EmployeeManagement = ({
                   onClick={() =>
                     setAddPrevEmployments((prev) => [
                       ...prev,
-                      { id: Date.now(), companyName: '', designation: '', experience: '1-2 Years' },
+                      { id: Date.now(), companyName: '', designation: '', experience: '' },
                     ])
                   }
                   style={{
@@ -3768,6 +3899,125 @@ export const EmployeeManagement = ({
               </div>
             </div>
 
+            {/* Schedule & Compensation */}
+            <div style={{ borderTop: `1px solid ${isDarkMode ? '#222222' : '#f1f5f9'}`, paddingTop: 14, marginTop: 14 }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: '#722ed1', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
+                <ClockCircleOutlined /> Schedule & Compensation
+              </div>
+              <Row gutter={12}>
+                <Col xs={24} sm={12}>
+                  <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift Start Time</span>} name="workingTimeStart" initialValue="06:00 AM" style={{ marginBottom: 12 }}>
+                    <Select showSearch placeholder="Select start time" style={{ width: '100%', height: 38 }}>
+                      {SHIFT_TIME_OPTIONS.map((t) => (
+                        <Option key={t} value={t}>{t}</Option>
+                      ))}
+                    </Select>
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12}>
+                  <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift End Time</span>} name="workingTimeEnd" initialValue="02:00 PM" style={{ marginBottom: 12 }}>
+                    <Select showSearch placeholder="Select end time" style={{ width: '100%', height: 38 }}>
+                      {SHIFT_TIME_OPTIONS.map((t) => (
+                        <Option key={t} value={t}>{t}</Option>
+                      ))}
+                    </Select>
+                  </Form.Item>
+                </Col>
+              </Row>
+
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155', marginBottom: 8 }}>
+                  Assigned Working Days
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => {
+                    const isSelected = addWorkingDays.includes(day);
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        onClick={() => {
+                          if (isSelected) {
+                            setAddWorkingDays(addWorkingDays.filter((d) => d !== day));
+                          } else {
+                            setAddWorkingDays([...addWorkingDays, day]);
+                          }
+                        }}
+                        style={{
+                          padding: '6px 14px',
+                          borderRadius: 8,
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          border: `1px solid ${isSelected ? '#722ed1' : (isDarkMode ? '#333333' : '#d0d7de')}`,
+                          backgroundColor: isSelected ? '#722ed1' : 'transparent',
+                          color: isSelected ? '#ffffff' : (isDarkMode ? '#cbd5e1' : '#334155'),
+                        }}
+                      >
+                        {day}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <Row gutter={12}>
+                <Col xs={24} sm={12}>
+                  <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Compensation Model</span>} name="payType" initialValue="Monthly" style={{ marginBottom: 12 }}>
+                    <Select style={{ height: 38 }}>
+                      <Option value="Monthly">Monthly Salary</Option>
+                      <Option value="Hourly">Hourly Rate</Option>
+                      {isAddTrainer && <Option value="Session">Per Session / Personal Training</Option>}
+                    </Select>
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12}>
+                  <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Salary / Pay (₹)</span>} name="payAmount" initialValue={0} style={{ marginBottom: 12 }}>
+                    <InputNumber min={0} prefix="₹" placeholder="e.g. 25000" style={{ width: '100%', height: 38, borderRadius: 'var(--radius-base)' }} />
+                  </Form.Item>
+                </Col>
+              </Row>
+            </div>
+
+            {/* Membership Tier Rates (Only shown if Employee is a Trainer) */}
+            {isAddTrainer && (
+              <div style={{ borderTop: `1px solid ${isDarkMode ? '#222222' : '#f1f5f9'}`, paddingTop: 14, marginTop: 14 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#722ed1', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                  <DollarOutlined /> Membership Tier Rates (₹)
+                </div>
+                <div style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b', marginBottom: 12 }}>
+                  Personal training add-on rates shown to members in the user app.
+                </div>
+                <Row gutter={12}>
+                  <Col xs={24} sm={12}>
+                    <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Monthly Add-on (₹)</span>} name="trainerMonthly" initialValue={0} style={{ marginBottom: 12 }}>
+                      <InputNumber prefix="₹" min={0} formatter={formatAmountWithCommas} parser={parseAmountWithoutCommas} style={{ width: '100%', height: 38, borderRadius: 'var(--radius-base)' }} />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} sm={12}>
+                    <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Quarterly Add-on (₹)</span>} name="trainerQuarterly" initialValue={0} style={{ marginBottom: 12 }}>
+                      <InputNumber prefix="₹" min={0} formatter={formatAmountWithCommas} parser={parseAmountWithoutCommas} style={{ width: '100%', height: 38, borderRadius: 'var(--radius-base)' }} />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} sm={12}>
+                    <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Half Yearly Add-on (₹)</span>} name="trainerHalfYearly" initialValue={0} style={{ marginBottom: 12 }}>
+                      <InputNumber prefix="₹" min={0} formatter={formatAmountWithCommas} parser={parseAmountWithoutCommas} style={{ width: '100%', height: 38, borderRadius: 'var(--radius-base)' }} />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} sm={12}>
+                    <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Annual Add-on (₹)</span>} name="trainerAnnual" initialValue={0} style={{ marginBottom: 12 }}>
+                      <InputNumber prefix="₹" min={0} formatter={formatAmountWithCommas} parser={parseAmountWithoutCommas} style={{ width: '100%', height: 38, borderRadius: 'var(--radius-base)' }} />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} sm={12}>
+                    <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Single Session Rate (₹)</span>} name="trainerSingleSession" initialValue={0} style={{ marginBottom: 12 }}>
+                      <InputNumber prefix="₹" min={0} formatter={formatAmountWithCommas} parser={parseAmountWithoutCommas} style={{ width: '100%', height: 38, borderRadius: 'var(--radius-base)' }} />
+                    </Form.Item>
+                  </Col>
+                </Row>
+              </div>
+            )}
+
             {/* Trainer Certificate (Only shown if Employee is a Trainer) */}
             {isAddTrainer && (
               <div style={{ borderTop: `1px solid ${isDarkMode ? '#222222' : '#f1f5f9'}`, paddingTop: 14, marginTop: 14 }}>
@@ -3982,6 +4232,11 @@ export const EmployeeManagement = ({
                 input.onchange = (e) => {
                   const file = e.target.files?.[0];
                   if (!file) return;
+                  if (!/\.(pdf|png|jpe?g|docx?)$/i.test(file.name)) {
+                    setDocFileError('Unsupported format. Only PDF, PNG, JPG, and DOCX files are allowed.');
+                    message.error('Unsupported file format.');
+                    return;
+                  }
                   if (file.size > 2 * 1024 * 1024) {
                     setDocFileError('File size exceeds 2MB limit. Please select a smaller document.');
                     message.error('Document file size exceeds 2MB limit.');
@@ -3998,6 +4253,11 @@ export const EmployeeManagement = ({
                 e.preventDefault();
                 const file = e.dataTransfer.files?.[0];
                 if (!file) return;
+                if (!/\.(pdf|png|jpe?g|docx?)$/i.test(file.name)) {
+                  setDocFileError('Unsupported format. Only PDF, PNG, JPG, and DOCX files are allowed.');
+                  message.error('Unsupported file format.');
+                  return;
+                }
                 if (file.size > 2 * 1024 * 1024) {
                   setDocFileError('File size exceeds 2MB limit. Please select a smaller document.');
                   message.error('Document file size exceeds 2MB limit.');

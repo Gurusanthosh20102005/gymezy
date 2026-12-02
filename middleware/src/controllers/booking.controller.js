@@ -832,7 +832,12 @@ export const createWalkInBooking = asyncHandler(async (req, res) => {
   }
 
   // Find or create User by phone
-  const user = await findOrCreateWalkInCustomer({ fullName: targetName, phone, email });
+  const user = await findOrCreateWalkInCustomer({
+    fullName: targetName,
+    phone,
+    email,
+    avatar: req.body?.avatar || req.body?.profilePicture || '',
+  });
 
   // Generate Booking ID: BK{counter}
   const bookingId = await generateGymBookingId(gym);

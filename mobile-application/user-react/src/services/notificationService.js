@@ -36,7 +36,10 @@ class NotificationService {
   getMessaging() {
     try {
       const mod = require('@react-native-firebase/messaging');
-      return mod?.default || mod;
+      const fn = mod?.default || mod;
+      if (typeof fn === 'function') return fn;
+      if (typeof mod?.getMessaging === 'function') return () => mod.getMessaging();
+      return null;
     } catch {
       return null;
     }
@@ -47,10 +50,11 @@ class NotificationService {
    */
   async syncDeviceToken() {
     const messaging = this.getMessaging();
-    if (!messaging) return null;
+    if (typeof messaging !== 'function') return null;
 
     try {
       const msgInstance = messaging();
+      if (!msgInstance || typeof msgInstance.getToken !== 'function') return null;
       if (Platform.OS === 'ios' && typeof msgInstance.registerDeviceForRemoteMessages === 'function') {
         await msgInstance.registerDeviceForRemoteMessages();
         await msgInstance.requestPermission();

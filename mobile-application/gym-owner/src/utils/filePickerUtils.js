@@ -13,9 +13,20 @@ const isAssetOverLimit = (asset, maxBytes = MAX_IMAGE_SIZE_BYTES) => {
   return byteSize > maxBytes;
 };
 
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+]);
+
 const isImageAsset = (asset) => {
-  if (!asset?.type) return true;
-  return String(asset.type).toLowerCase().startsWith('image/');
+  const fileName = String(asset?.fileName || asset?.uri || '').toLowerCase();
+  if (fileName.endsWith('.pdf')) return false;
+  if (asset?.type) {
+    return ALLOWED_IMAGE_MIME_TYPES.has(String(asset.type).toLowerCase());
+  }
+  return /\.(jpg|jpeg|png|webp)(\?|$)/i.test(fileName);
 };
 
 /**
@@ -48,7 +59,7 @@ export const pickImageFromDevice = async (options = {}) => {
     if (!asset) return null;
 
     if (!isImageAsset(asset)) {
-      Alert.alert('Invalid File Type', 'Only image files (JPG, PNG) are supported.');
+      Alert.alert('Invalid File Type', 'Only JPG, PNG, or WEBP images are supported (PDF is not allowed).');
       return null;
     }
 
@@ -106,7 +117,7 @@ export const capturePhotoFromCamera = async (options = {}) => {
     if (!asset) return null;
 
     if (!isImageAsset(asset)) {
-      Alert.alert('Invalid File Type', 'Only image files (JPG, PNG) are supported.');
+      Alert.alert('Invalid File Type', 'Only JPG, PNG, or WEBP images are supported (PDF is not allowed).');
       return null;
     }
 
