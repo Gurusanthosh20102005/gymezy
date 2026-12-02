@@ -20,6 +20,7 @@ import { useToast } from '../widgets/CustomScaffoldMessage';
 import { AppColors } from '../theme/appTheme';
 import { apiService } from '../services/apiService';
 import { useDebounce } from '../hooks/useDebounce';
+import { DatePickerField, toIsoDate } from '../widgets/DatePickerField';
 
 const PAYMENT_MODES = [
   { label: 'All Modes', value: 'all' },
@@ -82,6 +83,8 @@ export const TransactionsScreen = ({ navigation }) => {
   const [paymentModeFilter, setPaymentModeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateRangeFilter, setDateRangeFilter] = useState('all');
+  const [customStartDate, setCustomStartDate] = useState('');
+  const [customEndDate, setCustomEndDate] = useState('');
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [selectedTxn, setSelectedTxn] = useState(null);
 
@@ -115,6 +118,9 @@ export const TransactionsScreen = ({ navigation }) => {
             const s = new Date(now.getFullYear(), now.getMonth(), 1);
             startDate = fmt(s);
             endDate = fmt(now);
+          } else if (dateRangeFilter === 'custom') {
+            startDate = customStartDate || undefined;
+            endDate = customEndDate || undefined;
           }
         }
         const params = {
@@ -145,7 +151,7 @@ export const TransactionsScreen = ({ navigation }) => {
         setIsRefreshing(false);
       }
     },
-    [gymId, debouncedSearch, paymentModeFilter, statusFilter, dateRangeFilter, showToast]
+    [gymId, debouncedSearch, paymentModeFilter, statusFilter, dateRangeFilter, customStartDate, customEndDate, showToast]
   );
 
   useEffect(() => {
@@ -472,6 +478,7 @@ export const TransactionsScreen = ({ navigation }) => {
                 { label: 'Yesterday', value: 'yesterday' },
                 { label: 'Last 7 Days', value: 'last7' },
                 { label: 'This Month', value: 'thisMonth' },
+                { label: 'Custom Range', value: 'custom' },
               ].map((opt) => {
                 const active = dateRangeFilter === opt.value;
                 return (
@@ -493,6 +500,34 @@ export const TransactionsScreen = ({ navigation }) => {
                 );
               })}
             </View>
+            {dateRangeFilter === 'custom' && (
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                <View style={{ flex: 1 }}>
+                  <DatePickerField
+                    label="From Date"
+                    compact
+                    value={customStartDate}
+                    maxDate={customEndDate || toIsoDate(new Date())}
+                    onChange={(val) => {
+                      setCustomStartDate(val);
+                      if (customEndDate && val > customEndDate) {
+                        setCustomEndDate(val);
+                      }
+                    }}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <DatePickerField
+                    label="To Date"
+                    compact
+                    value={customEndDate}
+                    minDate={customStartDate || undefined}
+                    maxDate={toIsoDate(new Date())}
+                    onChange={(val) => setCustomEndDate(val)}
+                  />
+                </View>
+              </View>
+            )}
 
             <View style={styles.sheetActions}>
               <TouchableOpacity
@@ -500,6 +535,8 @@ export const TransactionsScreen = ({ navigation }) => {
                   setPaymentModeFilter('all');
                   setStatusFilter('all');
                   setDateRangeFilter('all');
+                  setCustomStartDate('');
+                  setCustomEndDate('');
                   setShowFilterModal(false);
                 }}
                 style={[styles.resetBtn, { borderColor: borderCol }]}

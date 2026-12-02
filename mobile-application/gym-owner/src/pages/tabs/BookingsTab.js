@@ -24,6 +24,7 @@ import { useAuth } from '../../context/AuthContext';
 import { apiService } from '../../services/apiService';
 import { AddWalkInBookingModal } from '../../widgets/AddWalkInBookingModal';
 import { SkeletonBookingRow } from '../../widgets/Skeleton';
+import { DatePickerField, toIsoDate } from '../../widgets/DatePickerField';
 
 export const SOURCE_FILTERS = [
   { key: 'ALL', label: 'All Sources' },
@@ -54,6 +55,8 @@ export const BookingsTab = ({ topInset, navigation }) => {
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedType, setSelectedType] = useState('All');
   const [selectedDateRange, setSelectedDateRange] = useState('All Dates');
+  const [customStartDate, setCustomStartDate] = useState('');
+  const [customEndDate, setCustomEndDate] = useState('');
   const [showFilterModal, setShowFilterModal] = useState(false);
 
   // Modal State
@@ -72,7 +75,7 @@ export const BookingsTab = ({ topInset, navigation }) => {
   // Reset to page 1 on filter or search change
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, selectedSource, selectedStatus, selectedType, selectedDateRange]);
+  }, [debouncedSearch, selectedSource, selectedStatus, selectedType, selectedDateRange, customStartDate, customEndDate]);
 
   // Fetch Bookings from API (Server-side middleware search & pagination)
   const fetchBookings = useCallback(async () => {
@@ -112,6 +115,9 @@ export const BookingsTab = ({ topInset, navigation }) => {
           const e = new Date(now.getFullYear(), now.getMonth() + 1, 0);
           params.startDate = fmt(s);
           params.endDate = fmt(e);
+        } else if (selectedDateRange === 'Custom Range') {
+          if (customStartDate) params.startDate = customStartDate;
+          if (customEndDate) params.endDate = customEndDate;
         }
       }
       if (debouncedSearch && debouncedSearch.trim()) {
@@ -170,7 +176,7 @@ export const BookingsTab = ({ topInset, navigation }) => {
       setIsRefreshing(false);
       setIsLoadingMore(false);
     }
-  }, [targetGymId, selectedSource, selectedStatus, selectedType, selectedDateRange, debouncedSearch, page]);
+  }, [targetGymId, selectedSource, selectedStatus, selectedType, selectedDateRange, customStartDate, customEndDate, debouncedSearch, page]);
 
   useEffect(() => {
     fetchBookings();
@@ -905,8 +911,8 @@ export const BookingsTab = ({ topInset, navigation }) => {
               <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B', marginBottom: 8, textTransform: 'uppercase' }}>
                 Date Range
               </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
-                {['All Dates', 'Today', 'Yesterday', 'This Week', 'This Month'].map((dr) => {
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: selectedDateRange === 'Custom Range' ? 12 : 20 }}>
+                {['All Dates', 'Today', 'Yesterday', 'This Week', 'This Month', 'Custom Range'].map((dr) => {
                   const active = selectedDateRange === dr;
                   return (
                     <TouchableOpacity
@@ -928,6 +934,34 @@ export const BookingsTab = ({ topInset, navigation }) => {
                   );
                 })}
               </View>
+              {selectedDateRange === 'Custom Range' && (
+                <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
+                  <View style={{ flex: 1 }}>
+                    <DatePickerField
+                      label="From Date"
+                      compact
+                      value={customStartDate}
+                      maxDate={customEndDate || toIsoDate(new Date())}
+                      onChange={(val) => {
+                        setCustomStartDate(val);
+                        if (customEndDate && val > customEndDate) {
+                          setCustomEndDate(val);
+                        }
+                      }}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <DatePickerField
+                      label="To Date"
+                      compact
+                      value={customEndDate}
+                      minDate={customStartDate || undefined}
+                      maxDate={toIsoDate(new Date())}
+                      onChange={(val) => setCustomEndDate(val)}
+                    />
+                  </View>
+                </View>
+              )}
             </ScrollView>
 
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
@@ -937,6 +971,8 @@ export const BookingsTab = ({ topInset, navigation }) => {
                   setSelectedSource('ALL');
                   setSelectedStatus('All');
                   setSelectedDateRange('All Dates');
+                  setCustomStartDate('');
+                  setCustomEndDate('');
                   setShowFilterModal(false);
                 }}
                 style={{

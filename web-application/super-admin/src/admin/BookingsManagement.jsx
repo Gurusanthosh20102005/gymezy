@@ -571,6 +571,7 @@ export const BookingsManagement = () => {
 
             <RangePicker
               value={dateRange}
+              disabledDate={(current) => current && current.isAfter(new Date(), 'day')}
               onChange={(vals) => {
                 setDateRange(vals);
                 setCurrentPage(1);

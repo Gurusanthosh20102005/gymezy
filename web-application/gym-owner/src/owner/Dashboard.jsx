@@ -1165,6 +1165,7 @@ export const Dashboard = () => {
           </Paragraph>
           <DatePicker.RangePicker
             style={{ width: '100%', height: 42 }}
+            disabledDate={(current) => current && current.isAfter(new Date(), 'day')}
             onChange={(dates) => setTempCustomRange(dates)}
           />
         </div>

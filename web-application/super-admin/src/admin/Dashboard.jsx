@@ -679,6 +679,7 @@ export const Dashboard = () => {
           {filterType === 'custom' && (
             <RangePicker
               value={customRange}
+              disabledDate={(current) => current && current.isAfter(new Date(), 'day')}
               onChange={(dates) => setCustomRange(dates)}
               format="DD MMM YYYY"
               style={{ borderRadius: 'var(--radius-base)' }}

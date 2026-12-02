@@ -27,6 +27,7 @@ import { getSafeImageUri } from '../../utils/mediaUtils';
 import { AddWalkInMemberModal } from '../../widgets/AddWalkInMemberModal';
 import { SkeletonMemberRow } from '../../widgets/Skeleton';
 import { getGymMembershipPlans } from '../../utils/planUtils';
+import { DatePickerField, toIsoDate } from '../../widgets/DatePickerField';
 
 
 const MEMBER_FILTER_TABS = ['All', 'Active', 'Expiring Soon', 'Expired', 'Cancelled'];
@@ -116,6 +117,8 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
   const [planFilter, setPlanFilter] = useState('ALL');
   const [sourceFilter, setSourceFilter] = useState('ALL');
   const [dateRangeFilter, setDateRangeFilter] = useState('All Dates');
+  const [customStartDate, setCustomStartDate] = useState('');
+  const [customEndDate, setCustomEndDate] = useState('');
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [switchFilter, setSwitchFilter] = useState('All');
   const [bookingFilter, setBookingFilter] = useState('All');
@@ -253,6 +256,9 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
             const s = new Date(now.getFullYear(), now.getMonth(), 1);
             params.startDate = fmt(s);
             params.endDate = fmt(now);
+          } else if (dateRangeFilter === 'Custom Range') {
+            if (customStartDate) params.startDate = customStartDate;
+            if (customEndDate) params.endDate = customEndDate;
           }
         }
 
@@ -293,7 +299,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
         }
       }
     },
-    [gym?._id, gym?.id, gym?.partnerId, searchQuery, memberFilter, planFilter, sourceFilter, dateRangeFilter]
+    [gym?._id, gym?.id, gym?.partnerId, searchQuery, memberFilter, planFilter, sourceFilter, dateRangeFilter, customStartDate, customEndDate]
   );
 
   // Fetch Support Data (Employees, Switch Requests, etc.)
@@ -367,7 +373,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
   useEffect(() => {
     if (activeMode !== 'MEMBERS') return;
 
-    const filterKey = `${memberFilter}|${planFilter}|${sourceFilter}|${dateRangeFilter}`;
+    const filterKey = `${memberFilter}|${planFilter}|${sourceFilter}|${dateRangeFilter}|${customStartDate}|${customEndDate}`;
     const isFilterChange = prevFilterRef.current !== filterKey;
     prevFilterRef.current = filterKey;
 
@@ -377,7 +383,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
     }, delay);
 
     return () => clearTimeout(timer);
-  }, [searchQuery, memberFilter, planFilter, sourceFilter, dateRangeFilter, activeMode, fetchMembersPage]);
+  }, [searchQuery, memberFilter, planFilter, sourceFilter, dateRangeFilter, customStartDate, customEndDate, activeMode, fetchMembersPage]);
 
   // Infinite Scroll Handler on ScrollView
   const handleScroll = (event) => {
@@ -4004,8 +4010,8 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
               <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B', marginBottom: 8, textTransform: 'uppercase' }}>
                 Date Range
               </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
-                {['All Dates', 'Today', 'Yesterday', 'Last 7 Days', 'This Month'].map((dr) => {
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: dateRangeFilter === 'Custom Range' ? 12 : 20 }}>
+                {['All Dates', 'Today', 'Yesterday', 'Last 7 Days', 'This Month', 'Custom Range'].map((dr) => {
                   const active = dateRangeFilter === dr;
                   return (
                     <TouchableOpacity
@@ -4027,6 +4033,34 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                   );
                 })}
               </View>
+              {dateRangeFilter === 'Custom Range' && (
+                <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
+                  <View style={{ flex: 1 }}>
+                    <DatePickerField
+                      label="From Date"
+                      compact
+                      value={customStartDate}
+                      maxDate={customEndDate || toIsoDate(new Date())}
+                      onChange={(val) => {
+                        setCustomStartDate(val);
+                        if (customEndDate && val > customEndDate) {
+                          setCustomEndDate(val);
+                        }
+                      }}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <DatePickerField
+                      label="To Date"
+                      compact
+                      value={customEndDate}
+                      minDate={customStartDate || undefined}
+                      maxDate={toIsoDate(new Date())}
+                      onChange={(val) => setCustomEndDate(val)}
+                    />
+                  </View>
+                </View>
+              )}
             </ScrollView>
 
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
@@ -4036,6 +4070,8 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                   setMemberFilter('All');
                   setSourceFilter('ALL');
                   setDateRangeFilter('All Dates');
+                  setCustomStartDate('');
+                  setCustomEndDate('');
                   setShowFilterModal(false);
                 }}
                 style={{
