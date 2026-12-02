@@ -1076,7 +1076,7 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
         <View style={{ marginTop: 16 }}>
           <DigitalQrPassCard
             passId={membership.membershipId || membership.id}
-            customerId={membership.customerId}
+            customerId={membership.userId?.customerId || user?.customerId || membership.customerId}
             otp={pendingSwitchRequest ? null : membership.otp}
             gymName={membership.gymName}
             subtitle={membership.planName}

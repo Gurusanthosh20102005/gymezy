@@ -76,7 +76,7 @@ export const MyMembershipsScreen = ({ navigation }) => {
             id: uniqueDocId,
             membershipId: m.membershipId || uniqueDocId,
             _id: m._id || uniqueDocId,
-            customerId: m.userId?.fullName || user?.fullName || user?.email || 'Member',
+            customerId: m.userId?.customerId || m.customerId || user?.customerId || '—',
             gymName: m.gymId?.name || 'Gym Membership',
             gymLocation:
               typeof m.gymId?.location === 'string'

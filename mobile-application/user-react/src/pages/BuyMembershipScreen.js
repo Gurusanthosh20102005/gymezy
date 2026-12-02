@@ -588,12 +588,12 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
 
       const generatedId = result?.membershipId || `MEM00${Math.floor(100 + Math.random() * 900)}`;
       const uniqueDocId = result?._id ? String(result._id) : `mem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-      const customerDisplayName = user?.fullName || user?.name || user?.email || user?.phone || 'Member';
+      const resolvedCustomerId = result?.userId?.customerId || result?.customerId || user?.customerId || '—';
       const newMembership = {
         id: uniqueDocId,
         membershipId: generatedId,
         _id: uniqueDocId,
-        customerId: customerDisplayName,
+        customerId: resolvedCustomerId,
         gymId: result?.gymId?._id || result?.gymId || gym?._id || gym?.id || gym?.partnerId,
         gym: gym || result?.gymId || null,
         gymName: gym.name,

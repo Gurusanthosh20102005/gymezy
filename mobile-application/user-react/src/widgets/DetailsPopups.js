@@ -283,15 +283,23 @@ export const TrainersPopup = ({ visible, onClose, trainers = [], onTrainerTap })
             />
             <View style={styles.trainerInfo}>
               <Text style={[styles.trainerName, { color: colors.text }]}>{trainer.name}</Text>
-              <View style={styles.trainerMetaRow}>
-                <Text style={[styles.trainerExp, { color: colors.subtitle }]}>
-                  {trainer.experienceYears} Yrs Exp.
-                </Text>
-                <Text style={[styles.dotSep, { color: colors.subtitle }]}>•</Text>
-                <View style={styles.specialtyBadge}>
-                  <Text style={styles.specialtyText}>{trainer.specialty}</Text>
+              {(Number(trainer.experienceYears) > 0 || Boolean(trainer.specialty?.trim())) && (
+                <View style={styles.trainerMetaRow}>
+                  {Number(trainer.experienceYears) > 0 && (
+                    <Text style={[styles.trainerExp, { color: colors.subtitle }]}>
+                      {trainer.experienceYears} Yrs Exp.
+                    </Text>
+                  )}
+                  {Number(trainer.experienceYears) > 0 && Boolean(trainer.specialty?.trim()) && (
+                    <Text style={[styles.dotSep, { color: colors.subtitle }]}>•</Text>
+                  )}
+                  {Boolean(trainer.specialty?.trim()) && (
+                    <View style={styles.specialtyBadge}>
+                      <Text style={styles.specialtyText}>{trainer.specialty}</Text>
+                    </View>
+                  )}
                 </View>
-              </View>
+              )}
               <View style={styles.ratingRow}>
                 {trainer.rating !== undefined && trainer.rating !== null && Number(trainer.rating) > 0 ? (
                   <>
@@ -395,9 +403,11 @@ export const TrainerReviewsPopup = ({ visible, onClose, trainer, reviews = [], o
           />
           <View style={styles.largeTrainerInfo}>
             <Text style={[styles.largeTrainerName, { color: colors.text }]}>{trainer.name}</Text>
-            <Text style={[styles.trainerSpecText, { color: colors.subtitle }]}>
-              {trainer.specialty || trainer.specialization || 'Trainer'} Specialist
-            </Text>
+            {Boolean((trainer.specialty || trainer.specialization || '').trim()) && (
+              <Text style={[styles.trainerSpecText, { color: colors.subtitle }]}>
+                {trainer.specialty || trainer.specialization}
+              </Text>
+            )}
             {Boolean(experienceText) && (
               <Text style={[styles.trainerExpText, { color: colors.subtitle }]}>
                 {experienceText} Experience
