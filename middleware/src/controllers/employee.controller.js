@@ -33,7 +33,6 @@ export const syncGymTrainersFromEmployees = async (gymIdentifier) => {
       approvalStatus: 'Approved',
     }).lean();
 
-    const defaultAvatar = 'https://images.unsplash.com/photo-1567013127542-490d757e51fc?q=80&w=400&auto=format&fit=crop';
     gym.trainers = approvedTrainers.map((emp) => {
       const tierPricingList = Array.isArray(emp.tierPricing) && emp.tierPricing.length > 0
         ? emp.tierPricing
@@ -65,7 +64,7 @@ export const syncGymTrainersFromEmployees = async (gymIdentifier) => {
         servicesOffered: Array.isArray(emp.servicesOffered) ? emp.servicesOffered : [],
         certifications: Array.isArray(emp.certifications) ? emp.certifications : [],
         languages: Array.isArray(emp.languages) ? emp.languages : (emp.languages ? [emp.languages] : []),
-        rating: emp.rating || 4.9,
+        rating: Number(emp.reviewsCount) > 0 ? Number(emp.rating || 0) : 0,
         reviewsCount: emp.reviewsCount || 0,
         ratings: Array.isArray(emp.ratings) ? emp.ratings : [],
         monthlyFee,
@@ -83,7 +82,7 @@ export const syncGymTrainersFromEmployees = async (gymIdentifier) => {
           workingTimeStart: '09:00 AM',
           workingTimeEnd: '06:00 PM',
         },
-        imageUrl: emp.avatar || defaultAvatar,
+        imageUrl: emp.avatar || null,
       };
     });
 

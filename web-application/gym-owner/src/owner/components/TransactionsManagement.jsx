@@ -32,7 +32,6 @@ import {
   CreditCardOutlined,
   DollarOutlined,
   CopyOutlined,
-  PrinterOutlined,
   ReloadOutlined,
   UserOutlined,
   ShopOutlined,
@@ -208,55 +207,73 @@ export const TransactionsManagement = () => {
     message.success(`Copied ${label || 'text'} to clipboard!`);
   };
 
-  const handleExportCSV = () => {
-    if (transactions.length === 0) {
-      message.warning('No transactions available to export.');
-      return;
+  const handleExportCSV = async () => {
+    try {
+      const params = {
+        page: 1,
+        limit: 0,
+        export: true,
+        search: debouncedSearchQuery || undefined,
+        paymentMode: paymentModeFilter !== 'all' ? paymentModeFilter : undefined,
+        status: statusFilter !== 'all' ? statusFilter : undefined,
+      };
+      if (dateRange && dateRange[0] && dateRange[1]) {
+        params.startDate = dateRange[0].format('YYYY-MM-DD');
+        params.endDate = dateRange[1].format('YYYY-MM-DD');
+      }
+      const data = await transactionService.getGymTransactions(gymId, params);
+      const exportList = Array.isArray(data?.transactions) ? data.transactions : transactions;
+      if (exportList.length === 0) {
+        message.warning('No transactions available to export.');
+        return;
+      }
+
+      const headers = [
+        'Transaction ID',
+        'Gateway Reference',
+        'Reference ID',
+        'Service / Plan',
+        'Customer Name',
+        'Customer Phone',
+        'Customer Email',
+        'Date & Time',
+        'Amount (INR)',
+        'Refunded (INR)',
+        'Payment Mode',
+        'Status',
+      ];
+
+      const rows = exportList.map((t) => [
+        `"${t.transactionId || ''}"`,
+        `"${t.gatewayTxnId || ''}"`,
+        `"${t.referenceId || ''}"`,
+        `"${t.title || ''}"`,
+        `"${t.customerName || ''}"`,
+        `"${t.customerPhone || ''}"`,
+        `"${t.customerEmail || ''}"`,
+        `"${t.dateTime || t.transactionDate || ''}"`,
+        `"${t.amount || '0.00'}"`,
+        `"${Number(t.refundedAmount || 0).toFixed(2)}"`,
+        `"${t.paymentMode || ''}"`,
+        `"${t.status || ''}"`,
+      ]);
+
+      const csvContent =
+        'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement('a');
+      link.setAttribute('href', encodedUri);
+      link.setAttribute(
+        'download',
+        `${gymName.replace(/\s+/g, '_')}_transactions_${new Date().toISOString().split('T')[0]}.csv`
+      );
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      message.success(`Exported ${exportList.length} transactions to CSV!`);
+    } catch (err) {
+      message.error(err?.message || 'Failed to export transactions.');
     }
-
-    const headers = [
-      'Transaction ID',
-      'Gateway Reference',
-      'Reference ID',
-      'Service / Plan',
-      'Customer Name',
-      'Customer Phone',
-      'Customer Email',
-      'Date & Time',
-      'Amount (INR)',
-      'Refunded (INR)',
-      'Payment Mode',
-      'Status',
-    ];
-
-    const rows = transactions.map((t) => [
-      `"${t.transactionId || ''}"`,
-      `"${t.gatewayTxnId || ''}"`,
-      `"${t.referenceId || ''}"`,
-      `"${t.title || ''}"`,
-      `"${t.customerName || ''}"`,
-      `"${t.customerPhone || ''}"`,
-      `"${t.customerEmail || ''}"`,
-      `"${t.dateTime || t.transactionDate || ''}"`,
-      `"${t.amount || '0.00'}"`,
-      `"${Number(t.refundedAmount || 0).toFixed(2)}"`,
-      `"${t.paymentMode || ''}"`,
-      `"${t.status || ''}"`,
-    ]);
-
-    const csvContent =
-      'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute(
-      'download',
-      `${gymName.replace(/\s+/g, '_')}_transactions_${new Date().toISOString().split('T')[0]}.csv`
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    message.success('Transactions CSV exported successfully!');
   };
 
   // Status Badge Helper (minimal dot + neutral surface)
@@ -1003,20 +1020,6 @@ export const TransactionsManagement = () => {
         footer={[
           <Button key="close" onClick={() => setIsDetailsModalOpen(false)} style={{ borderRadius: 8 }}>
             Close
-          </Button>,
-          <Button
-            key="print"
-            type="primary"
-            icon={<PrinterOutlined />}
-            onClick={() => window.print()}
-            style={{
-              backgroundColor: '#4338ca',
-              borderColor: '#4338ca',
-              fontWeight: 700,
-              borderRadius: 8,
-            }}
-          >
-            Print Receipt
           </Button>,
         ]}
         width={580}

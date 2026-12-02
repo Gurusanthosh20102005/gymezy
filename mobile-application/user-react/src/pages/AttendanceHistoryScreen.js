@@ -221,7 +221,11 @@ export const AttendanceHistoryScreen = ({ route, navigation }) => {
             <Text style={[styles.timeLabel, { color: colors.subtitle }]}>ENTRY</Text>
             <View style={styles.timeValRow}>
               <MaterialIcons name="login" size={14} color="#003882" style={{ marginRight: 4 }} />
-              <Text style={[styles.timeVal, { color: colors.text }]}>{item.timeStr}</Text>
+              <Text style={[styles.timeVal, { color: colors.text }]}>
+                {item.checkInTime
+                  ? new Date(item.checkInTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+                  : item.timeStr}
+              </Text>
             </View>
           </View>
 
@@ -234,8 +238,10 @@ export const AttendanceHistoryScreen = ({ route, navigation }) => {
                 color={item.checkOutStr ? '#059669' : colors.subtitle}
                 style={{ marginRight: 4 }}
               />
-              <Text style={[styles.timeVal, { color: item.checkOutStr ? colors.text : colors.subtitle }]}>
-                {item.checkOutStr || 'Active Inside'}
+              <Text style={[styles.timeVal, { color: item.checkOutTime || item.checkOutStr ? colors.text : colors.subtitle }]}>
+                {item.checkOutTime
+                  ? new Date(item.checkOutTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+                  : item.checkOutStr || 'Active Inside'}
               </Text>
             </View>
           </View>

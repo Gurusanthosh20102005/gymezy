@@ -183,7 +183,7 @@ const employeeSchema = new mongoose.Schema(
         experience: { type: String, trim: true, default: '' },
       },
     ],
-    rating: { type: Number, default: 4.9, min: 0, max: 5 },
+    rating: { type: Number, default: 0, min: 0, max: 5 },
     reviewsCount: { type: Number, default: 0, min: 0 },
     ratings: [
       {

@@ -33,6 +33,7 @@ import {
   Spin,
   Alert,
   Switch,
+  Progress,
 } from 'antd';
 import {
   DollarOutlined,
@@ -932,9 +933,7 @@ export const EmployeeManagement = ({
       phone: `${allFormValues.countryCode || '+91'} ${allFormValues.phone || ''}`.trim(),
       email: allFormValues.email?.trim() || `${allFormValues.name?.toLowerCase().replace(/\s+/g, '') || 'staff'}@gymezy.com`,
       password: allFormValues.password ? allFormValues.password.trim() : undefined,
-      avatar:
-        addPhoto ||
-        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?q=80&w=150&auto=format&fit=crop',
+      avatar: addPhoto || null,
       joinDate: todayFormatted,
       status: 'Active',
       attendance: 'Present',
@@ -1234,7 +1233,7 @@ export const EmployeeManagement = ({
               {record.role === 'Trainer' && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2, fontSize: 11, color: '#f59e0b' }}>
                   <StarFilled style={{ fontSize: 10 }} />
-                  <strong>{Number(record.rating || 4.9).toFixed(1)}</strong>
+                  <strong>{Number(record.reviewsCount > 0 ? (record.rating || 0) : 0).toFixed(1)}</strong>
                   <span style={{ color: isDarkMode ? '#888888' : '#64748b' }}>
                     ({record.reviewsCount || 0} reviews)
                   </span>
@@ -2148,6 +2147,8 @@ export const EmployeeManagement = ({
             <Tabs
               activeKey={editModalTab}
               onChange={setEditModalTab}
+              tabBarGutter={14}
+              more={{ icon: null }}
               destroyInactiveTabPane={false}
               items={[
                 {
@@ -2987,6 +2988,118 @@ export const EmployeeManagement = ({
                           </Row>
                         </div>
                       ),
+                    },
+                    {
+                      key: 'trainer_ratings',
+                      label: (
+                        <span style={{ fontWeight: 600, fontSize: 13, color: '#f59e0b' }}>
+                          <StarFilled /> Ratings ({selectedEmployee.reviewsCount || 0})
+                        </span>
+                      ),
+                      children: (() => {
+                        const reviews = Array.isArray(selectedEmployee.ratings) ? selectedEmployee.ratings : [];
+                        const totalReviews = Number(selectedEmployee.reviewsCount ?? reviews.length) || 0;
+                        const avgRating = totalReviews > 0 ? Number(selectedEmployee.rating || 0) : 0;
+                        return (
+                          <div style={{ paddingTop: 8 }}>
+                            <Row gutter={16} style={{ marginBottom: 16 }}>
+                              <Col xs={24} sm={8}>
+                                <div
+                                  style={{
+                                    padding: '16px',
+                                    borderRadius: 10,
+                                    textAlign: 'center',
+                                    backgroundColor: isDarkMode ? '#141414' : '#f8fafc',
+                                    border: `1px solid ${isDarkMode ? '#27272a' : '#e2e8f0'}`,
+                                  }}
+                                >
+                                  <div style={{ fontSize: 32, fontWeight: 800, color: '#f59e0b', lineHeight: 1.1 }}>
+                                    {avgRating.toFixed(1)}
+                                  </div>
+                                  <div style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b', marginTop: 4 }}>
+                                    Based on {totalReviews} review{totalReviews === 1 ? '' : 's'}
+                                  </div>
+                                </div>
+                              </Col>
+                              <Col xs={24} sm={16}>
+                                <div
+                                  style={{
+                                    padding: '12px 16px',
+                                    borderRadius: 10,
+                                    backgroundColor: isDarkMode ? '#141414' : '#f8fafc',
+                                    border: `1px solid ${isDarkMode ? '#27272a' : '#e2e8f0'}`,
+                                  }}
+                                >
+                                  {[5, 4, 3, 2, 1].map((star) => {
+                                    const count = reviews.filter((r) => Math.round(Number(r.rating || 0)) === star).length;
+                                    const pct = reviews.length > 0 ? Math.round((count / reviews.length) * 100) : 0;
+                                    return (
+                                      <div key={star} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: star === 1 ? 0 : 4 }}>
+                                        <span style={{ fontSize: 12, width: 28, fontWeight: 600 }}>{star}★</span>
+                                        <Progress percent={pct} showInfo={false} size="small" strokeColor="#f59e0b" style={{ flex: 1, margin: 0 }} />
+                                        <span style={{ fontSize: 11.5, width: 28, textAlign: 'right', color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                                          {count}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </Col>
+                            </Row>
+
+                            {reviews.length === 0 ? (
+                              <div
+                                style={{
+                                  padding: '24px 16px',
+                                  textAlign: 'center',
+                                  borderRadius: 10,
+                                  border: `1px dashed ${isDarkMode ? '#333333' : '#cbd5e1'}`,
+                                  color: isDarkMode ? '#94a3b8' : '#64748b',
+                                  fontSize: 13,
+                                }}
+                              >
+                                No member reviews submitted yet for this trainer.
+                              </div>
+                            ) : (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 280, overflowY: 'auto' }}>
+                                {reviews.map((rev, idx) => (
+                                  <div
+                                    key={rev._id || idx}
+                                    style={{
+                                      padding: '12px 14px',
+                                      borderRadius: 10,
+                                      backgroundColor: isDarkMode ? '#141414' : '#ffffff',
+                                      border: `1px solid ${isDarkMode ? '#27272a' : '#e2e8f0'}`,
+                                    }}
+                                  >
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                                      <div style={{ fontWeight: 700, fontSize: 13, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                                        {rev.userName || 'Member'}
+                                        {rev.bookingType ? (
+                                          <Tag style={{ marginLeft: 8, fontSize: 11 }}>{rev.bookingType}</Tag>
+                                        ) : null}
+                                      </div>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                        <span style={{ color: '#f59e0b', fontWeight: 700, fontSize: 12.5 }}>
+                                          ★ {Number(rev.rating || 0).toFixed(1)}
+                                        </span>
+                                        <span style={{ fontSize: 11, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                                          {rev.createdAt ? new Date(rev.createdAt).toLocaleDateString('en-IN') : rev.date || 'Recent'}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    {rev.comment ? (
+                                      <div style={{ fontSize: 12.5, color: isDarkMode ? '#cbd5e1' : '#334155', lineHeight: 1.45 }}>
+                                        {rev.comment}
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })(),
                     },
                   ]
                   : []),

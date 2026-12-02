@@ -55,7 +55,7 @@ const mapMembership = (m) => {
       m.userId?.avatar ||
       m.userId?.profilePicture ||
       m.avatar ||
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400&auto=format&fit=crop',
+      null,
     avatarInitials: (m.userId?.fullName || 'M')
       .split(' ')
       .map((n) => n[0])
@@ -464,7 +464,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
       });
       setShowExtendModal(false);
       setExtendMember(null);
-      await fetchMembersData();
+      await fetchMembersPage(1, false);
     } catch (err) {
       showToast({
         message: err.message || 'Failed to process membership extension.',
@@ -741,7 +741,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
       });
       fetchSupportData();
       if (nextStatus === 'APPROVED_AND_EXECUTED') {
-        fetchMembersData();
+        fetchMembersPage(1, false);
       }
     } catch (err) {
       Alert.alert('Action Failed', err.message || 'Unable to accept switch request.');

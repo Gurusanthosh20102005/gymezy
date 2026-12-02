@@ -682,9 +682,39 @@ export const getGymMemberships = async (req, res, next) => {
       .lean();
 
     const refIds = memberships.map((m) => m._id);
+    const memberUserIds = memberships
+      .map((m) => m.userId?._id || m.userId)
+      .filter(Boolean);
     const payIds = memberships
       .map((m) => m.payment?.transactionId)
       .filter((id) => id && String(id).startsWith('pay_'));
+
+    const attendanceRecords = refIds.length
+      ? await Attendance.find({
+          gymId: gym._id,
+          $or: [
+            { membershipId: { $in: refIds } },
+            ...(memberUserIds.length ? [{ userId: { $in: memberUserIds }, membershipId: null }] : []),
+          ],
+        })
+          .sort({ checkInTime: -1 })
+          .select('membershipId userId area method checkInTime')
+          .lean()
+      : [];
+
+    const attendanceByMembershipId = new Map();
+    const attendanceByUserId = new Map();
+    for (const att of attendanceRecords) {
+      if (att.membershipId) {
+        const key = String(att.membershipId);
+        if (!attendanceByMembershipId.has(key)) attendanceByMembershipId.set(key, []);
+        attendanceByMembershipId.get(key).push(att);
+      } else if (att.userId) {
+        const key = String(att.userId);
+        if (!attendanceByUserId.has(key)) attendanceByUserId.set(key, []);
+        attendanceByUserId.get(key).push(att);
+      }
+    }
 
     const refundByRefId = new Map();
     const refundByPayId = new Map();
@@ -741,10 +771,27 @@ export const getGymMemberships = async (req, res, next) => {
           }
         }
 
+        const memAtt =
+          attendanceByMembershipId.get(String(m._id)) ||
+          (m.userId?._id || m.userId ? attendanceByUserId.get(String(m.userId?._id || m.userId)) : null) ||
+          [];
+        const uniqueDays = new Set(
+          memAtt
+            .filter((a) => a.checkInTime)
+            .map((a) => new Date(a.checkInTime).toISOString().slice(0, 10))
+        ).size;
+
         return {
           ...m,
           payment: paymentObj,
           refundedAmount: Number(refundedAmount.toFixed(2)),
+          attendedSessionsCount: memAtt.length,
+          streak: uniqueDays > 0 ? `${uniqueDays} Day${uniqueDays === 1 ? '' : 's'}` : '0 Days',
+          attendanceHistory: memAtt.slice(0, 5).map((a) => ({
+            area: a.area || 'General Workout',
+            method: a.method || 'Manual',
+            attendedAt: a.checkInTime,
+          })),
         };
       })
     );

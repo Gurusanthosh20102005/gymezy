@@ -76,8 +76,6 @@ const FITNESS_GOALS = [
   'General Fitness & Mobility',
 ];
 
-const DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400&auto=format&fit=crop';
-
 const FAQS = [
   {
     q: 'How do I check-in at a gym?',
@@ -174,7 +172,7 @@ export const ProfileScreen = ({ navigation, onNavigateToExplore, onNavigateToBoo
   const [userEmergencyContact, setUserEmergencyContact] = useState(
     user?.emergencyContact || ''
   );
-  const avatarUrl = getSafeImageUri(user?.avatar) || DEFAULT_AVATAR;
+  const avatarUrl = getSafeImageUri(user?.avatar) || null;
 
   // Keep local state in sync when auth user updates from DB
   useEffect(() => {
@@ -945,11 +943,15 @@ export const ProfileScreen = ({ navigation, onNavigateToExplore, onNavigateToBoo
                   { borderColor: isDark ? '#93C5FD' : '#003882' },
                 ]}
               >
-                <Image
-                  source={{ uri: avatarUrl }}
-                  style={styles.avatarImage}
-                  resizeMode="cover"
-                />
+                {avatarUrl ? (
+                  <Image
+                    source={{ uri: avatarUrl }}
+                    style={styles.avatarImage}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <MaterialIcons name="person" size={44} color={isDark ? '#93C5FD' : '#003882'} />
+                )}
               </View>
               <View style={styles.cameraBadge}>
                 <MaterialIcons name="photo-camera" size={13} color="#FFFFFF" />
@@ -1508,8 +1510,12 @@ export const ProfileScreen = ({ navigation, onNavigateToExplore, onNavigateToBoo
             <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 520 }}>
               {/* Current Avatar Preview & Status */}
               <View style={styles.avatarPickerPreviewSection}>
-                <View style={[styles.avatarPickerPreviewCircle, { borderColor: isDark ? '#93C5FD' : '#003882' }]}>
-                  <Image source={{ uri: avatarUrl }} style={styles.avatarPickerPreviewImg} resizeMode="cover" />
+                <View style={[styles.avatarPickerPreviewCircle, { borderColor: isDark ? '#93C5FD' : '#003882', alignItems: 'center', justifyContent: 'center' }]}>
+                  {avatarUrl ? (
+                    <Image source={{ uri: avatarUrl }} style={styles.avatarPickerPreviewImg} resizeMode="cover" />
+                  ) : (
+                    <MaterialIcons name="person" size={48} color={isDark ? '#93C5FD' : '#003882'} />
+                  )}
                   {isUpdatingAvatar && (
                     <View style={styles.avatarLoadingOverlay}>
                       <ActivityIndicator size="small" color="#FFFFFF" />
@@ -1664,8 +1670,12 @@ export const ProfileScreen = ({ navigation, onNavigateToExplore, onNavigateToBoo
             <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 460 }}>
               {/* Avatar Quick Switch Banner inside Edit Profile */}
               <View style={[styles.editProfileAvatarBanner, { backgroundColor: inputBgColor, borderColor: borderColor }]}>
-                <View style={styles.editProfileAvatarStack}>
-                  <Image source={{ uri: avatarUrl }} style={styles.editProfileAvatarImg} />
+                <View style={[styles.editProfileAvatarStack, { alignItems: 'center', justifyContent: 'center' }]}>
+                  {avatarUrl ? (
+                    <Image source={{ uri: avatarUrl }} style={styles.editProfileAvatarImg} />
+                  ) : (
+                    <MaterialIcons name="person" size={26} color={isDark ? '#93C5FD' : '#003882'} />
+                  )}
                   <View style={styles.editProfileCameraBadge}>
                     <MaterialIcons name="photo-camera" size={11} color="#FFFFFF" />
                   </View>
