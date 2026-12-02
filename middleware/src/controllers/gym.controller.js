@@ -486,10 +486,12 @@ export const onboardGym = asyncHandler(async (req, res) => {
     formatAndCompressFile(finalGymName, 'fssai_certificate', docsInput.fssaiCertificate || fssaiCertificate),
   ]);
 
-  // Coordinates (from direct lat/lng or parsed from googleMapsUrl)
+  // Coordinates (from direct lat/lng or parsed from googleMapsUrl; never hardcoded)
   const parsedCoords = extractCoordinatesFromMapsUrl(googleMapsUrl);
-  const latitude = Number(lat) || (parsedCoords ? parsedCoords.lat : 13.0827);
-  const longitude = Number(lng) || (parsedCoords ? parsedCoords.lng : 80.2707);
+  const rawLat = lat !== undefined && lat !== '' && lat !== null ? Number(lat) : NaN;
+  const rawLng = lng !== undefined && lng !== '' && lng !== null ? Number(lng) : NaN;
+  const latitude = Number.isFinite(rawLat) ? rawLat : (parsedCoords ? parsedCoords.lat : null);
+  const longitude = Number.isFinite(rawLng) ? rawLng : (parsedCoords ? parsedCoords.lng : null);
 
   // Pricing Structure
   const resolvedPricing = pricingPlans || {
@@ -557,10 +559,14 @@ export const onboardGym = asyncHandler(async (req, res) => {
     gstNumber: gstNumber || '',
     panNumber: panNumber || '',
     branches: branches || '1',
-    location: {
-      type: 'Point',
-      coordinates: [longitude, latitude],
-    },
+    ...(latitude !== null && longitude !== null
+      ? {
+          location: {
+            type: 'Point',
+            coordinates: [longitude, latitude],
+          },
+        }
+      : {}),
     area: area || '',
     city: finalCity,
     state: state || 'Tamil Nadu',
@@ -568,7 +574,9 @@ export const onboardGym = asyncHandler(async (req, res) => {
     landmark: landmark || '',
     address: finalAddress,
     fullAddress: `${finalAddress}, ${area ? area + ', ' : ''}${finalCity}, ${state || 'Tamil Nadu'} - ${pincode || ''}`,
-    googleMapsUrl: googleMapsUrl || `https://maps.google.com/?q=${latitude},${longitude}`,
+    googleMapsUrl:
+      googleMapsUrl ||
+      (latitude !== null && longitude !== null ? `https://maps.google.com/?q=${latitude},${longitude}` : ''),
     floorSpaceSqFt: Number(floorSpaceSqFt) || 0,
     maxFloorCapacity: Number(maxFloorCapacity) || 0,
     logo: structuredLogo || {},
@@ -1803,12 +1811,20 @@ const applyChangesToGymDocument = async (gym, changes) => {
 
   if (changes.lat !== undefined || changes.lng !== undefined || changes.googleMapsUrl) {
     const parsedCoords = extractCoordinatesFromMapsUrl(changes.googleMapsUrl || gym.googleMapsUrl);
-    const latitude = Number(changes.lat) || (parsedCoords ? parsedCoords.lat : (gym.location?.coordinates ? gym.location.coordinates[1] : 13.0827));
-    const longitude = Number(changes.lng) || (parsedCoords ? parsedCoords.lng : (gym.location?.coordinates ? gym.location.coordinates[0] : 80.2707));
-    gym.location = {
-      type: 'Point',
-      coordinates: [longitude, latitude],
-    };
+    const rawLat = changes.lat !== undefined && changes.lat !== '' && changes.lat !== null ? Number(changes.lat) : NaN;
+    const rawLng = changes.lng !== undefined && changes.lng !== '' && changes.lng !== null ? Number(changes.lng) : NaN;
+    const latitude = Number.isFinite(rawLat)
+      ? rawLat
+      : (parsedCoords ? parsedCoords.lat : (gym.location?.coordinates?.length === 2 ? gym.location.coordinates[1] : null));
+    const longitude = Number.isFinite(rawLng)
+      ? rawLng
+      : (parsedCoords ? parsedCoords.lng : (gym.location?.coordinates?.length === 2 ? gym.location.coordinates[0] : null));
+    if (latitude !== null && longitude !== null) {
+      gym.location = {
+        type: 'Point',
+        coordinates: [longitude, latitude],
+      };
+    }
   }
 
   // Facility, Capacity & Specs

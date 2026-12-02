@@ -306,8 +306,8 @@ const INITIAL_FORM_DATA = {
   state: 'Tamil Nadu',
   pincode: '',
   landmark: '',
-  lat: 13.0827,
-  lng: 80.2707,
+  lat: '',
+  lng: '',
   googleMapsUrl: '',
   timingMode: 'REGULAR',
   weekdayOpen: '05:30 AM',
@@ -1092,9 +1092,12 @@ export const GymOnboarding = () => {
         state: formData.state,
         pincode: formData.pincode,
         landmark: formData.landmark,
-        lat: formData.lat,
-        lng: formData.lng,
-        geoCoordinates: { lat: formData.lat, lng: formData.lng },
+        lat: formData.lat !== '' && formData.lat != null ? Number(formData.lat) : undefined,
+        lng: formData.lng !== '' && formData.lng != null ? Number(formData.lng) : undefined,
+        geoCoordinates:
+          formData.lat !== '' && formData.lat != null && formData.lng !== '' && formData.lng != null
+            ? { lat: Number(formData.lat), lng: Number(formData.lng) }
+            : undefined,
         googleMapsUrl: formData.googleMapsUrl,
         floorSpaceSqFt: Number(formData.floorSpaceSqFt) || 0,
         maxFloorCapacity: Number(formData.maxFloorCapacity) || 0,
@@ -2837,7 +2840,6 @@ export const GymOnboarding = () => {
                     { key: 'App Only', title: 'App Only', price: '₹ 2,999/mo', defaultPrice: 2999, desc: 'GYMEZY User App Marketplace Listing + Walk-In Pass revenue' },
                     { key: 'GMS', title: 'GMS Only', price: '₹ 1,999/mo', defaultPrice: 1999, desc: 'Gym Management Software for existing members' },
                     { key: 'Listing Only', title: 'Listing Only', price: '₹ 999/mo', defaultPrice: 999, desc: 'Basic directory listing and search presence' },
-                    { key: 'Custom', title: 'Custom Plan', price: formData.subscriptionType === 'Custom' && formData.subscriptionPrice != null ? `₹ ${Number(formData.subscriptionPrice).toLocaleString('en-IN')}/mo` : 'Custom Rate', defaultPrice: formData.subscriptionPrice ?? 0, desc: 'Negotiated enterprise subscription fee, custom commission & payout terms' },
                   ].map((tier) => {
                     const isSelected = formData.subscriptionType === tier.key;
                     return (
@@ -2845,9 +2847,7 @@ export const GymOnboarding = () => {
                         <Card
                           onClick={() => {
                             handleFieldChange('subscriptionType', tier.key);
-                            if (tier.key !== 'Custom') {
-                              handleFieldChange('subscriptionPrice', tier.defaultPrice);
-                            }
+                            handleFieldChange('subscriptionPrice', tier.defaultPrice);
                           }}
                           style={{
                             width: '100%',

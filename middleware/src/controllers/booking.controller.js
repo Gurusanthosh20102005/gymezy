@@ -305,8 +305,8 @@ export const createBooking = asyncHandler(async (req, res) => {
     }
   }
 
-  // Strict Trainer Schedule & Engagement Boundaries Enforcement
-  if (sessionTrainer) {
+  // Strict Trainer Schedule & Engagement Boundaries Enforcement (skip for owner-assigned Group Class / Section bookings)
+  if (sessionTrainer && bookingType !== 'GROUP_CLASS' && !section) {
     const sched = sessionTrainer.schedule || {};
 
     // 1. Contract bounds validation (Temporary staff)

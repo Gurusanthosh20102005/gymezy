@@ -1063,9 +1063,11 @@ export const Register = () => {
         state: formData.state.trim(),
         pincode: formData.pincode.trim(),
         landmark: formData.landmark.trim(),
-        lat: Number(formData.lat) || 13.0827,
-        lng: Number(formData.lng) || 80.2707,
-        googleMapsUrl: formData.googleMapsUrl.trim() || `https://maps.google.com/?q=${formData.lat},${formData.lng}`,
+        lat: formData.lat !== '' && formData.lat != null ? Number(formData.lat) : undefined,
+        lng: formData.lng !== '' && formData.lng != null ? Number(formData.lng) : undefined,
+        googleMapsUrl:
+          formData.googleMapsUrl.trim() ||
+          (formData.lat && formData.lng ? `https://maps.google.com/?q=${formData.lat},${formData.lng}` : ''),
 
         timingMode: formData.timingMode || 'REGULAR',
         weekdayOpen: formData.weekdayOpen,

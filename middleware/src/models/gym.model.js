@@ -347,16 +347,15 @@ const gymSchema = new mongoose.Schema(
     panNumber: { type: String, trim: true, uppercase: true, default: '' },
     branches: { type: String, trim: true, default: '1' },
 
-    // Location
+    // Location (only populated when real coordinates are provided)
     location: {
       type: {
         type: String,
         enum: ['Point'],
-        default: 'Point',
       },
       coordinates: {
         type: [Number], // [longitude, latitude]
-        default: [80.2707, 13.0827],
+        default: undefined,
       },
     },
     area: { type: String, trim: true, default: '' },

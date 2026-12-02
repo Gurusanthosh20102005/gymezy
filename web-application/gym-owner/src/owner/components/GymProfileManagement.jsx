@@ -2774,27 +2774,45 @@ export const GymProfileManagement = () => {
                           ))}
                         </div>
 
-                        <Button
-                          block
-                          onClick={() => {
-                            setSelectedPlanForEdit(plan);
-                            editPlanForm.setFieldsValue({
-                              name: plan.name,
-                              badge: plan.badge,
-                              price: plan.price,
-                              duration: plan.duration,
-                              description: plan.hasCustomDescription === false ? '' : (plan.description || ''),
-                              features: plan.hasCustomFeatures === false
-                                ? ''
-                                : (Array.isArray(plan.features) ? plan.features.join('\n') : ''),
-                              popular: plan.popular || false,
-                            });
-                            setIsEditPlanModalOpen(true);
-                          }}
-                          style={{ borderRadius: 'var(--radius-base)', fontWeight: 600 }}
-                        >
-                          Edit Plan Details
-                        </Button>
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <Button
+                            style={{ flex: 1, borderRadius: 'var(--radius-base)', fontWeight: 600 }}
+                            onClick={() => {
+                              setSelectedPlanForEdit(plan);
+                              editPlanForm.setFieldsValue({
+                                name: plan.name,
+                                badge: plan.badge,
+                                price: plan.price,
+                                duration: plan.duration,
+                                description: plan.hasCustomDescription === false ? '' : (plan.description || ''),
+                                features: plan.hasCustomFeatures === false
+                                  ? ''
+                                  : (Array.isArray(plan.features) ? plan.features.join('\n') : ''),
+                                popular: plan.popular || false,
+                              });
+                              setIsEditPlanModalOpen(true);
+                            }}
+                          >
+                            Edit Plan Details
+                          </Button>
+                          {(plan.isCustom || plan.tierId === 'custom') && (
+                            <Popconfirm
+                              title="Delete this custom plan?"
+                              description="This custom membership plan will be permanently removed."
+                              onConfirm={() => handleDeletePlan(plan.id)}
+                              okText="Delete"
+                              okButtonProps={{ danger: true }}
+                              cancelText="Cancel"
+                            >
+                              <Button
+                                danger
+                                icon={<DeleteOutlined />}
+                                title="Delete Custom Plan"
+                                style={{ borderRadius: 'var(--radius-base)' }}
+                              />
+                            </Popconfirm>
+                          )}
+                        </div>
                       </Card>
                     </Col>
                   ))}
