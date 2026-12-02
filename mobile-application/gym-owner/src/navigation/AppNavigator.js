@@ -10,6 +10,7 @@ import { ApplicationStatusScreen } from '../pages/ApplicationStatusScreen';
 import { CheckInScreen } from '../pages/CheckInScreen';
 import { SettingsScreen } from '../pages/SettingsScreen';
 import { TransactionsScreen } from '../pages/TransactionsScreen';
+import { ReviewsScreen } from '../pages/ReviewsScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -76,6 +77,13 @@ export const AppNavigator = () => {
         <Stack.Screen
           name="Transactions"
           component={TransactionsScreen}
+          options={{
+            animation: 'slide_from_right',
+          }}
+        />
+        <Stack.Screen
+          name="Reviews"
+          component={ReviewsScreen}
           options={{
             animation: 'slide_from_right',
           }}

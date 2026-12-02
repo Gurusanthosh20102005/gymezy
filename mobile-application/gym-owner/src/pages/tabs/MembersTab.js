@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSafeImageUri } from '../../utils/mediaUtils';
 import { AddWalkInMemberModal } from '../../widgets/AddWalkInMemberModal';
 import { SkeletonMemberRow } from '../../widgets/Skeleton';
+import { getGymMembershipPlans } from '../../utils/planUtils';
 
 
 const MEMBER_FILTER_TABS = ['All', 'Active', 'Expiring Soon', 'Expired', 'Cancelled'];
@@ -33,13 +34,6 @@ const SWITCH_FILTER_TABS = ['All', 'Pending Review', 'Sent to Admin', 'Approved'
 const BOOKING_FILTER_TABS = ['All', 'Upcoming', 'Checked-in', 'Completed'];
 const CANCEL_FILTER_TABS = ['All', 'Pending Gym Approval', 'Quoted Refund', 'Approved', 'Rejected'];
 const PAYMENT_METHODS = ['UPI', 'Cash', 'Credit / Debit Card', 'Net Banking'];
-
-const DEFAULT_PLANS = [
-  { id: 'silver', name: 'Silver (1 Month)', duration: '1 Month', price: 1599, days: 30 },
-  { id: 'gold', name: 'Gold (3 Months)', duration: '3 Months', price: 4499, days: 90 },
-  { id: 'platinum', name: 'Platinum (6 Months)', duration: '6 Months', price: 7999, days: 180 },
-  { id: 'annual', name: 'Annual VIP (12 Months)', duration: '12 Months', price: 14999, days: 365 },
-];
 
 const mapMembership = (m) => {
   const startStr = m.startDate
@@ -202,8 +196,8 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
 
   // Extend Membership Form State
   const [extendMember, setExtendMember] = useState(null);
-  const [extendPlan, setExtendPlan] = useState(DEFAULT_PLANS[1]);
-  const [extendAmount, setExtendAmount] = useState('4499');
+  const [extendPlan, setExtendPlan] = useState(null);
+  const [extendAmount, setExtendAmount] = useState('');
   const [extendPaymentMethod, setExtendPaymentMethod] = useState('Cash');
   const [extendTrainerId, setExtendTrainerId] = useState('none');
   const [isExtending, setIsExtending] = useState(false);
@@ -418,24 +412,15 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
     setIsRefreshing(false);
   };
 
-  // Combine Gym Pricing Plans with Defaults
-  const availablePlans = useMemo(() => {
-    if (Array.isArray(gym?.pricingPlans) && gym.pricingPlans.length > 0) {
-      return gym.pricingPlans.map((p, idx) => ({
-        id: p._id || p.id || `custom-${idx}`,
-        name: p.name || `Plan ${idx + 1}`,
-        duration: p.duration || '1 Month',
-        price: Number(p.offerPrice || p.price || p.basePrice || 1500),
-        days: p.duration?.includes('12') || p.duration?.includes('Annual') ? 365 : p.duration?.includes('6') ? 180 : p.duration?.includes('3') ? 90 : 30,
-        popular: p.isPopular,
-      }));
-    }
-    return DEFAULT_PLANS;
-  }, [gym?.pricingPlans]);
+  // Combine Gym Pricing Plans with Custom Plans
+  const availablePlans = useMemo(
+    () => getGymMembershipPlans(gym),
+    [gym?.pricingPlans, gym?.customPricingPlans]
+  );
 
 
 
-  // Submit Extend Membership (Dual-Lifecycle: WALK_IN direct extend vs APP renewal offer)
+  // Submit Extend Membership (Direct desk extension; converts APP memberships to WALK_IN)
   const handleExtendSubmit = async () => {
     const target = extendMember || selectedMember;
     if (!target) return;
@@ -444,11 +429,15 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
       return;
     }
 
-    const isWalkIn = target.source === 'WALK_IN' || target.isWalkIn;
     const targetId = target.id || target.key || target.memberId;
-    const daysToAdd = extendPlan?.days || 30;
-    const planTier = extendPlan?.tier || extendPlan?.name || 'Monthly';
-    const amountNum = Number(extendAmount || extendPlan?.price || 0);
+    const activePlan = extendPlan || availablePlans[0];
+    const daysToAdd = activePlan?.days || activePlan?.durationDays || 30;
+    const planTier = activePlan?.tier || activePlan?.name || 'Monthly';
+    const amountNum = Number(extendAmount !== '' ? extendAmount : (activePlan?.price || 0));
+    if (Number.isNaN(amountNum) || amountNum < 0) {
+      showToast({ message: 'Please enter a valid renewal amount.', isError: true });
+      return;
+    }
     const chosenTrainer =
       extendTrainerId && extendTrainerId !== 'none'
         ? trainersList.find((t) => String(t._id || t.id) === String(extendTrainerId))
@@ -456,30 +445,17 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
 
     setIsExtending(true);
     try {
-      if (isWalkIn) {
-        await apiService.extendMembership(targetId, {
-          planTier,
-          durationDays: daysToAdd,
-          amountPaid: amountNum,
-          paymentMethod: extendPaymentMethod || 'Cash',
-          trainerId: chosenTrainer ? (chosenTrainer._id || chosenTrainer.id) : 'none',
-        });
-        showToast({
-          message: `Walk-in membership extended for ${target.name}!`,
-          isSuccess: true,
-        });
-      } else {
-        await apiService.sendRenewalOffer(targetId, {
-          planTier,
-          durationDays: daysToAdd,
-          amount: amountNum,
-          trainerId: chosenTrainer ? (chosenTrainer._id || chosenTrainer.id) : 'none',
-        });
-        showToast({
-          message: `Renewal offer sent to ${target.name} via GYMEZY App!`,
-          isSuccess: true,
-        });
-      }
+      await apiService.extendMembership(targetId, {
+        planTier,
+        durationDays: daysToAdd,
+        amountPaid: amountNum,
+        paymentMethod: extendPaymentMethod || 'Cash',
+        trainerId: chosenTrainer ? (chosenTrainer._id || chosenTrainer.id) : 'none',
+      });
+      showToast({
+        message: `Membership extended for ${target.name}!`,
+        isSuccess: true,
+      });
       setShowExtendModal(false);
       setExtendMember(null);
       await fetchMembersData();
@@ -2694,9 +2670,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                       >
                         <MaterialIcons name="autorenew" size={18} color="#FFFFFF" />
                         <Text style={styles.sheetMainBtnText}>
-                          {(selectedMember.source === 'WALK_IN' || selectedMember.isWalkIn)
-                            ? 'Extend / Renew Plan'
-                            : 'Send Renewal Offer'}
+                          Extend / Renew Plan
                         </Text>
                       </TouchableOpacity>
                     )}
@@ -3068,7 +3042,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                     </Text>
                     {!isWalkInTarget && (
                       <Text style={{ fontSize: 11.5, color: isDark ? '#93C5FD' : '#1D4ED8', marginTop: 4 }}>
-                        Online App Member: Sends a Renewal Offer &amp; Payment Request to their GYMEZY App.
+                        Desk Extension: Extends immediately and converts this membership to Walk-in POS.
                       </Text>
                     )}
                   </View>
@@ -3085,10 +3059,10 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
               </Text>
               <View style={styles.planSelectorGrid}>
                 {availablePlans.map((p) => {
-                  const isSelected = extendPlan.id === p.id;
+                  const isSelected = (extendPlan?.id || extendPlan?.key) === (p.id || p.key);
                   return (
                     <TouchableOpacity
-                      key={p.id}
+                      key={p.id || p.key}
                       style={[
                         styles.planSelectCard,
                         {
@@ -3126,9 +3100,18 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                         {p.name}
                       </Text>
                       <Text
+                        style={{
+                          fontSize: 11,
+                          color: isDark ? '#94A3B8' : '#64748B',
+                          marginTop: 2,
+                        }}
+                      >
+                        {p.duration}
+                      </Text>
+                      <Text
                         style={[
                           styles.planSelectPrice,
-                          { color: isDark ? '#FFFFFF' : '#0F172A' },
+                          { color: isDark ? '#FFFFFF' : '#0F172A', marginTop: 4 },
                         ]}
                       >
                         ₹{Number(p.price).toLocaleString('en-IN')}
@@ -3137,6 +3120,76 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                   );
                 })}
               </View>
+
+              {trainersList.length > 0 && (
+                <>
+                  <Text
+                    style={[
+                      styles.fieldLabel,
+                      { color: isDark ? 'rgba(255,255,255,0.7)' : '#334155', marginTop: 14 },
+                    ]}
+                  >
+                    Personal Trainer (Optional)
+                  </Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }}>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TouchableOpacity
+                        style={[
+                          styles.chipBtn,
+                          {
+                            backgroundColor: extendTrainerId === 'none'
+                              ? AppColors.primaryColor
+                              : isDark ? AppColors.darkSurface : '#F8FAFC',
+                            borderColor: extendTrainerId === 'none'
+                              ? AppColors.primaryColor
+                              : isDark ? AppColors.darkBorder : '#E2E8F0',
+                          },
+                        ]}
+                        onPress={() => setExtendTrainerId('none')}
+                      >
+                        <Text
+                          style={[
+                            styles.chipBtnText,
+                            { color: extendTrainerId === 'none' ? '#FFFFFF' : isDark ? '#94A3B8' : '#64748B' },
+                          ]}
+                        >
+                          General Access
+                        </Text>
+                      </TouchableOpacity>
+                      {trainersList.map((tr) => {
+                        const tId = String(tr._id || tr.id);
+                        const isTrainerSelected = String(extendTrainerId) === tId;
+                        return (
+                          <TouchableOpacity
+                            key={tId}
+                            style={[
+                              styles.chipBtn,
+                              {
+                                backgroundColor: isTrainerSelected
+                                  ? AppColors.primaryColor
+                                  : isDark ? AppColors.darkSurface : '#F8FAFC',
+                                borderColor: isTrainerSelected
+                                  ? AppColors.primaryColor
+                                  : isDark ? AppColors.darkBorder : '#E2E8F0',
+                              },
+                            ]}
+                            onPress={() => setExtendTrainerId(tId)}
+                          >
+                            <Text
+                              style={[
+                                styles.chipBtnText,
+                                { color: isTrainerSelected ? '#FFFFFF' : isDark ? '#94A3B8' : '#64748B' },
+                              ]}
+                            >
+                              {tr.name}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </ScrollView>
+                </>
+              )}
 
               <Text
                 style={[
@@ -3160,8 +3213,6 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                 keyboardType="numeric"
               />
 
-              {(extendMember?.source === 'WALK_IN' || extendMember?.isWalkIn) && (
-                <>
                   <Text
                     style={[
                       styles.fieldLabel,
@@ -3211,8 +3262,6 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                       );
                     })}
                   </View>
-                </>
-              )}
 
               <TouchableOpacity
                 style={[styles.submitBtn, { backgroundColor: AppColors.primaryColor, marginTop: 22, opacity: isExtending ? 0.7 : 1 }]}
@@ -3221,11 +3270,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
               >
                 <MaterialIcons name="done" size={20} color="#FFFFFF" />
                 <Text style={styles.submitBtnText}>
-                  {isExtending
-                    ? 'Processing...'
-                    : (extendMember?.source === 'WALK_IN' || extendMember?.isWalkIn)
-                    ? 'Confirm Renewal & Extend'
-                    : 'Send Renewal Offer'}
+                  {isExtending ? 'Processing...' : 'Confirm Renewal & Extend'}
                 </Text>
               </TouchableOpacity>
             </ScrollView>

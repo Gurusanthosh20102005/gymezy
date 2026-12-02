@@ -31,7 +31,6 @@ import {
   CloseCircleFilled,
   ExclamationCircleFilled,
   WarningOutlined,
-  SaveOutlined,
   ReloadOutlined,
   ArrowRightOutlined,
   ArrowLeftOutlined,
@@ -1197,12 +1196,6 @@ export const GymOnboarding = () => {
     }
   };
 
-  // Handle Save & Exit
-  const handleSaveAndExit = () => {
-    message.info('Onboarding draft saved. You can resume anytime.');
-    navigate('/admin/gyms');
-  };
-
   const validationSummary = getAllStepsValidationStatus();
 
   return (
@@ -1261,18 +1254,6 @@ export const GymOnboarding = () => {
               Reset Form
             </Button>
           </Popconfirm>
-
-          <Button
-            icon={<SaveOutlined />}
-            onClick={handleSaveAndExit}
-            style={{
-              borderRadius: 'var(--radius-base)',
-              fontWeight: 600,
-              borderColor: isDarkMode ? '#334155' : '#e2e8f0',
-            }}
-          >
-            Save Draft & Exit
-          </Button>
         </div>
       </div>
 

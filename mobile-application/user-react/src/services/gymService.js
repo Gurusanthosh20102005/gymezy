@@ -1,18 +1,8 @@
 
 import { apiService } from './apiService';
 
-// Fallback preset zones if backend is temporarily unreachable
-export const DEFAULT_FALLBACK_ZONES = [
-  { name: 'Anna Nagar, Chennai', area: 'Anna Nagar', city: 'Chennai', state: 'Tamil Nadu', lat: 13.085, lon: 80.2101, gymCount: 1, isPopular: true },
-  { name: 'T. Nagar, Chennai', area: 'T. Nagar', city: 'Chennai', state: 'Tamil Nadu', lat: 13.0418, lon: 80.2341, gymCount: 1, isPopular: true },
-  { name: 'Adyar, Chennai', area: 'Adyar', city: 'Chennai', state: 'Tamil Nadu', lat: 13.0012, lon: 80.2565, gymCount: 1, isPopular: true },
-  { name: 'Velachery, Chennai', area: 'Velachery', city: 'Chennai', state: 'Tamil Nadu', lat: 12.9815, lon: 80.218, gymCount: 1, isPopular: true },
-  { name: 'Nungambakkam, Chennai', area: 'Nungambakkam', city: 'Chennai', state: 'Tamil Nadu', lat: 13.0569, lon: 80.2425, gymCount: 1, isPopular: true },
-  { name: 'Porur, Chennai', area: 'Porur', city: 'Chennai', state: 'Tamil Nadu', lat: 13.0382, lon: 80.1585, gymCount: 1, isPopular: true },
-  { name: 'OMR, Chennai', area: 'OMR', city: 'Chennai', state: 'Tamil Nadu', lat: 12.9698, lon: 80.2376, gymCount: 1, isPopular: true },
-  { name: 'Besant Nagar, Chennai', area: 'Besant Nagar', city: 'Chennai', state: 'Tamil Nadu', lat: 12.9996, lon: 80.2678, gymCount: 1, isPopular: true },
-  { name: 'Guindy, Chennai', area: 'Guindy', city: 'Chennai', state: 'Tamil Nadu', lat: 13.0067, lon: 80.203, gymCount: 1, isPopular: true },
-];
+// Empty fallback list when backend zones are unreachable
+export const DEFAULT_FALLBACK_ZONES = [];
 
 // In-memory response cache and inflight request deduplication for ultra-fast instant UI rendering
 const gymsCache = new Map();

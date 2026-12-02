@@ -940,7 +940,7 @@ export const Dashboard = () => {
 
         <Row gutter={[16, 16]}>
           {/* Action 1: Member Check-in */}
-          <Col xs={24} sm={12} lg={12}>
+          <Col xs={24} sm={12} lg={6}>
             <Card
               hoverable
               onClick={() => navigate('/owner/checkin')}
@@ -985,100 +985,8 @@ export const Dashboard = () => {
             </Card>
           </Col>
 
-          {/* cmd walk-in buttons
+          {/* Action 2: Add Employee */}
           <Col xs={24} sm={12} lg={6}>
-            <Card
-              hoverable
-              onClick={() => navigate('/owner/bookings?action=walkin')}
-              style={{
-                backgroundColor: 'var(--bg-surface-elevated)',
-                borderColor: 'var(--border-color)',
-                borderRadius: 'var(--radius-base)',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-              }}
-              styles={{ body: { padding: '16px 18px' } }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <div
-                    style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: 'var(--radius-base)',
-                      backgroundColor: 'var(--color-primary-bg)',
-                      color: 'var(--color-primary)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 20,
-                      flexShrink: 0,
-                    }}
-                  >
-                    <PlusOutlined />
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
-                      New Walk-in Booking
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
-                      Create pass or session for visitor
-                    </div>
-                  </div>
-                </div>
-                <ArrowRightOutlined style={{ color: 'var(--text-secondary)', fontSize: 13, marginLeft: 8 }} />
-              </div>
-            </Card>
-          </Col>
-
-          <Col xs={24} sm={12} lg={6}>
-            <Card
-              hoverable
-              onClick={() => navigate('/owner/members?action=walkin')}
-              style={{
-                backgroundColor: 'var(--bg-surface-elevated)',
-                borderColor: 'var(--border-color)',
-                borderRadius: 'var(--radius-base)',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-              }}
-              styles={{ body: { padding: '16px 18px' } }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <div
-                    style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: 'var(--radius-base)',
-                      backgroundColor: 'rgba(114, 46, 209, 0.12)',
-                      color: '#722ed1',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 20,
-                      flexShrink: 0,
-                    }}
-                  >
-                    <UsergroupAddOutlined />
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
-                      New Walk-in Member
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
-                      Register offline walk-in member
-                    </div>
-                  </div>
-                </div>
-                <ArrowRightOutlined style={{ color: 'var(--text-secondary)', fontSize: 13, marginLeft: 8 }} />
-              </div>
-            </Card>
-          </Col>
-          cmd walk-in buttons */}
-
-          {/* Action 4: Add Employee */}
-          <Col xs={24} sm={12} lg={12}>
             <Card
               hoverable
               onClick={() => navigate('/owner/employees')}

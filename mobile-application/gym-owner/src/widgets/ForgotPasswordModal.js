@@ -11,6 +11,7 @@ import {
   Platform,
 } from 'react-native';
 import { getCloudApiUrl } from '../config/envConfig';
+import { validateEmail, validatePassword, digitsOnly } from '../utils/validationUtils';
 
 export const ForgotPasswordModal = ({ visible, onClose, isDark, showToast }) => {
   const [step, setStep] = useState(1);
@@ -20,6 +21,26 @@ export const ForgotPasswordModal = ({ visible, onClose, isDark, showToast }) => 
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [touched, setTouched] = useState({});
+  const [fieldErrors, setFieldErrors] = useState({});
+
+  const validateField = (field, val, overridePw) => {
+    let msg = '';
+    if (field === 'email') msg = validateEmail(val);
+    else if (field === 'otp') {
+      const d = digitsOnly(val);
+      if (!d) msg = '6-digit verification code is required';
+      else if (d.length !== 6) msg = 'Verification code must be 6 digits';
+    } else if (field === 'newPassword') {
+      msg = validatePassword(val, { email });
+    } else if (field === 'confirmPassword') {
+      const pw = overridePw !== undefined ? overridePw : newPassword;
+      if (!val) msg = 'Please confirm your password';
+      else if (val !== pw) msg = 'Passwords do not match';
+    }
+    setFieldErrors((prev) => ({ ...prev, [field]: msg }));
+    return msg;
+  };
 
   const handleClose = () => {
     setStep(1);
@@ -28,16 +49,17 @@ export const ForgotPasswordModal = ({ visible, onClose, isDark, showToast }) => 
     setNewPassword('');
     setConfirmPassword('');
     setErrorMsg('');
+    setTouched({});
+    setFieldErrors({});
     onClose?.();
   };
 
   const handleRequestOtp = async () => {
     setErrorMsg('');
+    setTouched((prev) => ({ ...prev, email: true }));
+    const emailErr = validateField('email', email);
+    if (emailErr) return;
     const normalized = email.trim().toLowerCase();
-    if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
-      setErrorMsg('Please enter a valid email address.');
-      return;
-    }
     setLoading(true);
     try {
       const res = await fetch(`${getCloudApiUrl()}/auth/forgot-password`, {
@@ -61,18 +83,11 @@ export const ForgotPasswordModal = ({ visible, onClose, isDark, showToast }) => 
 
   const handleResetPassword = async () => {
     setErrorMsg('');
-    if (!/^\d{6}$/.test(otp.trim())) {
-      setErrorMsg('Please enter the 6-digit verification code.');
-      return;
-    }
-    if (newPassword.length < 12) {
-      setErrorMsg('Password must be at least 12 characters long.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setErrorMsg('Passwords do not match.');
-      return;
-    }
+    setTouched((prev) => ({ ...prev, otp: true, newPassword: true, confirmPassword: true }));
+    const otpErr = validateField('otp', otp);
+    const pwErr = validateField('newPassword', newPassword);
+    const confirmErr = validateField('confirmPassword', confirmPassword);
+    if (otpErr || pwErr || confirmErr) return;
     setLoading(true);
     try {
       const res = await fetch(`${getCloudApiUrl()}/auth/reset-password`, {
@@ -109,7 +124,7 @@ export const ForgotPasswordModal = ({ visible, onClose, isDark, showToast }) => 
           <Text style={[styles.subtitle, { color: subColor }]}>
             {step === 1
               ? 'Enter your registered email to receive a 6-digit code (valid 10 minutes).'
-              : `Enter the code sent to ${email} and choose a new password (min 12 characters).`}
+              : `Enter the code sent to ${email} and choose a new password (8-16 characters).`}
           </Text>
 
           {!!errorMsg && <Text style={styles.error}>{errorMsg}</Text>}
@@ -118,13 +133,30 @@ export const ForgotPasswordModal = ({ visible, onClose, isDark, showToast }) => 
             <>
               <TextInput
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={(val) => {
+                  setEmail(val);
+                  if (touched.email || val.trim()) validateField('email', val);
+                }}
+                onBlur={() => {
+                  setTouched((prev) => ({ ...prev, email: true }));
+                  validateField('email', email);
+                }}
                 placeholder="name@example.com"
                 placeholderTextColor="#94A3B8"
                 autoCapitalize="none"
                 keyboardType="email-address"
-                style={[styles.input, { color: textColor, borderColor: border, backgroundColor: inputBg }]}
+                style={[
+                  styles.input,
+                  {
+                    color: textColor,
+                    borderColor: touched.email && fieldErrors.email ? '#EF4444' : border,
+                    backgroundColor: inputBg,
+                  },
+                ]}
               />
+              {touched.email && !!fieldErrors.email && (
+                <Text style={styles.fieldError}>{fieldErrors.email}</Text>
+              )}
               <View style={styles.actions}>
                 <TouchableOpacity onPress={handleClose} style={styles.cancelBtn}>
                   <Text style={{ color: subColor, fontWeight: '600' }}>Cancel</Text>
@@ -138,29 +170,85 @@ export const ForgotPasswordModal = ({ visible, onClose, isDark, showToast }) => 
             <>
               <TextInput
                 value={otp}
-                onChangeText={(t) => setOtp(t.replace(/\D/g, '').slice(0, 6))}
+                onChangeText={(t) => {
+                  const clean = digitsOnly(t).slice(0, 6);
+                  setOtp(clean);
+                  if (touched.otp || clean.length > 0) validateField('otp', clean);
+                }}
+                onBlur={() => {
+                  setTouched((prev) => ({ ...prev, otp: true }));
+                  validateField('otp', otp);
+                }}
                 placeholder="6-digit OTP"
                 placeholderTextColor="#94A3B8"
                 keyboardType="number-pad"
                 maxLength={6}
-                style={[styles.input, { color: textColor, borderColor: border, backgroundColor: inputBg, letterSpacing: 4 }]}
+                style={[
+                  styles.input,
+                  {
+                    color: textColor,
+                    borderColor: touched.otp && fieldErrors.otp ? '#EF4444' : border,
+                    backgroundColor: inputBg,
+                    letterSpacing: 4,
+                  },
+                ]}
               />
+              {touched.otp && !!fieldErrors.otp && (
+                <Text style={styles.fieldError}>{fieldErrors.otp}</Text>
+              )}
               <TextInput
                 value={newPassword}
-                onChangeText={setNewPassword}
-                placeholder="New password (min 12 characters)"
+                onChangeText={(val) => {
+                  setNewPassword(val);
+                  if (touched.newPassword || val.length > 0) validateField('newPassword', val);
+                  if (touched.confirmPassword || confirmPassword.length > 0) {
+                    validateField('confirmPassword', confirmPassword, val);
+                  }
+                }}
+                onBlur={() => {
+                  setTouched((prev) => ({ ...prev, newPassword: true }));
+                  validateField('newPassword', newPassword);
+                }}
+                placeholder="New password (8-16 characters)"
                 placeholderTextColor="#94A3B8"
                 secureTextEntry
-                style={[styles.input, { color: textColor, borderColor: border, backgroundColor: inputBg }]}
+                style={[
+                  styles.input,
+                  {
+                    color: textColor,
+                    borderColor: touched.newPassword && fieldErrors.newPassword ? '#EF4444' : border,
+                    backgroundColor: inputBg,
+                  },
+                ]}
               />
+              {touched.newPassword && !!fieldErrors.newPassword && (
+                <Text style={styles.fieldError}>{fieldErrors.newPassword}</Text>
+              )}
               <TextInput
                 value={confirmPassword}
-                onChangeText={setConfirmPassword}
+                onChangeText={(val) => {
+                  setConfirmPassword(val);
+                  if (touched.confirmPassword || val.length > 0) validateField('confirmPassword', val);
+                }}
+                onBlur={() => {
+                  setTouched((prev) => ({ ...prev, confirmPassword: true }));
+                  validateField('confirmPassword', confirmPassword);
+                }}
                 placeholder="Confirm new password"
                 placeholderTextColor="#94A3B8"
                 secureTextEntry
-                style={[styles.input, { color: textColor, borderColor: border, backgroundColor: inputBg }]}
+                style={[
+                  styles.input,
+                  {
+                    color: textColor,
+                    borderColor: touched.confirmPassword && fieldErrors.confirmPassword ? '#EF4444' : border,
+                    backgroundColor: inputBg,
+                  },
+                ]}
               />
+              {touched.confirmPassword && !!fieldErrors.confirmPassword && (
+                <Text style={styles.fieldError}>{fieldErrors.confirmPassword}</Text>
+              )}
               <View style={styles.actions}>
                 <TouchableOpacity onPress={() => { setStep(1); setErrorMsg(''); }} style={styles.cancelBtn}>
                   <Text style={{ color: subColor, fontWeight: '600' }}>Back</Text>
@@ -183,6 +271,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 19, fontWeight: '800', marginBottom: 6 },
   subtitle: { fontSize: 13, lineHeight: 18, marginBottom: 14 },
   error: { color: '#EF4444', fontSize: 12, fontWeight: '600', marginBottom: 10 },
+  fieldError: { color: '#EF4444', fontSize: 11.5, fontWeight: '600', marginTop: -8, marginBottom: 10 },
   input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14, marginBottom: 12 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 12, marginTop: 4 },
   cancelBtn: { paddingHorizontal: 14, paddingVertical: 10 },

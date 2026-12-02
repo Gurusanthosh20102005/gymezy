@@ -16,6 +16,7 @@ import {
   IdcardOutlined,
   SyncOutlined,
   StopOutlined,
+  StarOutlined,
 } from '@ant-design/icons';
 import { useTheme } from '../../theme/ThemeContext';
 import gymezyLogo from '../../assets/logo/gymezy.png';
@@ -84,6 +85,12 @@ export const DEFAULT_NAV_ITEMS = [
     key: '/owner/employees',
     icon: <UserSwitchOutlined />,
     label: 'Employees',
+    roles: ['owner', 'admin', 'manager'],
+  },
+  {
+    key: '/owner/reviews',
+    icon: <StarOutlined />,
+    label: 'Reviews',
     roles: ['owner', 'admin', 'manager'],
   },
   {

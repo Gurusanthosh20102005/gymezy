@@ -145,12 +145,9 @@ export const verifyGoogleIdToken = async (idToken) => {
   }
 
   const unverifiedPayload = decodeJwtPayloadUnsafe(idToken);
-  const isMockDevToken =
-    process.env.NODE_ENV !== 'production' && idToken.endsWith('.mockSignature');
 
   // 1. Google OAuth2 ID Token (issued by accounts.google.com, e.g. from React Native GoogleSignin)
   if (
-    !isMockDevToken &&
     unverifiedPayload &&
     (unverifiedPayload.iss === 'https://accounts.google.com' ||
       unverifiedPayload.iss === 'accounts.google.com')
@@ -177,7 +174,7 @@ export const verifyGoogleIdToken = async (idToken) => {
   }
 
   // 2. Firebase Auth ID Token (issued by securetoken.google.com/<projectId>, e.g. from Web Firebase SDK)
-  if (!isMockDevToken && isFirebaseInitialized && firebaseApp) {
+  if (isFirebaseInitialized && firebaseApp) {
     try {
       const decoded = await getAuth(firebaseApp).verifyIdToken(idToken);
       return {
@@ -189,34 +186,6 @@ export const verifyGoogleIdToken = async (idToken) => {
       };
     } catch (err) {
       throw new Error(`Invalid Google ID token: ${err.message}`);
-    }
-  }
-
-  // 3. Graceful fallback / simulation for local development when credentials are not yet configured
-  if (process.env.NODE_ENV !== 'production') {
-    console.warn('⚠️ Decoding token payload in development fallback mode.');
-    if (unverifiedPayload?.email) {
-      return {
-        uid: unverifiedPayload.uid || unverifiedPayload.sub || `mock_google_${Date.now()}`,
-        email: unverifiedPayload.email.toLowerCase().trim(),
-        name: unverifiedPayload.name || unverifiedPayload.displayName || 'Google User',
-        picture: unverifiedPayload.picture || '',
-        emailVerified: true,
-      };
-    }
-    try {
-      const json = JSON.parse(idToken);
-      if (json.email) {
-        return {
-          uid: json.uid || `mock_google_${Date.now()}`,
-          email: json.email.toLowerCase().trim(),
-          name: json.name || 'Google User',
-          picture: json.picture || '',
-          emailVerified: true,
-        };
-      }
-    } catch {
-      // Ignored: Input is neither standard JWT nor valid JSON object
     }
   }
 

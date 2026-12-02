@@ -425,8 +425,8 @@ export const LoginScreen = ({ navigation }) => {
                 Log in to access your workouts, passes, and gym memberships
               </Text>
 
-              {/* Email / Phone Field */}
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>Email or Phone Number</Text>
+              {/* Email Field */}
+              <Text style={[styles.fieldLabel, { color: colors.text }]}>Email</Text>
               <View
                 onLayout={recordFieldPosition('identifier')}
                 style={[
@@ -445,7 +445,7 @@ export const LoginScreen = ({ navigation }) => {
                 />
                 <TextInput
                   style={[styles.inputField, { color: colors.text }]}
-                  placeholder="e.g. sam@gmail.com or 9876543210"
+                  placeholder="e.g. sam@gmail.com"
                   placeholderTextColor={isDark ? 'rgba(255,255,255,0.4)' : '#94A3B8'}
                   value={identifier}
                   onChangeText={(text) => {

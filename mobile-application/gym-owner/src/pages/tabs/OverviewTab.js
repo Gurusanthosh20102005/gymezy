@@ -245,8 +245,7 @@ export const OverviewTab = ({
         value: `₹${monthlyRevenue.toLocaleString('en-IN')}`,
         iconBg: 'transparent',
         iconColor: '#10B981',
-        isTextIcon: true,
-        textIcon: '₹',
+        iconName: 'account-balance-wallet',
         isRevenue: true,
       },
       {
@@ -473,12 +472,14 @@ export const OverviewTab = ({
         })}
       </View>
 
-      {/* Quick Desk Actions Grid: Walk-in Booking & Walk-in Member (commented out)
+      {/* Quick Desk Actions Grid: Walk-in Booking & Walk-in Member */}
       <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
         <TouchableOpacity
           style={[
             styles.walkInQuickHalfCard,
             {
+              flex: 1,
+              flexBasis: 0,
               backgroundColor: isDark ? 'rgba(124, 58, 237, 0.12)' : '#F5F3FF',
               borderColor: isDark ? 'rgba(139, 92, 246, 0.35)' : '#DDD6FE',
             },
@@ -486,19 +487,16 @@ export const OverviewTab = ({
           onPress={() => setShowWalkInModal(true)}
           activeOpacity={0.85}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
             <View style={[styles.actionIconBox, { backgroundColor: '#7C3AED' }]}>
               <MaterialIcons name="confirmation-number" size={17} color="#FFFFFF" />
-            </View>
-            <View style={[styles.deskTag, { backgroundColor: '#7C3AED' }]}>
-              <Text style={styles.deskTagText}>PASS</Text>
             </View>
           </View>
           <Text style={[styles.halfCardTitle, { color: isDark ? '#FFFFFF' : '#4C1D95' }]}>
             Walk-in Booking
           </Text>
           <Text style={[styles.halfCardSub, { color: isDark ? 'rgba(255,255,255,0.6)' : '#6D28D9' }]}>
-            Day pass & session
+            Day pass &amp; session
           </Text>
         </TouchableOpacity>
 
@@ -506,6 +504,8 @@ export const OverviewTab = ({
           style={[
             styles.walkInQuickHalfCard,
             {
+              flex: 1,
+              flexBasis: 0,
               backgroundColor: isDark ? 'rgba(0, 56, 130, 0.12)' : '#EFF6FF',
               borderColor: isDark ? 'rgba(59, 130, 246, 0.35)' : '#BFDBFE',
             },
@@ -513,12 +513,9 @@ export const OverviewTab = ({
           onPress={() => setShowWalkInMemberModal(true)}
           activeOpacity={0.85}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
             <View style={[styles.actionIconBox, { backgroundColor: '#003882' }]}>
               <MaterialIcons name="person-add" size={17} color="#FFFFFF" />
-            </View>
-            <View style={[styles.deskTag, { backgroundColor: '#003882' }]}>
-              <Text style={styles.deskTagText}>MEMBER</Text>
             </View>
           </View>
           <Text style={[styles.halfCardTitle, { color: isDark ? '#FFFFFF' : '#1E3A8A' }]}>
@@ -529,7 +526,6 @@ export const OverviewTab = ({
           </Text>
         </TouchableOpacity>
       </View>
-      */}
 
       {/* 5. Live Member Check-Ins Activity Feed */}
 
@@ -665,10 +661,10 @@ export const OverviewTab = ({
             Real-time analytics for {gym?.name || 'your gym'}
           </Text>
         </View>
-        {!isManager && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <TouchableOpacity
             activeOpacity={0.8}
-            onPress={() => navigation?.navigate('Transactions')}
+            onPress={() => navigation?.navigate('Reviews')}
             style={{
               flexDirection: 'row',
               alignItems: 'center',
@@ -676,17 +672,39 @@ export const OverviewTab = ({
               paddingHorizontal: 11,
               paddingVertical: 7,
               borderRadius: 10,
-              backgroundColor: isDark ? AppColors.darkCard : '#EFF6FF',
+              backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
               borderWidth: 1,
-              borderColor: isDark ? AppColors.darkBorder : '#BFDBFE',
+              borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
             }}
           >
-            <MaterialIcons name="receipt-long" size={15} color={AppColors.primaryColor} />
-            <Text style={{ fontSize: 12, fontWeight: '700', color: AppColors.primaryColor }}>
-              Transactions
+            <MaterialIcons name="star-outline" size={15} color={AppColors.primaryColor} />
+            <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#F8FAFC' : '#0F172A' }}>
+              Reviews
             </Text>
           </TouchableOpacity>
-        )}
+          {!isManager && (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => navigation?.navigate('Transactions')}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+                paddingHorizontal: 11,
+                paddingVertical: 7,
+                borderRadius: 10,
+                backgroundColor: isDark ? AppColors.darkCard : '#EFF6FF',
+                borderWidth: 1,
+                borderColor: isDark ? AppColors.darkBorder : '#BFDBFE',
+              }}
+            >
+              <MaterialIcons name="receipt-long" size={15} color={AppColors.primaryColor} />
+              <Text style={{ fontSize: 12, fontWeight: '700', color: AppColors.primaryColor }}>
+                Transactions
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {/* Period Filter Buttons */}

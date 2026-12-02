@@ -416,14 +416,28 @@ export const BookingSessionScreen = ({ route, navigation }) => {
   };
 
   const handleOpenTrainerProfile = (specificTrainer = null) => {
-    const tr = specificTrainer || selectedSection?.trainerId;
-    if (!tr) return;
+    const rawCandidate =
+      specificTrainer &&
+      typeof specificTrainer === 'object' &&
+      !specificTrainer.nativeEvent &&
+      (specificTrainer._id || specificTrainer.id || specificTrainer.name)
+        ? specificTrainer
+        : selectedSection?.trainerId;
+    if (!rawCandidate) return;
+
+    const matchedFullTrainer = gymTrainers.find(
+      (t) =>
+        (rawCandidate._id && String(t._id || t.id) === String(rawCandidate._id)) ||
+        (rawCandidate.id && String(t._id || t.id) === String(rawCandidate.id)) ||
+        (rawCandidate.name && t.name && t.name.toLowerCase() === rawCandidate.name.toLowerCase())
+    );
+    const tr = matchedFullTrainer ? { ...rawCandidate, ...matchedFullTrainer } : rawCandidate;
 
     const trainerData = {
       ...tr,
       name: tr.name || 'Trainer',
-      imageUrl: getSafeImageUri(tr.avatar) || getSafeImageUri(tr.imageUrl),
-      avatar: getSafeImageUri(tr.avatar) || getSafeImageUri(tr.imageUrl),
+      imageUrl: getSafeImageUri(tr.avatar || tr.profilePicture) || getSafeImageUri(tr.imageUrl),
+      avatar: getSafeImageUri(tr.avatar || tr.profilePicture) || getSafeImageUri(tr.imageUrl),
       specialty: tr.specialty || tr.specialization || 'Trainer',
       specialization: tr.specialization || tr.specialty || 'Head Fitness Instructor',
       experience: tr.experience || (tr.experienceYears ? `${tr.experienceYears}+ Years` : '1+ Years'),
@@ -1711,7 +1725,7 @@ export const BookingSessionScreen = ({ route, navigation }) => {
               </View>
               <TouchableOpacity
                 activeOpacity={selectedSection.trainerId ? 0.7 : 1}
-                onPress={handleOpenTrainerProfile}
+                onPress={() => handleOpenTrainerProfile(selectedSection.trainerId)}
                 style={[styles.trainerDetailRow, { marginTop: 12 }]}
               >
                 {getSafeImageUri(selectedSection.trainerId?.avatar) ? (

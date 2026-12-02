@@ -340,45 +340,29 @@ export const TrainerReviewsPopup = ({ visible, onClose, trainer, reviews = [], o
   const { colors, isDark } = useTheme();
   if (!trainer) return null;
 
-  const aboutMeText =
-    trainer.aboutMe ||
-    trainer.description ||
-    'Certified fitness trainer with 8+ years of experience helping clients achieve their fitness goals through personalized training and nutrition guidance.';
+  const aboutMeText = (trainer.aboutMe || trainer.description || '').trim();
 
-  const services =
-    Array.isArray(trainer.servicesOffered) && trainer.servicesOffered.length > 0
-      ? trainer.servicesOffered
-      : [
-          'Weight Loss Program',
-          'Muscle Gain',
-          'Strength Training',
-          'Fat Loss',
-          'HIIT Workouts',
-          'Diet & Nutrition',
-          'Body Transformation',
-        ];
+  const services = Array.isArray(trainer.servicesOffered)
+    ? trainer.servicesOffered.filter(Boolean)
+    : [];
 
   const experienceText =
     trainer.experience ||
-    (trainer.experienceYears ? `${trainer.experienceYears}+ Years` : '8+ Years');
+    (trainer.experienceYears ? `${trainer.experienceYears} Years` : '');
 
   const certifications =
     Array.isArray(trainer.certifications) && trainer.certifications.length > 0
-      ? trainer.certifications
+      ? trainer.certifications.filter(Boolean)
       : typeof trainer.certifications === 'string' && trainer.certifications.trim()
       ? trainer.certifications.split('\n').filter(Boolean)
-      : [
-          'ACE Certified Personal Trainer',
-          'Certified Strength & Conditioning Specialist (CSCS)',
-          'Nutrition & Weight Management Certification',
-        ];
+      : [];
 
   const languagesText =
     Array.isArray(trainer.languages) && trainer.languages.length > 0
       ? trainer.languages.join(', ')
       : typeof trainer.languages === 'string' && trainer.languages.trim()
-      ? trainer.languages
-      : 'English, Hindi';
+      ? trainer.languages.trim()
+      : '';
 
   return (
     <BasePopupModal
@@ -414,9 +398,11 @@ export const TrainerReviewsPopup = ({ visible, onClose, trainer, reviews = [], o
             <Text style={[styles.trainerSpecText, { color: colors.subtitle }]}>
               {trainer.specialty || trainer.specialization || 'Trainer'} Specialist
             </Text>
-            <Text style={[styles.trainerExpText, { color: colors.subtitle }]}>
-              {experienceText} Experience
-            </Text>
+            {Boolean(experienceText) && (
+              <Text style={[styles.trainerExpText, { color: colors.subtitle }]}>
+                {experienceText} Experience
+              </Text>
+            )}
             <View style={styles.ratingRow}>
               {trainer.rating !== undefined && trainer.rating !== null && Number(trainer.rating) > 0 ? (
                 <>
@@ -436,76 +422,90 @@ export const TrainerReviewsPopup = ({ visible, onClose, trainer, reviews = [], o
         </View>
 
         {/* About Me */}
-        <View style={styles.trainerShowcaseSection}>
-          <Text style={[styles.showcaseSecTitle, { color: colors.text }]}>About Me</Text>
-          <Text style={[styles.showcaseSecBody, { color: isDark ? 'rgba(255,255,255,0.7)' : '#64748B' }]}>
-            {aboutMeText}
-          </Text>
-        </View>
-
-        <View style={[styles.showcaseDivider, { borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0' }]} />
+        {Boolean(aboutMeText) && (
+          <>
+            <View style={styles.trainerShowcaseSection}>
+              <Text style={[styles.showcaseSecTitle, { color: colors.text }]}>About Me</Text>
+              <Text style={[styles.showcaseSecBody, { color: isDark ? 'rgba(255,255,255,0.7)' : '#64748B' }]}>
+                {aboutMeText}
+              </Text>
+            </View>
+            <View style={[styles.showcaseDivider, { borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0' }]} />
+          </>
+        )}
 
         {/* Services Offered */}
-        <View style={styles.trainerShowcaseSection}>
-          <Text style={[styles.showcaseSecTitle, { color: colors.text, marginBottom: 14 }]}>
-            Services Offered
-          </Text>
-          <View style={styles.showcaseServicesGrid}>
-            {services.map((srv, idx) => (
-              <View key={idx} style={styles.showcaseServiceCol}>
-                <MaterialIcons
-                  name={getServiceIconName(srv)}
-                  size={19}
-                  color={isDark ? 'rgba(255,255,255,0.85)' : '#334155'}
-                  style={{ marginRight: 10 }}
-                />
-                <Text
-                  style={[styles.showcaseServiceText, { color: colors.text }]}
-                  numberOfLines={2}
-                >
-                  {srv}
-                </Text>
+        {services.length > 0 && (
+          <>
+            <View style={styles.trainerShowcaseSection}>
+              <Text style={[styles.showcaseSecTitle, { color: colors.text, marginBottom: 14 }]}>
+                Services Offered
+              </Text>
+              <View style={styles.showcaseServicesGrid}>
+                {services.map((srv, idx) => (
+                  <View key={idx} style={styles.showcaseServiceCol}>
+                    <MaterialIcons
+                      name={getServiceIconName(srv)}
+                      size={19}
+                      color={isDark ? 'rgba(255,255,255,0.85)' : '#334155'}
+                      style={{ marginRight: 10 }}
+                    />
+                    <Text
+                      style={[styles.showcaseServiceText, { color: colors.text }]}
+                      numberOfLines={2}
+                    >
+                      {srv}
+                    </Text>
+                  </View>
+                ))}
               </View>
-            ))}
-          </View>
-        </View>
-
-        <View style={[styles.showcaseDivider, { borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0' }]} />
+            </View>
+            <View style={[styles.showcaseDivider, { borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0' }]} />
+          </>
+        )}
 
         {/* Experience */}
-        <View style={styles.showcaseRowBetween}>
-          <Text style={[styles.showcaseSecTitle, { color: colors.text }]}>Experience</Text>
-          <Text style={[styles.showcaseRowVal, { color: isDark ? 'rgba(255,255,255,0.7)' : '#64748B' }]}>
-            {experienceText}
-          </Text>
-        </View>
-
-        <View style={[styles.showcaseDivider, { borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0' }]} />
+        {Boolean(experienceText) && (
+          <>
+            <View style={styles.showcaseRowBetween}>
+              <Text style={[styles.showcaseSecTitle, { color: colors.text }]}>Experience</Text>
+              <Text style={[styles.showcaseRowVal, { color: isDark ? 'rgba(255,255,255,0.7)' : '#64748B' }]}>
+                {experienceText}
+              </Text>
+            </View>
+            <View style={[styles.showcaseDivider, { borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0' }]} />
+          </>
+        )}
 
         {/* Certifications */}
-        <View style={styles.trainerShowcaseSection}>
-          <Text style={[styles.showcaseSecTitle, { color: colors.text, marginBottom: 10 }]}>
-            Certifications
-          </Text>
-          {certifications.map((cert, idx) => (
-            <Text
-              key={idx}
-              style={[styles.showcaseBulletText, { color: isDark ? 'rgba(255,255,255,0.7)' : '#64748B' }]}
-            >
-              • {cert.replace(/^[•\-*]\s*/, '')}
-            </Text>
-          ))}
-        </View>
-
-        <View style={[styles.showcaseDivider, { borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0' }]} />
+        {certifications.length > 0 && (
+          <>
+            <View style={styles.trainerShowcaseSection}>
+              <Text style={[styles.showcaseSecTitle, { color: colors.text, marginBottom: 10 }]}>
+                Certifications
+              </Text>
+              {certifications.map((cert, idx) => (
+                <Text
+                  key={idx}
+                  style={[styles.showcaseBulletText, { color: isDark ? 'rgba(255,255,255,0.7)' : '#64748B' }]}
+                >
+                  • {cert.replace(/^[•\-*]\s*/, '')}
+                </Text>
+              ))}
+            </View>
+            <View style={[styles.showcaseDivider, { borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0' }]} />
+          </>
+        )}
 
         {/* Languages */}
-        <View style={styles.showcaseRowBetween}>
-          <Text style={[styles.showcaseSecTitle, { color: colors.text }]}>Languages</Text>
-          <Text style={[styles.showcaseRowVal, { color: isDark ? 'rgba(255,255,255,0.7)' : '#64748B' }]}>
-            {languagesText}
-          </Text>
-        </View>
+        {Boolean(languagesText) && (
+          <View style={styles.showcaseRowBetween}>
+            <Text style={[styles.showcaseSecTitle, { color: colors.text }]}>Languages</Text>
+            <Text style={[styles.showcaseRowVal, { color: isDark ? 'rgba(255,255,255,0.7)' : '#64748B' }]}>
+              {languagesText}
+            </Text>
+          </View>
+        )}
 
         {/* Client Reviews Section (if any exist) */}
         {reviews.length > 0 && (

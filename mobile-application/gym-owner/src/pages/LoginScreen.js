@@ -25,6 +25,7 @@ import { useToast } from '../widgets/CustomScaffoldMessage';
 import { useAuth } from '../context/AuthContext';
 import { signInWithGoogle } from '../services/googleAuthService';
 import ForgotPasswordModal from '../widgets/ForgotPasswordModal';
+import { validateEmail, validatePhone, containsEmoji } from '../utils/validationUtils';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -68,25 +69,29 @@ export const LoginScreen = ({ navigation }) => {
     Platform.OS === 'android' ? (StatusBar.currentHeight || 36) : 44
   );
 
+  const validateIdentifierLive = (val) => {
+    const trimmedId = String(val ?? '').trim();
+    if (!trimmedId) return 'Please enter your registered email or phone number';
+    if (containsEmoji(trimmedId)) return 'Emojis are not allowed';
+    if (trimmedId.includes('@') || /[a-zA-Z]/.test(trimmedId)) {
+      return validateEmail(trimmedId);
+    }
+    return validatePhone(trimmedId);
+  };
+
+  const validatePasswordLive = (val) => {
+    if (!val) return 'Please enter your password';
+    if (containsEmoji(val)) return 'Emojis are not allowed in password';
+    if (val.length < 6) return 'Password must be at least 6 characters';
+    return '';
+  };
+
   const validate = () => {
     const newErrors = {};
-    const trimmedId = identifier.trim();
-
-    if (!trimmedId) {
-      newErrors.identifier = 'Please enter your registered email or phone number';
-    } else {
-      const isEmail = /\S+@\S+\.\S+/.test(trimmedId);
-      const isPhone = /^[0-9+ \-()]{7,15}$/.test(trimmedId);
-      if (!isEmail && !isPhone) {
-        newErrors.identifier = 'Please enter a valid email address or phone number';
-      }
-    }
-
-    if (!password) {
-      newErrors.password = 'Please enter your password';
-    } else if (password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
-    }
+    const idErr = validateIdentifierLive(identifier);
+    if (idErr) newErrors.identifier = idErr;
+    const pwErr = validatePasswordLive(password);
+    if (pwErr) newErrors.password = pwErr;
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -309,9 +314,9 @@ export const LoginScreen = ({ navigation }) => {
               Log in to manage your gym facility, track revenue, and monitor check-ins
             </Text>
 
-            {/* Email / Phone Number Field */}
+            {/* Email Field */}
             <Text style={[styles.fieldLabel, { color: textColor }]}>
-              Registered Email / Phone Number
+              Registered Email
             </Text>
             <View
               style={[
@@ -330,12 +335,17 @@ export const LoginScreen = ({ navigation }) => {
               />
               <TextInput
                 style={[styles.inputField, { color: textColor }]}
-                placeholder="e.g. owner@gym.com or +91 9876543210"
+                placeholder="e.g. owner@gym.com"
                 placeholderTextColor={isDark ? 'rgba(255,255,255,0.35)' : '#94A3B8'}
                 value={identifier}
                 onChangeText={(text) => {
                   setIdentifier(text);
-                  if (errors.identifier) setErrors((prev) => ({ ...prev, identifier: null }));
+                  const err = validateIdentifierLive(text);
+                  setErrors((prev) => ({ ...prev, identifier: err || null }));
+                }}
+                onBlur={() => {
+                  const err = validateIdentifierLive(identifier);
+                  setErrors((prev) => ({ ...prev, identifier: err || null }));
                 }}
                 onFocus={() => {
                   setTimeout(() => {
@@ -397,7 +407,12 @@ export const LoginScreen = ({ navigation }) => {
                 value={password}
                 onChangeText={(text) => {
                   setPassword(text);
-                  if (errors.password) setErrors((prev) => ({ ...prev, password: null }));
+                  const err = validatePasswordLive(text);
+                  setErrors((prev) => ({ ...prev, password: err || null }));
+                }}
+                onBlur={() => {
+                  const err = validatePasswordLive(password);
+                  setErrors((prev) => ({ ...prev, password: err || null }));
                 }}
                 onFocus={() => {
                   setTimeout(() => {

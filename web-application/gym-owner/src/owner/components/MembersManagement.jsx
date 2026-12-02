@@ -756,31 +756,17 @@ export const MembersManagement = ({
     const tFee = chosenTrainer
       ? getTrainerFeeForTier(chosenTrainer, chosenPlan?.tier || 'Monthly')
       : 0;
-    const isWalkIn = selectedMember.source === 'WALK_IN' || selectedMember.isWalkIn;
-
     try {
       setIsMembersLoading(true);
-      if (isWalkIn) {
-        await apiClient.patch(`/memberships/${selectedMember.key}/extend`, {
-          planTier: chosenPlan?.tier || 'Monthly',
-          durationDays: chosenPlan?.durationDays || 30,
-          amountPaid: Number(values.amount || 0),
-          paymentMethod: values.paymentType || 'Cash',
-          trainerId: chosenTrainer ? (chosenTrainer._id || chosenTrainer.id) : 'none',
-          trainerFee: tFee,
-        });
-        message.success(`Walk-in membership for ${selectedMember.name} extended in database!`);
-      } else {
-        await apiClient.post(`/memberships/${selectedMember.key}/renewal-offer`, {
-          planTier: chosenPlan?.tier || 'Monthly',
-          durationDays: chosenPlan?.durationDays || 30,
-          amount: Number(values.amount || 0),
-          trainerId: chosenTrainer ? (chosenTrainer._id || chosenTrainer.id) : 'none',
-          trainerFee: tFee,
-          notes: values.notes || '',
-        });
-        message.success(`Renewal offer sent to ${selectedMember.name} via GYMEZY App.`);
-      }
+      await apiClient.patch(`/memberships/${selectedMember.key}/extend`, {
+        planTier: chosenPlan?.tier || 'Monthly',
+        durationDays: chosenPlan?.durationDays || 30,
+        amountPaid: Number(values.amount || 0),
+        paymentMethod: values.paymentType || 'Cash',
+        trainerId: chosenTrainer ? (chosenTrainer._id || chosenTrainer.id) : 'none',
+        trainerFee: tFee,
+      });
+      message.success(`Membership for ${selectedMember.name} extended!`);
 
       setIsExtendModalOpen(false);
       setIsViewModalOpen(false);
@@ -1052,7 +1038,7 @@ export const MembersManagement = ({
     },
     {
       key: 'extend',
-      label: (record.source === 'WALK_IN' || record.isWalkIn) ? 'Extend Membership' : 'Send Renewal Offer',
+      label: 'Extend Membership',
       icon: <CalendarOutlined style={{ color: record.status === 'Cancelled' ? '#94a3b8' : 'var(--color-primary)' }} />,
       disabled: record.status === 'Cancelled',
       onClick: () => handleOpenExtend(record),
@@ -2225,7 +2211,7 @@ export const MembersManagement = ({
 
   return (
     <div>
-      {/* Top Header with Title on Left and Universal Search + Filters on Right */}
+      {/* Top Header Row: Title on Left, New Walk-in Member Button on Right */}
       <div
         style={{
           display: 'flex',
@@ -2233,7 +2219,7 @@ export const MembersManagement = ({
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: 16,
-          marginBottom: 24,
+          marginBottom: 16,
         }}
       >
         <div>
@@ -2245,9 +2231,26 @@ export const MembersManagement = ({
           </Text>
         </div>
 
-        {/* Universal Search & Filters Aligned to Right (All Members Tab Only) */}
-        {activeTab === 'members' && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={() => setIsAddModalOpen(true)}
+          style={{
+            height: 40,
+            borderRadius: 'var(--radius-base)',
+            fontWeight: 600,
+            backgroundColor: 'var(--color-primary)',
+            borderColor: 'var(--color-primary)',
+            padding: '0 18px',
+          }}
+        >
+          New Walk-in Member
+        </Button>
+      </div>
+
+      {/* Search & Filters Bar (All Members Tab Only) */}
+      {activeTab === 'members' && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 20 }}>
           <Input
             prefix={<SearchOutlined style={{ color: isDarkMode ? '#888888' : '#94a3b8' }} />}
             placeholder="Search by name, phone, member ID..."
@@ -2308,23 +2311,6 @@ export const MembersManagement = ({
             <Option value="WALK_IN">Walk-in</Option>
           </Select>
 
-          {/* cmd walk-in button
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => setIsAddModalOpen(true)}
-            style={{
-              height: 40,
-              borderRadius: 'var(--radius-base)',
-              fontWeight: 600,
-              backgroundColor: '#722ed1',
-              borderColor: '#722ed1',
-            }}
-          >
-            New Walk-in Member
-          </Button>
-          cmd walk-in button */}
-
           <Dropdown menu={dateRangeMenu} trigger={['click']}>
             <div
               style={{
@@ -2365,7 +2351,6 @@ export const MembersManagement = ({
           </Button>
         </div>
         )}
-      </div>
 
       {/* VIEW 1: ALL MEMBERS TAB */}
       {activeTab === 'members' && (
@@ -4140,9 +4125,7 @@ export const MembersManagement = ({
                     gap: 6,
                   }}
                 >
-                  {(selectedMember.source === 'WALK_IN' || selectedMember.isWalkIn)
-                    ? 'Extend Membership'
-                    : 'Send Renewal Offer'}
+                  Extend Membership
                 </Button>
               )}
             </div>
@@ -4218,7 +4201,7 @@ export const MembersManagement = ({
 
               {!isWalkIn && (
                 <div style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 'var(--radius-base)', backgroundColor: isDarkMode ? 'rgba(37, 99, 235, 0.12)' : '#eff6ff', border: `1px solid ${isDarkMode ? 'rgba(59, 130, 246, 0.35)' : '#bfdbfe'}`, fontSize: 12.5, color: isDarkMode ? '#93c5fd' : '#1e40af' }}>
-                  Online App Member: This will send a Renewal Offer &amp; Payment Request to their GYMEZY App instead of charging directly at the desk.
+                  Desk Extension: Extends immediately and converts this membership to Walk-in POS.
                 </div>
               )}
 
@@ -4253,30 +4236,22 @@ export const MembersManagement = ({
               </Form.Item>
 
               <Row gutter={16}>
-                {isWalkIn && (
-                  <Col xs={24} sm={12}>
-                    <Form.Item label="Payment Method" name="paymentType" rules={[{ required: true }]}>
-                      <Select style={{ height: 42 }}>
-                        <Option value="Cash">Cash at Frontdesk</Option>
-                        <Option value="UPI">UPI / QR</Option>
-                        <Option value="Card">Card / POS</Option>
-                        <Option value="Online">Online Payment</Option>
-                      </Select>
-                    </Form.Item>
-                  </Col>
-                )}
-                <Col xs={24} sm={isWalkIn ? 12 : 24}>
-                  <Form.Item label={isWalkIn ? 'Renewal Amount (₹)' : 'Offered Renewal Amount (₹)'} name="amount" rules={[{ required: true }]}>
+                <Col xs={24} sm={12}>
+                  <Form.Item label="Payment Method" name="paymentType" rules={[{ required: true }]}>
+                    <Select style={{ height: 42 }}>
+                      <Option value="Cash">Cash at Frontdesk</Option>
+                      <Option value="UPI">UPI / QR</Option>
+                      <Option value="Card">Card / POS</Option>
+                      <Option value="Online">Online Payment</Option>
+                    </Select>
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12}>
+                  <Form.Item label="Renewal Amount (₹)" name="amount" rules={[{ required: true }]}>
                     <Input prefix="₹" type="number" style={{ height: 42, borderRadius: 'var(--radius-base)' }} />
                   </Form.Item>
                 </Col>
               </Row>
-
-              {!isWalkIn && (
-                <Form.Item label="Offer Note (Optional)" name="notes">
-                  <Input placeholder="e.g. Loyalty renewal discount included" style={{ height: 40, borderRadius: 'var(--radius-base)' }} />
-                </Form.Item>
-              )}
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
                 <Button onClick={() => setIsExtendModalOpen(false)} style={{ borderRadius: 'var(--radius-base)', height: 40 }}>
@@ -4294,7 +4269,7 @@ export const MembersManagement = ({
                     height: 40,
                   }}
                 >
-                  {isWalkIn ? 'Confirm Extension' : 'Send Renewal Offer'}
+                  Confirm Extension
                 </Button>
               </div>
             </Form>
@@ -4320,7 +4295,7 @@ export const MembersManagement = ({
           setMembershipStartDate(null);
         }}
         footer={null}
-        width={500}
+        width={980}
         centered
         destroyOnClose
         styles={{ body: { padding: '8px 4px 12px 4px' } }}
@@ -4336,332 +4311,341 @@ export const MembersManagement = ({
           }}
           style={{ marginTop: 12 }}
         >
-          {/* Top Section: Member Photo + Name & Phone */}
-          <Row gutter={16} align="top" style={{ marginBottom: 16 }}>
-            {/* Left: Member Photo Upload Card */}
-            <Col xs={24} sm={9}>
-              <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155', marginBottom: 6 }}>
-                Member Photo
-              </div>
-              <div
-                onClick={() => {
-                  const input = document.createElement('input');
-                  input.type = 'file';
-                  input.accept = 'image/*';
-                  input.onchange = (e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                      const reader = new FileReader();
-                      reader.onload = (re) => setAddMemberPhoto(re.target?.result);
-                      reader.readAsDataURL(file);
-                      message.success('Photo uploaded');
-                    }
-                  };
-                  input.click();
-                }}
-                style={{
-                  height: 122,
-                  borderRadius: 'var(--radius-base)',
-                  border: `2px dashed ${addMemberPhoto ? '#722ed1' : isDarkMode ? '#333333' : '#d0d7de'}`,
-                  backgroundColor: isDarkMode ? '#141414' : '#fafafa',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  padding: 8,
-                  textAlign: 'center',
-                  transition: 'all 0.2s ease',
-                  overflow: 'hidden',
-                  position: 'relative',
-                }}
-              >
-                {addMemberPhoto ? (
-                  <img
-                    src={addMemberPhoto}
-                    alt="Member Preview"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 6 }}
-                  />
-                ) : (
-                  <>
-                    <CameraOutlined style={{ fontSize: 28, color: '#722ed1', marginBottom: 6 }} />
-                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#722ed1' }}>
-                      Upload Photo
-                    </div>
-                    <div style={{ fontSize: 10, color: isDarkMode ? '#888888' : '#64748b', marginTop: 2 }}>
-                      JPG, PNG (Max 1MB)
-                    </div>
-                  </>
-                )}
-              </div>
-            </Col>
+          <Row gutter={24} align="top">
+            {/* LEFT COLUMN: Member Profile & Plan */}
+            <Col xs={24} lg={12}>
+              {/* Member Photo + Customer Details */}
+              <Row gutter={14} align="top" style={{ marginBottom: 14 }}>
+                <Col xs={24} sm={8}>
+                  <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155', marginBottom: 6 }}>
+                    Member Photo
+                  </div>
+                  <div
+                    onClick={() => {
+                      const input = document.createElement('input');
+                      input.type = 'file';
+                      input.accept = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
+                      input.onchange = (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+                        if (!allowed.includes(file.type.toLowerCase()) || file.name.toLowerCase().endsWith('.pdf')) {
+                          message.error('Only JPG, PNG, or WEBP images are supported (PDF is not allowed).');
+                          return;
+                        }
+                        if (file.size > 2 * 1024 * 1024) {
+                          message.error('Image size must be 2 MB or smaller.');
+                          return;
+                        }
+                        const reader = new FileReader();
+                        reader.onload = (re) => setAddMemberPhoto(re.target?.result);
+                        reader.readAsDataURL(file);
+                        message.success('Photo uploaded');
+                      };
+                      input.click();
+                    }}
+                    style={{
+                      height: 132,
+                      borderRadius: 'var(--radius-base)',
+                      border: `2px dashed ${addMemberPhoto ? 'var(--color-primary)' : isDarkMode ? '#333333' : '#d0d7de'}`,
+                      backgroundColor: isDarkMode ? '#141414' : '#fafafa',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      padding: 8,
+                      textAlign: 'center',
+                      transition: 'all 0.2s ease',
+                      overflow: 'hidden',
+                      position: 'relative',
+                    }}
+                  >
+                    {addMemberPhoto ? (
+                      <img
+                        src={addMemberPhoto}
+                        alt="Member Preview"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 6 }}
+                      />
+                    ) : (
+                      <>
+                        <CameraOutlined style={{ fontSize: 24, color: 'var(--color-primary)', marginBottom: 6 }} />
+                        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-primary)' }}>
+                          Upload Photo
+                        </div>
+                        <div style={{ fontSize: 10, color: isDarkMode ? '#888888' : '#64748b', marginTop: 2 }}>
+                          JPG, PNG, WEBP (2MB)
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </Col>
 
-            {/* Right: Customer Name & Phone Number */}
-            <Col xs={24} sm={15}>
-              <Form.Item
-                label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Customer Name <span style={{ color: '#ef4444' }}>*</span></span>}
-                name="name"
-                rules={[{ required: true, message: 'Please enter customer name' }]}
-                style={{ marginBottom: 12 }}
-              >
-                <Input
-                  placeholder="Enter customer name"
-                  style={{ height: 42, borderRadius: 'var(--radius-base)' }}
-                />
-              </Form.Item>
-
-              <div>
-                <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155', marginBottom: 6 }}>
-                  Phone Number <span style={{ color: '#ef4444' }}>*</span>
-                </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <Form.Item name="countryCode" initialValue="+91" noStyle>
-                    <Select style={{ width: 85, height: 42 }} dropdownMatchSelectWidth={false}>
-                      <Option value="+91">+91</Option>
-                      <Option value="+1">+1</Option>
-                      <Option value="+44">+44</Option>
-                      <Option value="+971">+971</Option>
-                    </Select>
-                  </Form.Item>
+                <Col xs={24} sm={16}>
                   <Form.Item
-                    name="phone"
-                    rules={[{ required: true, message: 'Please enter phone number' }]}
-                    noStyle
+                    label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Customer Name</span>}
+                    name="name"
+                    rules={[{ required: true, message: 'Please enter customer name' }]}
+                    style={{ marginBottom: 10 }}
                   >
                     <Input
-                      placeholder="Enter phone number"
-                      style={{ flex: 1, height: 42, borderRadius: 'var(--radius-base)' }}
+                      placeholder="Enter customer name"
+                      style={{ height: 40, borderRadius: 'var(--radius-base)' }}
                     />
                   </Form.Item>
+
+                  <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155', marginBottom: 6 }}>
+                    Phone Number <span style={{ color: '#ef4444' }}>*</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+                    <Form.Item name="countryCode" initialValue="+91" noStyle>
+                      <Select style={{ width: 80, height: 40 }} dropdownMatchSelectWidth={false}>
+                        <Option value="+91">+91</Option>
+                        <Option value="+1">+1</Option>
+                        <Option value="+44">+44</Option>
+                        <Option value="+971">+971</Option>
+                      </Select>
+                    </Form.Item>
+                    <Form.Item
+                      name="phone"
+                      rules={[
+                        { required: true, message: 'Please enter phone number' },
+                        { pattern: /^[6-9]\d{9}$/, message: 'Enter valid 10-digit mobile' },
+                      ]}
+                      noStyle
+                    >
+                      <Input
+                        maxLength={10}
+                        placeholder="9876543210"
+                        style={{ flex: 1, height: 40, borderRadius: 'var(--radius-base)' }}
+                      />
+                    </Form.Item>
+                  </div>
+
+                  <Form.Item
+                    label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Email Address (Optional)</span>}
+                    name="email"
+                    rules={[{ type: 'email', message: 'Enter a valid email address' }]}
+                    style={{ marginBottom: 0 }}
+                  >
+                    <Input
+                      placeholder="customer@example.com"
+                      style={{ height: 40, borderRadius: 'var(--radius-base)' }}
+                    />
+                  </Form.Item>
+                </Col>
+              </Row>
+
+              {/* Membership Plan */}
+              <div style={{ marginBottom: 12 }}>
+                <Form.Item
+                  label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Membership Plan</span>}
+                  name="plan"
+                  initialValue={activePlans[0]?.key || 'monthly'}
+                  rules={[{ required: true }]}
+                  style={{ marginBottom: 8 }}
+                >
+                  <Select
+                    value={selectedPlanKey}
+                    onChange={(val) => setSelectedPlanKey(val)}
+                    style={{ width: '100%', height: 40 }}
+                  >
+                    {activePlans.map((p) => (
+                      <Option key={p.key} value={p.key}>
+                        {p.label || `${p.name} (${p.durationDays} Days)`}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    padding: '8px 12px',
+                    borderRadius: 'var(--radius-base)',
+                    backgroundColor: isDarkMode ? '#141414' : '#f8fafc',
+                    border: `1px solid ${isDarkMode ? '#262626' : '#e2e8f0'}`,
+                    color: isDarkMode ? '#cbd5e1' : '#475569',
+                    fontSize: 11.5,
+                  }}
+                >
+                  <InfoCircleOutlined style={{ color: 'var(--color-primary)', fontSize: 13, marginRight: 8 }} />
+                  <span>
+                    {Array.isArray(selectedPlanObj?.features) && selectedPlanObj.features.length > 0
+                      ? selectedPlanObj.features.join('  •  ')
+                      : 'Unlimited gym access  •  All gym facilities  •  Floor guidance'}
+                  </span>
                 </div>
               </div>
 
-              <Form.Item
-                label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Email Address (Optional)</span>}
-                name="email"
-                style={{ marginTop: 10, marginBottom: 0 }}
-              >
-                <Input
-                  placeholder="customer@example.com"
-                  style={{ height: 42, borderRadius: 'var(--radius-base)' }}
-                />
-              </Form.Item>
+              {/* Start Date & Plan Duration */}
+              <Row gutter={12}>
+                <Col xs={24} sm={12}>
+                  <Form.Item
+                    label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Membership Start Date</span>}
+                    name="startDate"
+                    style={{ marginBottom: 0 }}
+                  >
+                    <DatePicker
+                      format="DD-MM-YYYY"
+                      style={{ width: '100%', height: 40, borderRadius: 'var(--radius-base)' }}
+                      placeholder="DD-MM-YYYY"
+                      onChange={(d) => setMembershipStartDate(d)}
+                    />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12}>
+                  <div style={{ marginBottom: 6, fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155' }}>
+                    Plan Duration
+                  </div>
+                  <div
+                    style={{
+                      height: 40,
+                      padding: '0 12px',
+                      borderRadius: 'var(--radius-base)',
+                      backgroundColor: isDarkMode ? '#1e1e1e' : '#f8fafc',
+                      border: `1px solid ${isDarkMode ? '#333333' : '#e2e8f0'}`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      color: isDarkMode ? '#ffffff' : '#0f172a',
+                    }}
+                  >
+                    <CalendarOutlined style={{ marginRight: 8, color: 'var(--color-primary)' }} />
+                    <span>{selectedPlanObj?.durationDays || 30} Days ({selectedPlanObj?.name || 'Monthly'})</span>
+                  </div>
+                </Col>
+              </Row>
             </Col>
-          </Row>
 
-          {/* Membership Plan Section */}
-          <div style={{ marginBottom: 16 }}>
-            <Form.Item
-              label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Membership Plan <span style={{ color: '#ef4444' }}>*</span></span>}
-              name="plan"
-              initialValue={activePlans[0]?.key || 'monthly'}
-              rules={[{ required: true }]}
-              style={{ marginBottom: 8 }}
-            >
-              <Select
-                value={selectedPlanKey}
-                onChange={(val) => setSelectedPlanKey(val)}
-                style={{ width: '100%', height: 42 }}
-              >
-                {activePlans.map((p) => (
-                  <Option key={p.key} value={p.key}>
-                    {p.label || `${p.name} (${p.durationDays} Days)`}
-                  </Option>
-                ))}
-              </Select>
-            </Form.Item>
-
-            {/* Plan Perks Pill Banner */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '10px 14px',
-                borderRadius: 'var(--radius-base)',
-                backgroundColor: isDarkMode ? 'rgba(114, 46, 209, 0.12)' : '#f3effe',
-                color: isDarkMode ? '#d3adf7' : '#531dab',
-                fontSize: 12,
-                fontWeight: 500,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <InfoCircleOutlined style={{ color: '#722ed1', fontSize: 14 }} />
-                <span>
-                  {Array.isArray(selectedPlanObj?.features) && selectedPlanObj.features.length > 0
-                    ? selectedPlanObj.features.join('   |   ')
-                    : 'Unlimited gym access   |   All gym facilities   |   Free floor guidance'}
-                </span>
+            {/* RIGHT COLUMN: Trainer, Validity & Payment */}
+            <Col xs={24} lg={12}>
+              {/* Personal Trainer Selector */}
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155', marginBottom: 6 }}>
+                  Personal Trainer (Optional Add-on)
+                </div>
+                <Select
+                  value={selectedTrainerId}
+                  onChange={(val) => setSelectedTrainerId(val)}
+                  style={{ width: '100%', height: 40 }}
+                >
+                  <Option value="none">No Personal Trainer (General Gym Access)</Option>
+                  {availableTrainersForPlan.map((tr) => (
+                    <Option key={tr._id || tr.id || tr.employeeId} value={tr._id || tr.id || tr.employeeId}>
+                      <UserOutlined style={{ marginRight: 6, color: 'var(--color-primary)' }} />
+                      {tr.name} ({tr.specialty || tr.role || 'Certified Trainer'}) — +₹{getTrainerFeeForTier(tr, selectedPlanObj?.tier).toLocaleString('en-IN')}
+                    </Option>
+                  ))}
+                </Select>
+                <div style={{ fontSize: 11, color: availableTrainersForPlan.length === 0 ? '#d97706' : isDarkMode ? '#888888' : '#64748b', marginTop: 4 }}>
+                  {availableTrainersForPlan.length === 0
+                    ? 'No personal trainers have configured pricing for this plan tier.'
+                    : 'Assign a certified trainer dedicated to workout regimes and diet plans.'}
+                </div>
               </div>
-            </div>
-          </div>
 
-          {/* Start Date & Validity Section */}
-          <Row gutter={16}>
-            <Col xs={24} sm={12}>
-              <Form.Item
-                label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Membership Start Date <span style={{ color: '#ef4444' }}>*</span></span>}
-                name="startDate"
-              >
-                <DatePicker
-                  style={{ width: '100%', height: 42, borderRadius: 'var(--radius-base)' }}
-                  placeholder="Select start date"
-                  onChange={(d) => setMembershipStartDate(d)}
-                />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={12}>
-              <div style={{ marginBottom: 6, fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155' }}>
-                Plan Duration
-              </div>
+              {/* Start & End Summary Banner */}
               <div
                 style={{
-                  height: 42,
-                  padding: '0 12px',
+                  padding: '10px 14px',
                   borderRadius: 'var(--radius-base)',
-                  backgroundColor: isDarkMode ? '#1e1e1e' : '#f8fafc',
-                  border: `1px solid ${isDarkMode ? '#333333' : '#e2e8f0'}`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  color: isDarkMode ? '#ffffff' : '#0f172a',
+                  backgroundColor: isDarkMode ? 'rgba(0, 56, 130, 0.15)' : '#edf4fe',
+                  border: `1px solid ${isDarkMode ? 'rgba(0, 56, 130, 0.3)' : '#bfdbfe'}`,
+                  marginBottom: 14,
+                  fontSize: 12,
                 }}
               >
-                <CalendarOutlined style={{ marginRight: 8, color: 'var(--color-primary)' }} />
-                <span>{selectedPlanObj?.durationDays || 30} Days ({selectedPlanObj?.name || 'Monthly'})</span>
+                <div style={{ fontWeight: 700, color: isDarkMode ? '#93c5fd' : '#003882' }}>
+                  Membership will start on {membershipStartDate ? membershipStartDate.format('DD MMM YYYY') : new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                </div>
+                <div style={{ fontSize: 11, color: isDarkMode ? '#888888' : '#64748b', marginTop: 3 }}>
+                  Valid until {calculatedEndDateFormatted} ({selectedPlanObj?.durationDays || 30} Days Total Access)
+                </div>
               </div>
-            </Col>
-          </Row>
 
-          {/* Start & End Summary Banner (Identical to Mobile App) */}
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: 'var(--radius-base)',
-              backgroundColor: isDarkMode ? 'rgba(0, 56, 130, 0.15)' : '#edf4fe',
-              border: `1px solid ${isDarkMode ? 'rgba(0, 56, 130, 0.3)' : '#bfdbfe'}`,
-              marginBottom: 16,
-              fontSize: 12,
-            }}
-          >
-            <div style={{ fontWeight: 700, color: isDarkMode ? '#93c5fd' : '#003882' }}>
-              Membership will start on {membershipStartDate ? membershipStartDate.format('DD MMM YYYY') : new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
-            </div>
-            <div style={{ fontSize: 11, color: isDarkMode ? '#888888' : '#64748b', marginTop: 3 }}>
-              Valid until {calculatedEndDateFormatted} ({selectedPlanObj?.durationDays || 30} Days Total Access)
-            </div>
-          </div>
-
-          {/* Personal Trainer Selector */}
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155', marginBottom: 6 }}>
-              Personal Trainer (Optional Add-on)
-            </div>
-            <Select
-              value={selectedTrainerId}
-              onChange={(val) => setSelectedTrainerId(val)}
-              style={{ width: '100%', height: 42 }}
-            >
-              <Option value="none">No Personal Trainer (General Gym Access)</Option>
-              {availableTrainersForPlan.map((tr) => (
-                <Option key={tr._id || tr.id || tr.employeeId} value={tr._id || tr.id || tr.employeeId}>
-                  <UserOutlined style={{ marginRight: 6, color: 'var(--color-primary)' }} />
-                  {tr.name} ({tr.specialty || tr.role || 'Certified Trainer'}) — +₹{getTrainerFeeForTier(tr, selectedPlanObj?.tier).toLocaleString('en-IN')}
-                </Option>
-              ))}
-            </Select>
-            {availableTrainersForPlan.length === 0 ? (
-              <div style={{ fontSize: 11, color: '#d97706', marginTop: 4 }}>
-                No personal trainers have configured pricing for this plan tier.
+              {/* Amount to Pay Box */}
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155', marginBottom: 6 }}>
+                  Amount to Pay
+                </div>
+                <div
+                  style={{
+                    height: 50,
+                    padding: '0 14px',
+                    borderRadius: 'var(--radius-base)',
+                    backgroundColor: isDarkMode ? '#141414' : '#ffffff',
+                    border: `1px solid ${isDarkMode ? '#262626' : '#e2e8f0'}`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                    <span style={{ fontSize: 20, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#003882' }}>
+                      ₹{membershipTotalAmount.toLocaleString('en-IN')}
+                    </span>
+                    {activeSelectedTrainer && (
+                      <span style={{ fontSize: 11.5, color: isDarkMode ? '#888888' : '#64748b' }}>
+                        (Base: ₹{(selectedPlanObj?.price || 0).toLocaleString('en-IN')} + Trainer: ₹{trainerFee.toLocaleString('en-IN')})
+                      </span>
+                    )}
+                  </div>
+                  <Tag
+                    style={{
+                      backgroundColor: isDarkMode ? 'rgba(0, 191, 98, 0.15)' : '#eaf8ef',
+                      color: '#00bf62',
+                      border: 'none',
+                      borderRadius: 'var(--radius-base)',
+                      fontWeight: 600,
+                      fontSize: 11,
+                      padding: '2px 10px',
+                      margin: 0,
+                    }}
+                  >
+                    Amount auto-filled
+                  </Tag>
+                </div>
               </div>
-            ) : (
-              <div style={{ fontSize: 11, color: isDarkMode ? '#888888' : '#64748b', marginTop: 4 }}>
-                Assign a certified trainer dedicated to workout regimes and diet plans for this membership.
-              </div>
-            )}
-          </div>
 
-          {/* Amount to Pay Box */}
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155', marginBottom: 6 }}>
-              Amount to Pay
-            </div>
-            <div
-              style={{
-                height: 52,
-                padding: '0 16px',
-                borderRadius: 'var(--radius-base)',
-                backgroundColor: isDarkMode ? '#141414' : '#ffffff',
-                border: `1px solid ${isDarkMode ? '#262626' : '#e2e8f0'}`,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                <span style={{ fontSize: 20, fontWeight: 800, color: isDarkMode ? '#ffffff' : '#003882' }}>
-                  ₹{membershipTotalAmount.toLocaleString('en-IN')}
-                </span>
-                {activeSelectedTrainer && (
-                  <span style={{ fontSize: 12, color: isDarkMode ? '#888888' : '#64748b' }}>
-                    (Base: ₹{(selectedPlanObj?.price || 0).toLocaleString('en-IN')} + Trainer: ₹{trainerFee.toLocaleString('en-IN')})
-                  </span>
-                )}
-              </div>
-              <Tag
-                style={{
-                  backgroundColor: isDarkMode ? 'rgba(0, 191, 98, 0.15)' : '#eaf8ef',
-                  color: '#00bf62',
-                  border: 'none',
-                  borderRadius: 'var(--radius-base)',
-                  fontWeight: 600,
-                  fontSize: 11,
-                  padding: '2px 10px',
-                  margin: 0,
-                }}
-              >
-                Amount auto-filled
-              </Tag>
-            </div>
-          </div>
-
-          {/* Payment Type Grid Cards */}
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155', marginBottom: 8 }}>
-              Payment Type <span style={{ color: '#ef4444' }}>*</span>
-            </div>
-            <Row gutter={[10, 10]}>
-              {[
-                { key: 'Online', label: 'Online', icon: <CreditCardOutlined /> },
-                { key: 'GPay', label: 'GPay', icon: <MobileOutlined /> },
-                { key: 'Cash', label: 'Cash', icon: <DollarCircleOutlined /> },
-                { key: 'COD', label: 'COD', icon: <BarcodeOutlined /> },
-              ].map((p) => {
-                const isSelected = selectedPaymentType === p.key;
-                return (
-                  <Col xs={12} sm={6} key={p.key}>
-                    <div
-                      onClick={() => setSelectedPaymentType(p.key)}
-                      style={{
-                        height: 44,
-                        padding: '0 10px',
-                        borderRadius: 'var(--radius-base)',
-                        border: `1.5px solid ${isSelected ? 'var(--color-primary)' : isDarkMode ? '#262626' : '#e2e8f0'}`,
-                        backgroundColor: isSelected
-                          ? isDarkMode
-                            ? 'rgba(0, 56, 130, 0.25)'
-                            : '#edf4fe'
-                          : isDarkMode
-                          ? '#141414'
-                          : '#ffffff',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                        cursor: 'pointer',
-                        transition: 'all 0.2s ease',
-                      }}
+              {/* Payment Type Grid Cards */}
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155', marginBottom: 8 }}>
+                  Payment Type <span style={{ color: '#ef4444' }}>*</span>
+                </div>
+                <Row gutter={[10, 10]}>
+                  {[
+                    { key: 'Online', label: 'Online', icon: <CreditCardOutlined /> },
+                    { key: 'GPay', label: 'GPay', icon: <MobileOutlined /> },
+                    { key: 'Cash', label: 'Cash', icon: <DollarCircleOutlined /> },
+                    { key: 'COD', label: 'COD', icon: <BarcodeOutlined /> },
+                  ].map((p) => {
+                    const isSelected = selectedPaymentType === p.key;
+                    return (
+                      <Col xs={12} sm={6} key={p.key}>
+                        <div
+                          onClick={() => setSelectedPaymentType(p.key)}
+                          style={{
+                            height: 42,
+                            padding: '0 8px',
+                            borderRadius: 'var(--radius-base)',
+                            border: `1.5px solid ${isSelected ? 'var(--color-primary)' : isDarkMode ? '#262626' : '#e2e8f0'}`,
+                            backgroundColor: isSelected
+                              ? isDarkMode
+                                ? 'rgba(0, 56, 130, 0.25)'
+                                : '#edf4fe'
+                              : isDarkMode
+                              ? '#141414'
+                              : '#ffffff',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 6,
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+                          }}
                     >
                       <span style={{ fontSize: 14, color: isSelected ? 'var(--color-primary)' : isDarkMode ? '#888888' : '#64748b' }}>
                         {p.icon}
@@ -4682,30 +4666,13 @@ export const MembersManagement = ({
                   </Col>
                 );
               })}
-            </Row>
-
-            {/* Helper Notice Banner */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '10px 14px',
-                borderRadius: 'var(--radius-base)',
-                backgroundColor: isDarkMode ? 'rgba(114, 46, 209, 0.12)' : '#f3effe',
-                color: isDarkMode ? '#d3adf7' : '#531dab',
-                fontSize: 12,
-                fontWeight: 500,
-                marginTop: 12,
-              }}
-            >
-              <InfoCircleOutlined style={{ color: '#722ed1', fontSize: 14 }} />
-              <span>You can change the payment type if required.</span>
-            </div>
-          </div>
+                </Row>
+              </div>
+            </Col>
+          </Row>
 
           {/* Modal Footer Actions */}
-          <div style={{ display: 'flex', gap: 12, marginTop: 24 }}>
+          <div style={{ display: 'flex', gap: 12, marginTop: 16 }}>
             <Button
               onClick={() => {
                 setIsAddModalOpen(false);

@@ -22,6 +22,15 @@ import { useToast } from './CustomScaffoldMessage';
 import { useAuth } from '../context/AuthContext';
 import { apiService } from '../services/apiService';
 import { pickImageFromDevice, capturePhotoFromCamera } from '../utils/filePickerUtils';
+import { getGymMembershipPlans } from '../utils/planUtils';
+import { DropdownSelect } from './DropdownSelect';
+import { DatePickerField } from './DatePickerField';
+import {
+  validatePersonName,
+  validatePhone,
+  validateEmail,
+  digitsOnly,
+} from '../utils/validationUtils';
 
 export const DEFAULT_MEMBERSHIP_PLANS = [
   { key: 'monthly', tier: 'Monthly', name: 'Silver (1 Month)', durationDays: 30, price: 1599, features: ['Gym Access', 'Locker Room', 'Floor Guidance'] },
@@ -89,38 +98,11 @@ export const AddWalkInMemberModal = ({
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Load available plans from gym profile or defaults
-  const activePlans = useMemo(() => {
-    if (Array.isArray(gym?.pricingPlans) && gym.pricingPlans.length > 0) {
-      return gym.pricingPlans.map((p, idx) => {
-        const tierName = p.tier || p.name || `Plan ${idx + 1}`;
-        const tierLower = tierName.toLowerCase();
-        let days = 30;
-        let cleanTier = 'Monthly';
-        if (tierLower.includes('annual') || tierLower.includes('year') || (p.duration && p.duration.includes('12'))) {
-          days = 365;
-          cleanTier = 'Annual';
-        } else if (tierLower.includes('half') || (p.duration && p.duration.includes('6'))) {
-          days = 180;
-          cleanTier = 'Half Yearly';
-        } else if (tierLower.includes('quarter') || (p.duration && p.duration.includes('3'))) {
-          days = 90;
-          cleanTier = 'Quarterly';
-        }
-        return {
-          key: p._id || p.id || `plan-${idx}`,
-          tier: cleanTier,
-          name: p.name || tierName,
-          durationDays: p.durationDays || days,
-          price: Number(p.offerPrice || p.price || p.basePrice || 1599),
-          features: Array.isArray(p.features) && p.features.length > 0
-            ? p.features
-            : ['Unlimited Gym Access', 'All Facilities', 'Floor Guidance'],
-        };
-      });
-    }
-    return DEFAULT_MEMBERSHIP_PLANS;
-  }, [gym?.pricingPlans]);
+  // Load available plans from gym profile
+  const activePlans = useMemo(
+    () => getGymMembershipPlans(gym),
+    [gym?.pricingPlans, gym?.customPricingPlans]
+  );
 
   // Selected Plan Object
   const selectedPlanObj = useMemo(() => {
@@ -141,17 +123,28 @@ export const AddWalkInMemberModal = ({
   // Fetch employees/trainers
   const loadTrainers = useCallback(async () => {
     try {
-      const employees = await apiService.getEmployees().catch(() => []);
-      if (Array.isArray(employees)) {
-        const trainers = employees.filter(
-          (e) => (e.role || '').toLowerCase().includes('trainer') || (e.role || '').toLowerCase().includes('coach')
-        );
-        setGymTrainers(trainers.length > 0 ? trainers : employees);
-      }
+      const empRes = await apiService
+        .getEmployees({ gymId: targetGymId, limit: 100 })
+        .catch(() => null);
+      const employees = Array.isArray(empRes)
+        ? empRes
+        : Array.isArray(empRes?.employees)
+          ? empRes.employees
+          : Array.isArray(gym?.trainers)
+            ? gym.trainers
+            : [];
+      const trainers = employees.filter(
+        (e) =>
+          ((e.role || '').toLowerCase().includes('trainer') ||
+            (e.role || '').toLowerCase().includes('coach')) &&
+          e.status !== 'Inactive' &&
+          e.approvalStatus !== 'Rejected'
+      );
+      setGymTrainers(trainers);
     } catch {
       // ignore
     }
-  }, []);
+  }, [targetGymId, gym?.trainers]);
 
   useEffect(() => {
     if (visible) {
@@ -181,18 +174,20 @@ export const AddWalkInMemberModal = ({
   const calculatedTotal = basePlanPrice + trainerFee;
   const effectiveAmount = manualPriceOverride !== '' ? Number(manualPriceOverride) : calculatedTotal;
 
-  // Handle Photo Picker
+  // Handle Photo Picker (Images only: JPG, PNG, WEBP up to 2MB; no PDF)
   const handleSelectPhoto = () => {
-    Alert.alert('Member Profile Photo', 'Upload photo for offline walk-in member', [
+    Alert.alert('Member Profile Photo', 'Only JPG, PNG, or WEBP images up to 2 MB are supported.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Take Photo',
         onPress: async () => {
           try {
-            const photo = await capturePhotoFromCamera();
-            if (photo?.uri) setPhotoUri(photo.uri);
+            const photo = await capturePhotoFromCamera({ maxSizeBytes: 2 * 1024 * 1024 });
+            if (photo?.fileData || photo?.uri) {
+              setPhotoUri(photo.fileData || photo.uri);
+            }
           } catch (e) {
-            console.warn('Camera error:', e.message);
+            showToast({ message: e.message || 'Camera error', isError: true });
           }
         },
       },
@@ -200,10 +195,12 @@ export const AddWalkInMemberModal = ({
         text: 'Choose from Gallery',
         onPress: async () => {
           try {
-            const photo = await pickImageFromDevice();
-            if (photo?.uri) setPhotoUri(photo.uri);
+            const photo = await pickImageFromDevice({ maxSizeBytes: 2 * 1024 * 1024 });
+            if (photo?.fileData || photo?.uri) {
+              setPhotoUri(photo.fileData || photo.uri);
+            }
           } catch (e) {
-            console.warn('Gallery error:', e.message);
+            showToast({ message: e.message || 'Gallery error', isError: true });
           }
         },
       },
@@ -222,20 +219,39 @@ export const AddWalkInMemberModal = ({
     setPaymentMethod('Cash');
     setManualPriceOverride('');
     setNotes('');
+    setErrors({});
+    setTouched({});
+  };
+
+  const [errors, setErrors] = useState({});
+  const [touched, setTouched] = useState({});
+
+  const validateMemberField = (field, val) => {
+    let msg = '';
+    if (field === 'customerName') {
+      msg = validatePersonName(val, 'Customer full name', 2, 100);
+    } else if (field === 'phone') {
+      msg = validatePhone(val);
+    } else if (field === 'email') {
+      msg = String(val ?? '').trim() ? validateEmail(val) : '';
+    }
+    setErrors((prev) => ({ ...prev, [field]: msg }));
+    return msg;
   };
 
   // Submit Registration
   const handleSubmit = async () => {
-    if (!customerName.trim()) {
-      showToast({ message: 'Please enter customer full name.', isError: true });
+    setTouched({ customerName: true, phone: true, email: true });
+    const nameErr = validateMemberField('customerName', customerName);
+    const phoneErr = validateMemberField('phone', phone);
+    const emailErr = validateMemberField('email', email);
+    const firstErr = nameErr || phoneErr || emailErr;
+    if (firstErr) {
+      showToast({ message: firstErr, isError: true });
       return;
     }
 
-    const cleanPhone = phone.replace(/[^\d]/g, '');
-    if (cleanPhone.length < 10) {
-      showToast({ message: 'Please enter a valid 10-digit phone number.', isError: true });
-      return;
-    }
+    const cleanPhone = digitsOnly(phone);
 
     if (!targetGymId) {
       showToast({ message: 'Gym information missing. Please re-login.', isError: true });
@@ -359,7 +375,7 @@ export const AddWalkInMemberModal = ({
                   Member Profile Picture
                 </Text>
                 <Text style={[styles.inputSubNote, { color: isDark ? '#94A3B8' : '#64748B' }]}>
-                  Optional photo for front-desk turnstile verification & member roster card.
+                  Optional photo (JPG, PNG, WEBP up to 2 MB • No PDF).
                 </Text>
                 {photoUri && (
                   <TouchableOpacity onPress={() => setPhotoUri(null)} style={{ marginTop: 6 }}>
@@ -379,15 +395,25 @@ export const AddWalkInMemberModal = ({
                   styles.textInput,
                   {
                     backgroundColor: isDark ? '#141414' : '#F8FAFC',
-                    borderColor: isDark ? AppColors.darkBorder : '#CBD5E1',
+                    borderColor: touched.customerName && errors.customerName ? '#EF4444' : isDark ? AppColors.darkBorder : '#CBD5E1',
                     color: isDark ? '#FFFFFF' : '#0F172A',
                   },
                 ]}
                 placeholder="e.g. Ramesh Kumar"
                 placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
                 value={customerName}
-                onChangeText={setCustomerName}
+                onChangeText={(val) => {
+                  setCustomerName(val);
+                  if (touched.customerName || val.trim()) validateMemberField('customerName', val);
+                }}
+                onBlur={() => {
+                  setTouched((prev) => ({ ...prev, customerName: true }));
+                  validateMemberField('customerName', customerName);
+                }}
               />
+              {touched.customerName && !!errors.customerName && (
+                <Text style={{ fontSize: 11.5, color: '#EF4444', marginTop: 4 }}>{errors.customerName}</Text>
+              )}
             </View>
 
             {/* 3. Phone Number */}
@@ -415,7 +441,7 @@ export const AddWalkInMemberModal = ({
                     {
                       flex: 1,
                       backgroundColor: isDark ? '#141414' : '#F8FAFC',
-                      borderColor: isDark ? AppColors.darkBorder : '#CBD5E1',
+                      borderColor: touched.phone && errors.phone ? '#EF4444' : isDark ? AppColors.darkBorder : '#CBD5E1',
                       color: isDark ? '#FFFFFF' : '#0F172A',
                     },
                   ]}
@@ -424,9 +450,20 @@ export const AddWalkInMemberModal = ({
                   keyboardType="phone-pad"
                   maxLength={10}
                   value={phone}
-                  onChangeText={setPhone}
+                  onChangeText={(val) => {
+                    const clean = digitsOnly(val).slice(0, 10);
+                    setPhone(clean);
+                    if (touched.phone || clean.length > 0) validateMemberField('phone', clean);
+                  }}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, phone: true }));
+                    validateMemberField('phone', phone);
+                  }}
                 />
               </View>
+              {touched.phone && !!errors.phone && (
+                <Text style={{ fontSize: 11.5, color: '#EF4444', marginTop: 4 }}>{errors.phone}</Text>
+              )}
             </View>
 
             {/* 4. Email Address */}
@@ -439,7 +476,7 @@ export const AddWalkInMemberModal = ({
                   styles.textInput,
                   {
                     backgroundColor: isDark ? '#141414' : '#F8FAFC',
-                    borderColor: isDark ? AppColors.darkBorder : '#CBD5E1',
+                    borderColor: touched.email && errors.email ? '#EF4444' : isDark ? AppColors.darkBorder : '#CBD5E1',
                     color: isDark ? '#FFFFFF' : '#0F172A',
                   },
                 ]}
@@ -448,97 +485,39 @@ export const AddWalkInMemberModal = ({
                 keyboardType="email-address"
                 autoCapitalize="none"
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={(val) => {
+                  setEmail(val);
+                  if (touched.email || val.trim()) validateMemberField('email', val);
+                }}
+                onBlur={() => {
+                  setTouched((prev) => ({ ...prev, email: true }));
+                  validateMemberField('email', email);
+                }}
               />
+              {touched.email && !!errors.email && (
+                <Text style={{ fontSize: 11.5, color: '#EF4444', marginTop: 4 }}>{errors.email}</Text>
+              )}
             </View>
 
-            {/* 5. Membership Plan Selector */}
-            <View style={styles.formGroup}>
-              <Text style={[styles.inputLabel, { color: isDark ? '#E2E8F0' : '#1E293B' }]}>
-                Select Membership Plan <Text style={styles.requiredAsterisk}>*</Text>
-              </Text>
-              <View style={styles.planCardsGrid}>
-                {activePlans.map((plan) => {
-                  const isSelected = plan.key === selectedPlanKey;
-                  return (
-                    <TouchableOpacity
-                      key={plan.key}
-                      style={[
-                        styles.planCard,
-                        {
-                          backgroundColor: isSelected
-                            ? isDark
-                              ? 'rgba(0, 56, 130, 0.28)'
-                              : '#EDF4FE'
-                            : isDark
-                            ? '#141414'
-                            : '#F8FAFC',
-                          borderColor: isSelected ? AppColors.primaryColor : isDark ? AppColors.darkBorder : '#E2E8F0',
-                        },
-                      ]}
-                      onPress={() => setSelectedPlanKey(plan.key)}
-                      activeOpacity={0.8}
-                    >
-                      <View style={styles.planCardTop}>
-                        <Text
-                          style={[
-                            styles.planCardTitle,
-                            { color: isSelected ? AppColors.primaryColor : isDark ? '#FFFFFF' : '#0F172A' },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {plan.name}
-                        </Text>
-                        {isSelected && (
-                          <MaterialIcons name="check-circle" size={16} color={AppColors.primaryColor} />
-                        )}
-                      </View>
-                      <Text style={[styles.planCardPrice, { color: isDark ? '#93C5FD' : '#003882' }]}>
-                        ₹{plan.price.toLocaleString('en-IN')}
-                      </Text>
-                      <Text style={[styles.planCardDuration, { color: isDark ? '#94A3B8' : '#64748B' }]}>
-                        {plan.durationDays} Days Access
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              {/* Plan Perks Banner */}
-              <View
-                style={[
-                  styles.perksBanner,
-                  {
-                    backgroundColor: isDark ? 'rgba(0, 56, 130, 0.12)' : '#EDF4FE',
-                    borderColor: isDark ? 'rgba(0, 56, 130, 0.25)' : '#BFDBFE',
-                  },
-                ]}
-              >
-                <Ionicons name="sparkles" size={15} color={AppColors.primaryColor} style={{ marginTop: 1 }} />
-                <Text style={[styles.perksText, { color: isDark ? '#BFDBFE' : '#003882' }]}>
-                  {selectedPlanObj?.features?.join('  •  ')}
-                </Text>
-              </View>
-            </View>
+            {/* 5. Membership Plan Dropdown */}
+            <DropdownSelect
+              label="Select Membership Plan"
+              required
+              value={selectedPlanKey}
+              onSelect={(val) => setSelectedPlanKey(val)}
+              options={activePlans.map((plan) => ({
+                value: plan.key,
+                label: `${plan.name} — ₹${Number(plan.price).toLocaleString('en-IN')}`,
+                subtitle: `${plan.durationDays} Days Access`,
+              }))}
+            />
 
             {/* 6. Start Date & Validity Banner */}
             <View style={styles.formGroup}>
-              <Text style={[styles.inputLabel, { color: isDark ? '#E2E8F0' : '#1E293B' }]}>
-                Membership Start Date
-              </Text>
-              <TextInput
-                style={[
-                  styles.textInput,
-                  {
-                    backgroundColor: isDark ? '#141414' : '#F8FAFC',
-                    borderColor: isDark ? AppColors.darkBorder : '#CBD5E1',
-                    color: isDark ? '#FFFFFF' : '#0F172A',
-                  },
-                ]}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+              <DatePickerField
+                label="Membership Start Date"
                 value={startDate}
-                onChangeText={setStartDate}
+                onChange={setStartDate}
               />
 
               {/* Auto Validity Summary */}
@@ -563,122 +542,32 @@ export const AddWalkInMemberModal = ({
               </View>
             </View>
 
-            {/* 7. Personal Trainer (Optional Add-on) */}
-            <View style={styles.formGroup}>
-              <Text style={[styles.inputLabel, { color: isDark ? '#E2E8F0' : '#1E293B' }]}>
-                Personal Trainer Add-on (Optional)
-              </Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                <TouchableOpacity
-                  style={[
-                    styles.trainerChip,
-                    selectedTrainerId === 'none' && styles.trainerChipActive,
-                    {
-                      backgroundColor: selectedTrainerId === 'none'
-                        ? (isDark ? 'rgba(0, 56, 130, 0.25)' : '#EDF4FE')
-                        : (isDark ? '#141414' : '#F8FAFC'),
-                      borderColor: selectedTrainerId === 'none' ? AppColors.primaryColor : isDark ? AppColors.darkBorder : '#E2E8F0',
-                    },
-                  ]}
-                  onPress={() => setSelectedTrainerId('none')}
-                >
-                  <MaterialIcons
-                    name="fitness-center"
-                    size={16}
-                    color={selectedTrainerId === 'none' ? AppColors.primaryColor : isDark ? '#94A3B8' : '#64748B'}
-                  />
-                  <Text
-                    style={[
-                      styles.trainerChipText,
-                      { color: selectedTrainerId === 'none' ? AppColors.primaryColor : isDark ? '#FFFFFF' : '#0F172A' },
-                    ]}
-                  >
-                    No Trainer (General)
-                  </Text>
-                </TouchableOpacity>
+            {/* 7. Personal Trainer Dropdown */}
+            <DropdownSelect
+              label="Personal Trainer Add-on (Optional)"
+              value={selectedTrainerId}
+              onSelect={(val) => setSelectedTrainerId(val)}
+              options={[
+                { value: 'none', label: 'No Trainer (General Access)', subtitle: 'Standard gym membership' },
+                ...gymTrainers.map((tr) => ({
+                  value: String(tr._id || tr.id || tr.employeeId),
+                  label: tr.name,
+                  subtitle: tr.specialty || tr.specialization || 'Personal Trainer',
+                })),
+              ]}
+            />
 
-                {gymTrainers.map((tr) => {
-                  const trId = String(tr._id || tr.id || tr.employeeId);
-                  const isSelected = selectedTrainerId === trId;
-                  return (
-                    <TouchableOpacity
-                      key={trId}
-                      style={[
-                        styles.trainerChip,
-                        isSelected && styles.trainerChipActive,
-                        {
-                          backgroundColor: isSelected
-                            ? (isDark ? 'rgba(0, 56, 130, 0.25)' : '#EDF4FE')
-                            : (isDark ? '#141414' : '#F8FAFC'),
-                          borderColor: isSelected ? AppColors.primaryColor : isDark ? AppColors.darkBorder : '#E2E8F0',
-                        },
-                      ]}
-                      onPress={() => setSelectedTrainerId(trId)}
-                    >
-                      <MaterialIcons
-                        name="person"
-                        size={16}
-                        color={isSelected ? AppColors.primaryColor : isDark ? '#94A3B8' : '#64748B'}
-                      />
-                      <Text
-                        style={[
-                          styles.trainerChipText,
-                          { color: isSelected ? AppColors.primaryColor : isDark ? '#FFFFFF' : '#0F172A' },
-                        ]}
-                      >
-                        {tr.name} (+₹{trainerFee})
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-
-            {/* 8. Payment Method */}
-            <View style={styles.formGroup}>
-              <Text style={[styles.inputLabel, { color: isDark ? '#E2E8F0' : '#1E293B' }]}>
-                Payment Mode <Text style={styles.requiredAsterisk}>*</Text>
-              </Text>
-              <View style={styles.paymentRow}>
-                {PAYMENT_METHODS.map((method) => {
-                  const isSelected = paymentMethod === method.key;
-                  return (
-                    <TouchableOpacity
-                      key={method.key}
-                      style={[
-                        styles.paymentCard,
-                        {
-                          backgroundColor: isSelected
-                            ? isDark
-                              ? 'rgba(0, 56, 130, 0.25)'
-                              : '#EDF4FE'
-                            : isDark
-                            ? '#141414'
-                            : '#F8FAFC',
-                          borderColor: isSelected ? AppColors.primaryColor : isDark ? AppColors.darkBorder : '#E2E8F0',
-                        },
-                      ]}
-                      onPress={() => setPaymentMethod(method.key)}
-                      activeOpacity={0.8}
-                    >
-                      <MaterialIcons
-                        name={method.icon}
-                        size={20}
-                        color={isSelected ? AppColors.primaryColor : isDark ? '#94A3B8' : '#64748B'}
-                      />
-                      <Text
-                        style={[
-                          styles.paymentCardText,
-                          { color: isSelected ? AppColors.primaryColor : isDark ? '#FFFFFF' : '#0F172A' },
-                        ]}
-                      >
-                        {method.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
+            {/* 8. Payment Method Dropdown */}
+            <DropdownSelect
+              label="Payment Mode"
+              required
+              value={paymentMethod}
+              onSelect={(val) => setPaymentMethod(val)}
+              options={PAYMENT_METHODS.map((m) => ({
+                value: m.key,
+                label: m.label,
+              }))}
+            />
 
             {/* 9. Live Pricing Breakdown Banner */}
             <View
