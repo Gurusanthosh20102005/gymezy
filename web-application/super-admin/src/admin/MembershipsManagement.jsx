@@ -85,8 +85,9 @@ export const MembershipsManagement = () => {
   const [tierFilter, setTierFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState(() => {
     if (urlTab === 'active') return 'Active';
+    if (urlTab === 'expired') return 'Expired';
     if (urlTab === 'expiring') return 'Expiring Soon';
-    if (urlTab === 'switched_cancelled') return 'Switched';
+    if (urlTab === 'switched_cancelled') return 'Switched,Cancelled';
     return 'All';
   });
 
@@ -103,8 +104,9 @@ export const MembershipsManagement = () => {
 
   useEffect(() => {
     if (urlTab === 'active') setStatusFilter('Active');
+    else if (urlTab === 'expired') setStatusFilter('Expired');
     else if (urlTab === 'expiring') setStatusFilter('Expiring Soon');
-    else if (urlTab === 'switched_cancelled') setStatusFilter('Switched');
+    else if (urlTab === 'switched_cancelled') setStatusFilter('Switched,Cancelled');
   }, [urlTab]);
 
   // Modal State for Pass & Attendance Details
@@ -833,6 +835,21 @@ export const MembershipsManagement = () => {
               <Option value="Annual">Annual</Option>
             </Select>
 
+            {/* Active / Expiring Soon Filter inside Active Members */}
+            {urlTab === 'active' && (
+              <Select
+                value={statusFilter}
+                onChange={(val) => {
+                  setStatusFilter(val);
+                  setCurrentPage(1);
+                }}
+                style={{ width: 160 }}
+              >
+                <Option value="Active">All Active</Option>
+                <Option value="Expiring Soon">Expiring Soon</Option>
+              </Select>
+            )}
+
             <Button
               icon={<ReloadOutlined />}
               onClick={() => {
@@ -841,8 +858,9 @@ export const MembershipsManagement = () => {
                 setGymFilter('All');
                 setTierFilter('All');
                 if (urlTab === 'active') setStatusFilter('Active');
+                else if (urlTab === 'expired') setStatusFilter('Expired');
                 else if (urlTab === 'expiring') setStatusFilter('Expiring Soon');
-                else if (urlTab === 'switched_cancelled') setStatusFilter('Switched');
+                else if (urlTab === 'switched_cancelled') setStatusFilter('Switched,Cancelled');
                 else setStatusFilter('All');
                 setCurrentPage(1);
                 setGymSearchText('');

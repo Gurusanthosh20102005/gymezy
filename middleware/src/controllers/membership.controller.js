@@ -963,6 +963,18 @@ export const getAdminAllGymMemberships = async (req, res, next) => {
             { status: 'Active', endDate: { $gte: now, $lte: in30Days } },
           ],
         });
+      } else if (status === 'Expired') {
+        andConditions.push({
+          $or: [
+            { status: 'Expired' },
+            { status: { $in: ['Active', 'Expiring Soon'] }, endDate: { $lt: now } },
+          ],
+        });
+      } else if (status.includes(',')) {
+        const statuses = status.split(',').map((s) => s.trim()).filter(Boolean);
+        if (statuses.length > 0) {
+          andConditions.push({ status: { $in: statuses } });
+        }
       } else {
         andConditions.push({ status });
       }
@@ -1913,6 +1925,16 @@ export const requestSwitchPlan = async (req, res, next) => {
     if (existingPending) {
       throw ApiError.badRequest(
         `A plan switch request (${existingPending.requestId}) is already in review for this membership.`
+      );
+    }
+
+    const activeCancellation = await MembershipCancellation.findOne({
+      membershipId: membership._id,
+      status: { $in: ['PENDING_GYM_APPROVAL', 'PENDING_MEMBER_APPROVAL'] },
+    });
+    if (activeCancellation) {
+      throw ApiError.badRequest(
+        'Cannot switch plans while a cancellation request is in progress.'
       );
     }
 

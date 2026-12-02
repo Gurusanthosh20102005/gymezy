@@ -69,6 +69,17 @@ import { useTheme } from '../../theme/ThemeContext';
 import { apiClient } from '../../services/apiClient';
 import { fetchGyms } from '../../redux/slices/gymSlice';
 import { BANKS, getBankByName } from '../../utils/bankData';
+import {
+  validateEmail,
+  validatePhone,
+  validatePersonName,
+  validateGymName,
+  validateNoEmojiText,
+  validateYearEstablished,
+  validateGstNumber,
+  validatePanNumber,
+  toAntdValidator,
+} from '../../utils/validationUtils';
 
 const { Title, Text, Paragraph } = Typography;
 const { Option } = Select;
@@ -991,7 +1002,9 @@ export const GymDetailsView = ({
           ['Pending Approval', 'Pending', 'On Hold', 'Rejected'].includes(gym?.status);
         const hiddenTabs = new Set(['bookings', 'classes', 'reviews']);
         const resolvedActiveTab =
-          isUnapprovedGym && hiddenTabs.has(activeTab) ? 'overview' : activeTab;
+          (isUnapprovedGym && hiddenTabs.has(activeTab)) || (!isUnapprovedGym && activeTab === 'audit')
+            ? 'overview'
+            : activeTab;
 
         return (
           <Tabs
@@ -2527,8 +2540,8 @@ export const GymDetailsView = ({
                               </Space>
                             </div>
 
-                            <p style={{ margin: 0, fontSize: 13, color: isDarkMode ? '#cbd5e1' : '#334155', fontStyle: 'italic', lineHeight: 1.5 }}>
-                              "{rev.comment}"
+                            <p style={{ margin: 0, fontSize: 13, color: isDarkMode ? '#cbd5e1' : '#334155', lineHeight: 1.5 }}>
+                              {rev.comment}
                             </p>
                           </div>
                         ))}
@@ -2589,7 +2602,7 @@ export const GymDetailsView = ({
               </Card>
             ),
           },
-            ].filter((item) => !(isUnapprovedGym && hiddenTabs.has(item.key)))}
+            ].filter((item) => !(isUnapprovedGym && hiddenTabs.has(item.key)) && !(!isUnapprovedGym && item.key === 'audit'))}
           />
         );
       })()}
@@ -2727,23 +2740,27 @@ export const GymDetailsView = ({
                         <Form.Item
                           name="name"
                           label="Gym Name"
-                          rules={[{ required: true, message: 'Please enter gym name' }]}
+                          rules={[{ required: true, validator: toAntdValidator(validateGymName) }]}
                         >
-                          <Input placeholder="e.g. Super Max Gym" />
+                          <Input placeholder="e.g. Super Max Gym" maxLength={100} />
                         </Form.Item>
                       </Col>
                       <Col xs={24} sm={8}>
-                        <Form.Item name="tagline" label="Tagline / Slogan">
-                          <Input placeholder="e.g. Elevate Your Strength" />
+                        <Form.Item
+                          name="tagline"
+                          label="Tagline / Slogan"
+                          rules={[{ validator: toAntdValidator((v) => validateNoEmojiText(v, 'Tagline / Slogan', 150)) }]}
+                        >
+                          <Input placeholder="e.g. Elevate Your Strength" maxLength={150} />
                         </Form.Item>
                       </Col>
                       <Col xs={24} sm={8}>
                         <Form.Item
                           name="ownerName"
                           label="Owner / Contact Person"
-                          rules={[{ required: true, message: 'Owner name required' }]}
+                          rules={[{ required: true, validator: toAntdValidator((v) => validatePersonName(v, 'Owner / Contact Person', 2, 100)) }]}
                         >
-                          <Input placeholder="Owner full name" />
+                          <Input placeholder="Owner full name" maxLength={100} />
                         </Form.Item>
                       </Col>
                     </Row>
@@ -2752,14 +2769,18 @@ export const GymDetailsView = ({
                         <Form.Item
                           name="phone"
                           label="Phone Number"
-                          rules={[{ required: true, message: 'Phone number required' }]}
+                          rules={[{ required: true, validator: toAntdValidator(validatePhone) }]}
                         >
-                          <Input placeholder="e.g. 9876543210" />
+                          <Input placeholder="e.g. 9876543210" maxLength={16} />
                         </Form.Item>
                       </Col>
                       <Col xs={24} sm={8}>
-                        <Form.Item name="email" label="Official Email" rules={[{ type: 'email', message: 'Enter a valid email' }]}>
-                          <Input placeholder="gym@example.com" />
+                        <Form.Item
+                          name="email"
+                          label="Official Email"
+                          rules={[{ validator: toAntdValidator(validateEmail, { optional: true }) }]}
+                        >
+                          <Input placeholder="gym@example.com" maxLength={254} />
                         </Form.Item>
                       </Col>
                       <Col xs={24} sm={8}>
@@ -2785,7 +2806,11 @@ export const GymDetailsView = ({
                         </Form.Item>
                       </Col>
                       <Col xs={24} sm={6}>
-                        <Form.Item name="yearEstablished" label="Year Established">
+                        <Form.Item
+                          name="yearEstablished"
+                          label="Year Established"
+                          rules={[{ validator: toAntdValidator(validateYearEstablished) }]}
+                        >
                           <Input placeholder="e.g. 2019" maxLength={4} />
                         </Form.Item>
                       </Col>
@@ -2807,8 +2832,12 @@ export const GymDetailsView = ({
                     </Row>
                     <Row gutter={16}>
                       <Col xs={24} sm={12}>
-                        <Form.Item name="aboutText" label="About Gym / Facility Description">
-                          <Input.TextArea rows={2} placeholder="Describe the facility, equipment, and coaching..." />
+                        <Form.Item
+                          name="aboutText"
+                          label="About Gym / Facility Description"
+                          rules={[{ validator: toAntdValidator((v) => validateNoEmojiText(v, 'About Gym / Facility Description', 2000)) }]}
+                        >
+                          <Input.TextArea rows={2} maxLength={2000} placeholder="Describe the facility, equipment, and coaching..." />
                         </Form.Item>
                       </Col>
                       <Col xs={24} sm={6}>
@@ -2816,6 +2845,7 @@ export const GymDetailsView = ({
                           name="gstNumber"
                           label="GST Number"
                           normalize={(val) => (val ? val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15) : '')}
+                          rules={[{ validator: toAntdValidator(validateGstNumber) }]}
                         >
                           <Input maxLength={15} placeholder="15-digit GSTIN (e.g. 33AAAAA0000A1Z5)" />
                         </Form.Item>
@@ -2825,6 +2855,7 @@ export const GymDetailsView = ({
                           name="panNumber"
                           label="PAN Number"
                           normalize={(val) => (val ? val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) : '')}
+                          rules={[{ validator: toAntdValidator(validatePanNumber) }]}
                         >
                           <Input maxLength={10} placeholder="10-digit PAN (e.g. ABCDE1234F)" />
                         </Form.Item>

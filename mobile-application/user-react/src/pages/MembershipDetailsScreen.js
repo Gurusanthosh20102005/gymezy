@@ -988,15 +988,39 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
                 </View>
               )}
 
-              {pendingSwitchRequest.quoteSnapshot?.netAmountToPayPaise != null && (
-                <View style={styles.switchReviewDetailRow}>
-                  <Text style={[styles.switchReviewLabel, { color: colors.subtitle }]}>
-                    Net Amount:
-                  </Text>
-                  <Text style={[styles.switchReviewValue, { color: colors.text, fontWeight: '800' }]}>
-                    ₹{(pendingSwitchRequest.quoteSnapshot.netAmountToPayPaise / 100).toFixed(2)}
-                  </Text>
-                </View>
+              {pendingSwitchRequest.quoteSnapshot?.switchType === 'DOWNGRADE' &&
+              Number(pendingSwitchRequest.quoteSnapshot?.leftoverCreditPaise || 0) > 0 ? (
+                pendingSwitchRequest.quoteSnapshot?.downgradePolicy === 'EXTEND' &&
+                Number(pendingSwitchRequest.quoteSnapshot?.extraDaysAwarded || 0) > 0 ? (
+                  <View style={styles.switchReviewDetailRow}>
+                    <Text style={[styles.switchReviewLabel, { color: colors.subtitle }]}>
+                      Bonus Days Awarded:
+                    </Text>
+                    <Text style={[styles.switchReviewValue, { color: '#00BF62', fontWeight: '800' }]}>
+                      + {pendingSwitchRequest.quoteSnapshot.extraDaysAwarded} Days
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.switchReviewDetailRow}>
+                    <Text style={[styles.switchReviewLabel, { color: colors.subtitle }]}>
+                      Refund Amount:
+                    </Text>
+                    <Text style={[styles.switchReviewValue, { color: '#00BF62', fontWeight: '800' }]}>
+                      ₹{(pendingSwitchRequest.quoteSnapshot.leftoverCreditPaise / 100).toFixed(2)}
+                    </Text>
+                  </View>
+                )
+              ) : (
+                pendingSwitchRequest.quoteSnapshot?.netAmountToPayPaise != null && (
+                  <View style={styles.switchReviewDetailRow}>
+                    <Text style={[styles.switchReviewLabel, { color: colors.subtitle }]}>
+                      Net Amount:
+                    </Text>
+                    <Text style={[styles.switchReviewValue, { color: colors.text, fontWeight: '800' }]}>
+                      ₹{(pendingSwitchRequest.quoteSnapshot.netAmountToPayPaise / 100).toFixed(2)}
+                    </Text>
+                  </View>
+                )
               )}
             </View>
 
@@ -1076,7 +1100,7 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
         <View style={{ marginTop: 16 }}>
           <DigitalQrPassCard
             passId={membership.membershipId || membership.id}
-            customerId={membership.customerId}
+            customerId={membership.userId?.customerId || user?.customerId || membership.customerId}
             otp={pendingSwitchRequest ? null : membership.otp}
             gymName={membership.gymName}
             subtitle={membership.planName}
@@ -1291,7 +1315,41 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
           </View>
         )}
 
-        {cancellationNegotiation && (
+        {cancellationNegotiation &&
+          (membership.status !== 'Cancelled' || cancellationNegotiation.status === 'COMPLETED') && (() => {
+            const isRejected = cancellationNegotiation.status === 'REJECTED_BY_GYM';
+            const isCompleted = cancellationNegotiation.status === 'COMPLETED';
+            const accentColor = isRejected ? '#DC2626' : isCompleted ? '#16A34A' : '#EA580C';
+            const bgColor = isRejected
+              ? (isDark ? 'rgba(239, 68, 68, 0.12)' : '#FEF2F2')
+              : isCompleted
+              ? (isDark ? 'rgba(16, 185, 129, 0.12)' : '#ECFDF5')
+              : (isDark ? 'rgba(234, 88, 12, 0.12)' : '#FFF7ED');
+            const bColor = isRejected
+              ? (isDark ? 'rgba(239, 68, 68, 0.4)' : '#FECACA')
+              : isCompleted
+              ? (isDark ? 'rgba(16, 185, 129, 0.4)' : '#A7F3D0')
+              : (isDark ? 'rgba(234, 88, 12, 0.4)' : '#FED7AA');
+            const iconBg = isRejected
+              ? (isDark ? 'rgba(239, 68, 68, 0.2)' : '#FEE2E2')
+              : isCompleted
+              ? (isDark ? 'rgba(16, 185, 129, 0.2)' : '#D1FAE5')
+              : (isDark ? 'rgba(234, 88, 12, 0.2)' : '#FFEDD5');
+            const bodyColor = isRejected
+              ? (isDark ? '#FCA5A5' : '#7F1D1D')
+              : isCompleted
+              ? (isDark ? '#A7F3D0' : '#065F46')
+              : (isDark ? '#FED7AA' : '#9A3412');
+            const bannerTitle =
+              cancellationNegotiation.status === 'PENDING_MEMBER_APPROVAL'
+                ? 'Refund Offer Received'
+                : isRejected
+                ? 'Rejected By Gym'
+                : isCompleted
+                ? 'Cancellation Completed'
+                : 'Cancellation In Progress';
+
+            return (
           <TouchableOpacity
             onPress={() => setShowNegotiationModal(true)}
             activeOpacity={0.88}
@@ -1304,12 +1362,8 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
                 paddingHorizontal: 16,
                 paddingVertical: 14,
                 borderRadius: 14,
-                backgroundColor: cancellationNegotiation.status === 'REJECTED_BY_GYM'
-                  ? (isDark ? 'rgba(239, 68, 68, 0.12)' : '#FEF2F2')
-                  : (isDark ? 'rgba(234, 88, 12, 0.12)' : '#FFF7ED'),
-                borderColor: cancellationNegotiation.status === 'REJECTED_BY_GYM'
-                  ? (isDark ? 'rgba(239, 68, 68, 0.4)' : '#FECACA')
-                  : (isDark ? 'rgba(234, 88, 12, 0.4)' : '#FED7AA'),
+                backgroundColor: bgColor,
+                borderColor: bColor,
               },
             ]}
           >
@@ -1320,15 +1374,15 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
                 borderRadius: 10,
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: cancellationNegotiation.status === 'REJECTED_BY_GYM'
-                  ? (isDark ? 'rgba(239, 68, 68, 0.2)' : '#FEE2E2')
-                  : (isDark ? 'rgba(234, 88, 12, 0.2)' : '#FFEDD5'),
+                backgroundColor: iconBg,
                 marginRight: 12,
                 marginTop: 1,
               }}
             >
-              {cancellationNegotiation.status === 'REJECTED_BY_GYM' ? (
+              {isRejected ? (
                 <MaterialIcons name="cancel" size={20} color="#DC2626" />
+              ) : isCompleted ? (
+                <MaterialIcons name="check-circle" size={20} color="#16A34A" />
               ) : (
                 <Text style={{ fontSize: 18, lineHeight: 22, fontWeight: '800', color: '#EA580C' }}>₹</Text>
               )}
@@ -1339,22 +1393,18 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
                   style={{
                     fontSize: 12.5,
                     fontWeight: '800',
-                    color: cancellationNegotiation.status === 'REJECTED_BY_GYM' ? '#DC2626' : '#EA580C',
+                    color: accentColor,
                     letterSpacing: 0.2,
                   }}
                 >
-                  {cancellationNegotiation.status === 'PENDING_MEMBER_APPROVAL'
-                    ? 'Refund Offer Received'
-                    : cancellationNegotiation.status === 'REJECTED_BY_GYM'
-                    ? 'Rejected By Gym'
-                    : 'Cancellation In Progress'}
+                  {bannerTitle}
                 </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <Text
                     style={{
                       fontSize: 12,
                       fontWeight: '700',
-                      color: cancellationNegotiation.status === 'REJECTED_BY_GYM' ? '#DC2626' : '#EA580C',
+                      color: accentColor,
                       marginRight: 2,
                     }}
                   >
@@ -1363,7 +1413,7 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
                   <MaterialIcons
                     name="chevron-right"
                     size={16}
-                    color={cancellationNegotiation.status === 'REJECTED_BY_GYM' ? '#DC2626' : '#EA580C'}
+                    color={accentColor}
                   />
                 </View>
               </View>
@@ -1372,9 +1422,7 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
                   fontSize: 13,
                   lineHeight: 18,
                   fontWeight: '500',
-                  color: cancellationNegotiation.status === 'REJECTED_BY_GYM'
-                    ? (isDark ? '#FCA5A5' : '#7F1D1D')
-                    : (isDark ? '#FED7AA' : '#9A3412'),
+                  color: bodyColor,
                 }}
               >
                 {cancellationNegotiation.status === 'PENDING_GYM_APPROVAL'
@@ -1399,13 +1447,21 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
               )}
             </View>
           </TouchableOpacity>
-        )}
+            );
+          })()}
 
         {/* 5. Actions: Upgrade Membership & Cancel Membership */}
-        {(membership.status === 'Active' || membership.status === 'Upcoming') && (
+        {(membership.status === 'Active' || membership.status === 'Upcoming') && (() => {
+          const isCancellationInProgress = Boolean(
+            cancellationNegotiation &&
+              (cancellationNegotiation.status === 'PENDING_GYM_APPROVAL' ||
+                cancellationNegotiation.status === 'PENDING_MEMBER_APPROVAL')
+          );
+
+          return (
           <View style={{ marginTop: 24 }}>
-            {/* Plan Action: Upgrade Plan / Change Plan / Downgrade Plan (Active Only) */}
-            {membership.status === 'Active' && (
+            {/* Plan Action: Upgrade Plan / Change Plan / Downgrade Plan (Active Only, hidden during active cancellation) */}
+            {membership.status === 'Active' && !isCancellationInProgress && (
               pendingSwitchRequest ? (
                 <View
                   style={[
@@ -1450,7 +1506,7 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
             )}
 
             {/* Cancellation Action Button: View Active Negotiation OR Request Cancel */}
-            {cancellationNegotiation && (cancellationNegotiation.status === 'PENDING_GYM_APPROVAL' || cancellationNegotiation.status === 'PENDING_MEMBER_APPROVAL') ? (
+            {isCancellationInProgress ? (
               <TouchableOpacity
                 onPress={() => setShowNegotiationModal(true)}
                 style={[
@@ -1458,7 +1514,7 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
                   {
                     borderColor: cancellationNegotiation.status === 'PENDING_MEMBER_APPROVAL' ? '#F59E0B' : '#3B82F6',
                     backgroundColor: cancellationNegotiation.status === 'PENDING_MEMBER_APPROVAL' ? (isDark ? '#2D2012' : '#FEF3C7') : (isDark ? '#172554' : '#EFF6FF'),
-                    marginTop: 12,
+                    marginTop: 0,
                   },
                 ]}
                 activeOpacity={0.8}
@@ -1509,7 +1565,8 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
               </TouchableOpacity>
             )}
           </View>
-        )}
+          );
+        })()}
       </ScrollView>
 
       {/* ========================================== */}

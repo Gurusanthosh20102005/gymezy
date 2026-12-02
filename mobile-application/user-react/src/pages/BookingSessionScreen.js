@@ -24,6 +24,7 @@ import { SessionBookingFlow, SESSION_CONFIGS } from '../widgets/SessionBookingFl
 import apiService from '../services/apiService';
 import { generateAvailableSlots, generateTrainerAvailableSlots } from '../utils/gymTimingHelper';
 import { getSafeImageUri } from '../utils/mediaUtils';
+import { formatRating } from '../utils/ratingUtils';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -1000,7 +1001,7 @@ export const BookingSessionScreen = ({ route, navigation }) => {
                     {tr.rating ? (
                       <View style={styles.trainerRatingBadge}>
                         <MaterialIcons name="star" size={12} color="#F59E0B" />
-                        <Text style={styles.trainerRatingText}>{tr.rating}</Text>
+                        <Text style={styles.trainerRatingText}>{formatRating(tr.rating)}</Text>
                       </View>
                     ) : null}
                   </View>

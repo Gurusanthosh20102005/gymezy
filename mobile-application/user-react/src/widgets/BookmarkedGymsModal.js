@@ -16,6 +16,7 @@ import { AppColors } from '../theme/appTheme';
 import { bookmarkService } from '../services/bookmarkService';
 import { SkeletonBookmarkRow } from './Skeleton';
 import { getGymCoverImage } from '../utils/mediaUtils';
+import { formatRating } from '../utils/ratingUtils';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 
@@ -64,12 +65,6 @@ export const BookmarkedGymsModal = ({
   const handleGymPress = (gym) => {
     onClose?.();
     navigation?.navigate('GymDetails', { gym });
-  };
-
-  const formatRating = (val) => {
-    const num = Number(val);
-    if (Number.isNaN(num) || num <= 0) return 'No ratings';
-    return num.toFixed(1);
   };
 
   return (

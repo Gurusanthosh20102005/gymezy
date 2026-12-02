@@ -54,6 +54,7 @@ const GYM_TAB_NAMES = {
 const MEMBERSHIP_TAB_NAMES = {
   all: 'All Memberships',
   active: 'Active Members',
+  expired: 'Expired',
   expiring: 'Expiring Soon',
   switched_cancelled: 'Switched / Cancelled',
 };

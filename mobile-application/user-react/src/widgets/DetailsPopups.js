@@ -14,6 +14,7 @@ import { MaterialIcons, Ionicons, MaterialCommunityIcons } from '@expo/vector-ic
 import { useTheme } from '../theme/ThemeContext';
 import { AppColors } from '../theme/appTheme';
 import { formatTimeAgo } from '../utils/dateUtils';
+import { formatRating } from '../utils/ratingUtils';
 import {
   getSafeImageUri,
   DEFAULT_TRAINER_AVATAR,
@@ -283,21 +284,29 @@ export const TrainersPopup = ({ visible, onClose, trainers = [], onTrainerTap })
             />
             <View style={styles.trainerInfo}>
               <Text style={[styles.trainerName, { color: colors.text }]}>{trainer.name}</Text>
-              <View style={styles.trainerMetaRow}>
-                <Text style={[styles.trainerExp, { color: colors.subtitle }]}>
-                  {trainer.experienceYears} Yrs Exp.
-                </Text>
-                <Text style={[styles.dotSep, { color: colors.subtitle }]}>•</Text>
-                <View style={styles.specialtyBadge}>
-                  <Text style={styles.specialtyText}>{trainer.specialty}</Text>
+              {(Number(trainer.experienceYears) > 0 || Boolean(trainer.specialty?.trim())) && (
+                <View style={styles.trainerMetaRow}>
+                  {Number(trainer.experienceYears) > 0 && (
+                    <Text style={[styles.trainerExp, { color: colors.subtitle }]}>
+                      {trainer.experienceYears} Yrs Exp.
+                    </Text>
+                  )}
+                  {Number(trainer.experienceYears) > 0 && Boolean(trainer.specialty?.trim()) && (
+                    <Text style={[styles.dotSep, { color: colors.subtitle }]}>•</Text>
+                  )}
+                  {Boolean(trainer.specialty?.trim()) && (
+                    <View style={styles.specialtyBadge}>
+                      <Text style={styles.specialtyText}>{trainer.specialty}</Text>
+                    </View>
+                  )}
                 </View>
-              </View>
+              )}
               <View style={styles.ratingRow}>
                 {trainer.rating !== undefined && trainer.rating !== null && Number(trainer.rating) > 0 ? (
                   <>
                     <MaterialIcons name="star" size={14} color="#F59E0B" />
                     <Text style={[styles.ratingVal, { color: colors.text }]}>
-                      {trainer.rating}
+                      {formatRating(trainer.rating)}
                       {trainer.reviewsCount ? ` (${trainer.reviewsCount})` : ''}
                     </Text>
                   </>
@@ -395,9 +404,11 @@ export const TrainerReviewsPopup = ({ visible, onClose, trainer, reviews = [], o
           />
           <View style={styles.largeTrainerInfo}>
             <Text style={[styles.largeTrainerName, { color: colors.text }]}>{trainer.name}</Text>
-            <Text style={[styles.trainerSpecText, { color: colors.subtitle }]}>
-              {trainer.specialty || trainer.specialization || 'Trainer'} Specialist
-            </Text>
+            {Boolean((trainer.specialty || trainer.specialization || '').trim()) && (
+              <Text style={[styles.trainerSpecText, { color: colors.subtitle }]}>
+                {trainer.specialty || trainer.specialization}
+              </Text>
+            )}
             {Boolean(experienceText) && (
               <Text style={[styles.trainerExpText, { color: colors.subtitle }]}>
                 {experienceText} Experience
@@ -408,7 +419,7 @@ export const TrainerReviewsPopup = ({ visible, onClose, trainer, reviews = [], o
                 <>
                   <MaterialIcons name="star" size={14} color="#F59E0B" />
                   <Text style={[styles.ratingVal, { color: colors.text }]}>
-                    {trainer.rating}
+                    {formatRating(trainer.rating)}
                     {trainer.reviewsCount ? ` (${trainer.reviewsCount} Reviews)` : ''}
                   </Text>
                 </>
@@ -851,7 +862,9 @@ const styles = StyleSheet.create({
   },
   trainerInfo: {
     flex: 1,
+    minWidth: 0,
     marginLeft: 15,
+    marginRight: 8,
   },
   trainerName: {
     fontSize: 16,
@@ -859,7 +872,9 @@ const styles = StyleSheet.create({
   },
   trainerMetaRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    rowGap: 4,
     marginTop: 4,
   },
   trainerExp: {
@@ -873,6 +888,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
+    flexShrink: 1,
   },
   specialtyText: {
     color: AppColors.accentColor,

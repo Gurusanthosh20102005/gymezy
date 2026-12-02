@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import {
   useFonts,
   Outfit_400Regular,
@@ -36,7 +36,22 @@ const linking = {
 };
 
 const MainApp = () => {
-  const { isDark } = useTheme();
+  const { isDark, colors } = useTheme();
+
+  const navigationTheme = useMemo(() => {
+    const base = isDark ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: colors.primary,
+        background: colors.background,
+        card: colors.card,
+        text: colors.text,
+        border: colors.border,
+      },
+    };
+  }, [isDark, colors]);
 
   useEffect(() => {
     notificationService.requestNotificationPermission();
@@ -49,7 +64,7 @@ const MainApp = () => {
         backgroundColor="transparent"
         translucent
       />
-      <NavigationContainer linking={linking}>
+      <NavigationContainer theme={navigationTheme} linking={linking}>
         <AppNavigator />
       </NavigationContainer>
     </>

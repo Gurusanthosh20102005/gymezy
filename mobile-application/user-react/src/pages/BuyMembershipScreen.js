@@ -27,6 +27,7 @@ import { paymentService } from '../services/paymentService';
 import { apiService } from '../services/apiService';
 import { gymService } from '../services/gymService';
 import { getSafeImageUri, DEFAULT_TRAINER_AVATAR } from '../utils/mediaUtils';
+import { formatRating } from '../utils/ratingUtils';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -588,12 +589,12 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
 
       const generatedId = result?.membershipId || `MEM00${Math.floor(100 + Math.random() * 900)}`;
       const uniqueDocId = result?._id ? String(result._id) : `mem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-      const customerDisplayName = user?.fullName || user?.name || user?.email || user?.phone || 'Member';
+      const resolvedCustomerId = result?.userId?.customerId || result?.customerId || user?.customerId || '—';
       const newMembership = {
         id: uniqueDocId,
         membershipId: generatedId,
         _id: uniqueDocId,
-        customerId: customerDisplayName,
+        customerId: resolvedCustomerId,
         gymId: result?.gymId?._id || result?.gymId || gym?._id || gym?.id || gym?.partnerId,
         gym: gym || result?.gymId || null,
         gymName: gym.name,
@@ -1039,7 +1040,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
                       <View style={styles.trainerStatsRow}>
                         <MaterialIcons name="star" size={14} color="#F59E0B" />
                         <Text style={[styles.trainerRatingScore, { color: textColor }]}>
-                          {t.rating} ({t.reviews})
+                          {formatRating(t.rating, '0.0')} ({t.reviews})
                         </Text>
                         <Text style={styles.trainerPriceText}>₹{Math.round(tFee)} / {selectedPlanName}</Text>
                       </View>
@@ -1205,16 +1206,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
           <View>
             {!hasRealTrainer ? (
               <View>
-                <Text style={[styles.labelSmall, { color: subtitleColor }]}>Membership Plan</Text>
-                <Text style={[styles.planBigTitle, { color: textColor }]}>
-                  {plans[selectedPlan]?.isCustom ? selectedPlanName : `${selectedPlanName} Plan`}
-                </Text>
-                <Text style={styles.planBigPrice}>₹{Math.round(planPrice)}</Text>
-                <Text style={[styles.planBigDuration, { color: subtitleColor }]}>
-                  Valid for {plans[selectedPlan]?.duration}
-                </Text>
-
-                <Text style={[styles.sectionSubtitle, { color: textColor, marginTop: 24 }]}>
+                <Text style={[styles.sectionSubtitle, { color: textColor, marginTop: 4 }]}>
                   Membership Summary
                 </Text>
                 <View style={[styles.receiptCard, { backgroundColor: cardColor, borderColor: borderColor, marginTop: 10 }]}>

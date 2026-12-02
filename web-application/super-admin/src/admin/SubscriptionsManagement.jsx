@@ -160,17 +160,24 @@ export const SubscriptionsManagement = () => {
         'Next Billing Date',
       ];
 
-      const rows = list.map((p) => [
-        p.gymId || p.partnerId || '',
-        p.name || '',
-        p.location || '',
-        p.plan || '',
-        p.billingPeriod || '',
-        p.status || '',
-        p.price || '',
-        p.autoRenewal ? 'Yes' : 'No',
-        p.nextBilling || '—',
-      ]);
+      const rows = list.map((p) => {
+        const autoRenewEnabled =
+          p.autoRenewal === true ||
+          String(p.autoRenewal || '').toLowerCase() === 'enabled' ||
+          String(p.autoRenewal || '').toLowerCase() === 'yes';
+
+        return [
+          p.gymId || p.partnerId || '',
+          p.gymName || p.name || '',
+          p.gymLocation || p.location || '',
+          p.subscriptionType || p.plan || '',
+          p.subscriptionPeriod || p.billingPeriod || '',
+          p.status || '',
+          p.billingAmount || p.price || '',
+          autoRenewEnabled ? 'Yes' : 'No',
+          p.nextBillingDate || p.nextBilling || '—',
+        ];
+      });
 
       downloadCSV(fileName, headers, rows);
       message.success(`Successfully exported ${list.length} subscription records to ${fileName}.csv`);
@@ -560,8 +567,6 @@ export const SubscriptionsManagement = () => {
           >
             <Option value="all">All Status</Option>
             <Option value="Active">Active</Option>
-            <Option value="On Hold">On Hold</Option>
-            <Option value="Pending Approval">Pending Approval</Option>
             <Option value="Expiring Soon">Expiring Soon</Option>
             <Option value="Cancelled">Cancelled</Option>
           </Select>

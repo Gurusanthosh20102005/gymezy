@@ -1,18 +1,50 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useColorScheme } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppTheme, AppColors } from './appTheme';
+
+const THEME_STORAGE_KEY = 'gymezy_theme_mode';
+const VALID_THEME_MODES = new Set(['system', 'light', 'dark']);
 
 const ThemeContext = createContext();
 
 export const ThemeProvider = ({ children }) => {
   const systemColorScheme = useColorScheme();
-  const [themeMode, setThemeMode] = useState('system'); // 'light', 'dark', 'system'
+  const [themeMode, setThemeModeState] = useState('system'); // 'light', 'dark', 'system'
+
+  useEffect(() => {
+    let mounted = true;
+    const loadThemeMode = async () => {
+      try {
+        const savedMode = await AsyncStorage.getItem(THEME_STORAGE_KEY);
+        if (mounted && savedMode && VALID_THEME_MODES.has(savedMode)) {
+          setThemeModeState(savedMode);
+        }
+      } catch {
+        // Fallback to system default if storage read fails
+      }
+    };
+    loadThemeMode();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const setThemeMode = useCallback(async (mode) => {
+    const nextMode = VALID_THEME_MODES.has(mode) ? mode : 'system';
+    setThemeModeState(nextMode);
+    try {
+      await AsyncStorage.setItem(THEME_STORAGE_KEY, nextMode);
+    } catch {
+      // Non-fatal persistence failure
+    }
+  }, []);
 
   const isDark = themeMode === 'system' ? systemColorScheme === 'dark' : themeMode === 'dark';
 
-  const toggleTheme = () => {
-    setThemeMode((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  };
+  const toggleTheme = useCallback(() => {
+    void setThemeMode(isDark ? 'light' : 'dark');
+  }, [isDark, setThemeMode]);
 
   const colors = {
     background: AppTheme.getBackgroundColor(isDark),

@@ -10,7 +10,6 @@ import {
   Table,
   Tag,
   Modal,
-  Form,
   Pagination,
   Space,
   message,
@@ -22,7 +21,6 @@ import {
   SearchOutlined,
   DownloadOutlined,
   EyeOutlined,
-  EditOutlined,
   ArrowLeftOutlined,
   CalendarOutlined,
   CheckCircleOutlined,
@@ -92,10 +90,7 @@ export const CustomersManagement = () => {
     setCurrentPage(1);
   }, [debouncedSearchQuery]);
 
-  // Modal State
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [editForm] = Form.useForm();
+
 
   // Modal State for Booking & Gym Details
   const [selectedBooking, setSelectedBooking] = useState(null);
@@ -214,30 +209,7 @@ export const CustomersManagement = () => {
     }
   };
 
-  // Handle Edit Customer Submit
-  const handleEditCustomerSubmit = async (values) => {
-    if (!selectedCustomer) return;
-    setIsSubmitting(true);
-    try {
-      const targetId = selectedCustomer.id || selectedCustomer._id;
-      await customerService.updateCustomer(targetId, {
-        fullName: values.name,
-        name: values.name,
-        email: values.email,
-        phone: values.phone,
-        status: values.status,
-      });
-      message.success('Customer details updated successfully!');
-      setIsEditModalOpen(false);
-      await fetchCustomers(currentPage, searchQuery, statusFilter, roleFilter);
-      const updated = await customerService.getCustomerById(targetId);
-      if (updated) setSelectedCustomer(updated);
-    } catch (err) {
-      message.error(err.message || 'Failed to update customer');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+
 
   // Server-Side Export Modal & Execution
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -778,23 +750,6 @@ export const CustomersManagement = () => {
               >
                 {selectedCustomer.status === 'Active' ? 'Deactivate' : 'Activate'}
               </Button>
-
-              <Button
-                size="middle"
-                icon={<EditOutlined />}
-                onClick={() => {
-                  editForm.setFieldsValue({
-                    name: selectedCustomer.name,
-                    phone: selectedCustomer.phone,
-                    email: selectedCustomer.email,
-                    status: selectedCustomer.status,
-                  });
-                  setIsEditModalOpen(true);
-                }}
-                style={{ borderRadius: 'var(--radius-base)', fontWeight: 500 }}
-              >
-                Edit
-              </Button>
             </div>
           </div>
         </Card>
@@ -981,39 +936,6 @@ export const CustomersManagement = () => {
             />
           )}
         </Card>
-
-        {/* EDIT CUSTOMER MODAL */}
-        <Modal
-          title={<span style={{ fontWeight: 800 }}>Edit Customer Details</span>}
-          open={isEditModalOpen}
-          onCancel={() => setIsEditModalOpen(false)}
-          footer={null}
-          centered
-        >
-          <Form form={editForm} layout="vertical" onFinish={handleEditCustomerSubmit} style={{ marginTop: 16 }}>
-            <Form.Item label="Customer Full Name" name="name" rules={[{ required: true, message: 'Enter name' }]}>
-              <Input />
-            </Form.Item>
-            <Form.Item label="Phone Number" name="phone" rules={[{ required: true, message: 'Enter phone' }]}>
-              <Input />
-            </Form.Item>
-            <Form.Item label="Email ID" name="email" rules={[{ required: true, type: 'email', message: 'Enter valid email' }]}>
-              <Input />
-            </Form.Item>
-            <Form.Item label="Status" name="status" rules={[{ required: true }]}>
-              <Select>
-                <Option value="Active">Active</Option>
-                <Option value="Inactive">Inactive</Option>
-              </Select>
-            </Form.Item>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 24 }}>
-              <Button onClick={() => setIsEditModalOpen(false)}>Cancel</Button>
-              <Button type="primary" htmlType="submit" loading={isSubmitting} style={{ backgroundColor: '#4f46e5' }}>
-                Save Changes
-              </Button>
-            </div>
-          </Form>
-        </Modal>
       </div>
     );
   }

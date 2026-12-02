@@ -39,6 +39,7 @@ import {
   DEFAULT_TRAINER_AVATAR,
   DEFAULT_USER_AVATAR,
 } from '../utils/mediaUtils';
+import { formatRating } from '../utils/ratingUtils';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -303,7 +304,15 @@ export const GymDetailsScreen = ({ route, navigation }) => {
   const isSingleSessionEnabled = gym?.singleSessionBookingEnabled !== false;
   const sessionPrice = Math.round(gym.singleSessionPrice || gym.pricePerSession || 199);
   const gymDistance = gym.distance !== undefined && gym.distance !== null ? `${gym.distance} km` : 'Near You';
-  const badgeText = typeof gym.badgeText === 'string' && gym.badgeText.trim().length > 0 ? gym.badgeText : 'Verified Gym';
+  const isSuperAdminVerified =
+    String(gym?.approvalStatus || '').toLowerCase() === 'approved' ||
+    gym?.isVerified === true;
+  const customBadgeText =
+    typeof gym.badgeText === 'string' ? gym.badgeText.trim() : '';
+  const showExtraBadge =
+    customBadgeText.length > 0 &&
+    customBadgeText.toLowerCase() !== 'verified' &&
+    customBadgeText.toLowerCase() !== 'verified gym';
 
   const toggleBookmark = async () => {
     const next = await bookmarkService.toggleBookmark(gym);
@@ -542,25 +551,41 @@ export const GymDetailsScreen = ({ route, navigation }) => {
 
         {/* 2. GYM HEADER & LOCATION */}
         <View style={styles.bodyContent}>
-          {/* Gym Title & Verification */}
+          {/* Gym Title */}
           <View style={styles.titleRow}>
             <Text style={[styles.gymTitle, { color: textColor }]}>{gym.name}</Text>
-            <View style={styles.openNowBadge}>
-              <View style={styles.openNowDot} />
-              <Text style={styles.openNowText}>Open Now</Text>
-            </View>
           </View>
 
-          {/* Subtitle Location & Verified Gym */}
-          <View style={styles.subtitleRow}>
+          {/* Subtitle Location */}
+          <View
+            style={[
+              styles.subtitleRow,
+              { marginBottom: isSuperAdminVerified || showExtraBadge ? 6 : 16 },
+            ]}
+          >
             <MaterialIcons name="location-on" size={15} color={subtitleColor} />
             <Text style={[styles.locationText, { color: subtitleColor }]}>
               {locationDisplayText}
             </Text>
-            <Text style={[styles.bulletText, { color: subtitleColor }]}>•</Text>
-            <MaterialIcons name="verified" size={15} color="#00BF62" />
-            <Text style={styles.verifiedText}>{badgeText}</Text>
           </View>
+
+          {/* Super Admin Verified & Rating Badge Row */}
+          {(isSuperAdminVerified || showExtraBadge) && (
+            <View style={styles.badgesRow}>
+              {isSuperAdminVerified && (
+                <View style={styles.inlineBadgeItem}>
+                  <MaterialIcons name="verified" size={15} color="#00BF62" />
+                  <Text style={styles.verifiedText}>Verified</Text>
+                </View>
+              )}
+              {showExtraBadge && (
+                <View style={styles.inlineBadgeItem}>
+                  <MaterialIcons name="workspace-premium" size={15} color="#F59E0B" />
+                  <Text style={[styles.verifiedText, { color: '#D97706' }]}>{customBadgeText}</Text>
+                </View>
+              )}
+            </View>
+          )}
 
           {/* 3. HORIZONTAL SCROLLING QUICK METRICS BADGES */}
           <ScrollView
@@ -890,15 +915,17 @@ export const GymDetailsScreen = ({ route, navigation }) => {
                       >
                         {tr.name}
                       </Text>
-                      <Text style={[styles.trainerExp, { color: subtitleColor }]}>
-                        {tr.experienceYears || 1} Yrs Exp.
-                      </Text>
+                      {Number(tr.experienceYears) > 0 && (
+                        <Text style={[styles.trainerExp, { color: subtitleColor }]}>
+                          {tr.experienceYears} Yrs Exp.
+                        </Text>
+                      )}
                       <View style={styles.trainerRatingRow}>
                         {tr.rating !== undefined && tr.rating !== null && Number(tr.rating) > 0 ? (
                           <>
                             <MaterialIcons name="star" size={12} color="#F59E0B" />
                             <Text style={[styles.trainerRatingText, { color: textColor }]}>
-                              {tr.rating}
+                              {formatRating(tr.rating)}
                             </Text>
                           </>
                         ) : (
@@ -1290,32 +1317,23 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.4,
     flex: 1,
-    marginRight: 10,
-  },
-  openNowBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0, 191, 98, 0.12)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  openNowDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#00BF62',
-    marginRight: 5,
-  },
-  openNowText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#00BF62',
   },
   subtitleRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     marginBottom: 16,
+  },
+  badgesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 16,
+  },
+  inlineBadgeItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   locationText: {
     fontSize: 13,

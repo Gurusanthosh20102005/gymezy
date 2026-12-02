@@ -8,6 +8,8 @@ export const SECTION_CATEGORIES = [
   'hiit',
   'pilates',
   'boxing',
+  'kickboxing',
+  'dance',
   'other',
 ];
 

@@ -207,10 +207,13 @@ export class ProrationEngine {
   /**
    * Generate sequential Switch Request ID formatted as REQ_SW_{seq}
    */
-  static async generateRequestId(gymId) {
-    const seqKey = `switch_req_${gymId}`;
-    const seq = await Counter.getNextSequence(seqKey);
-    return `REQ_SW_${String(seq).padStart(3, '0')}`;
+  static async generateRequestId() {
+    let requestId;
+    do {
+      const seq = await Counter.getNextSequence('switch_req_global');
+      requestId = `REQ_SW_${String(seq).padStart(3, '0')}`;
+    } while (await MembershipSwitchRequest.exists({ requestId }));
+    return requestId;
   }
 
   /**
