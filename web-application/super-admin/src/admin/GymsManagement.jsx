@@ -669,7 +669,7 @@ export const GymsManagement = () => {
                 : updatedGym
             );
             message.success(`Status updated to ${status}`);
-            dispatch(fetchGyms({ force: true }));
+            loadGyms();
           } catch (err) {
             message.error(err || 'Failed to update status');
           }
@@ -1509,15 +1509,24 @@ export const GymsManagement = () => {
                 },
               },
               {
-                title: 'Plan Status',
-                dataIndex: 'subscriptionStatus',
-                key: 'subscriptionStatus',
+                title: 'Status',
+                dataIndex: 'status',
+                key: 'status',
                 width: 120,
-                render: (status) => (
-                  <Tag color={status === 'Active' || !status ? 'green' : 'red'} style={{ fontWeight: 600 }}>
-                    {status || 'Active'}
-                  </Tag>
-                ),
+                render: (status) => {
+                  const resolved = status || 'Active';
+                  const color =
+                    resolved === 'Active'
+                      ? 'green'
+                      : resolved === 'Inactive'
+                      ? 'orange'
+                      : 'red';
+                  return (
+                    <Tag color={color} style={{ fontWeight: 600 }}>
+                      {resolved}
+                    </Tag>
+                  );
+                },
               },
               {
                 title: 'Action',

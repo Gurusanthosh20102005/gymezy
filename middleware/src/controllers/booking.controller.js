@@ -19,6 +19,7 @@ import { issueCreditNote } from '../services/gstInvoice.service.js';
 import { notifyUser } from '../services/notification.service.js';
 import { Banner } from '../models/banner.model.js';
 import { computeBannerDiscount } from '../services/bannerOffer.service.js';
+import { validateAndComputeCoupon, redeemCouponAtomically } from '../services/coupon.service.js';
 
 /**
  * Resolve User ID from token or request body
@@ -411,10 +412,11 @@ export const createBooking = asyncHandler(async (req, res) => {
   const fallbackSessionSubtotal = (resolvedDuration * baseDayPrice) + (resolvedDuration * trainerDailyFee);
 
   const subtotalVal = Number(pricing?.subtotal ?? amount ?? (section ? section.cost : fallbackSessionSubtotal));
-  let discountVal = Number(pricing?.discount ?? 0);
+  const baseOnly = section ? Number(section.cost || 0) : (resolvedDuration * baseDayPrice);
+  let discountVal = 0;
+  let bannerDiscountVal = 0;
   if (req.body?.bannerId && mongoose.Types.ObjectId.isValid(req.body.bannerId)) {
     const banner = await Banner.findById(req.body.bannerId).lean();
-    const baseOnly = section ? Number(section.cost || 0) : (resolvedDuration * baseDayPrice);
     const offerRes = computeBannerDiscount({
       basePrice: baseOnly,
       targetType: section ? 'GROUP_CLASS' : 'SINGLE_SESSION',
@@ -423,9 +425,25 @@ export const createBooking = asyncHandler(async (req, res) => {
     });
     if (offerRes.applied) {
       discountVal = offerRes.discountAmount;
+      bannerDiscountVal = offerRes.discountAmount;
     }
   }
-  const totalVal = Math.max(1, Number(pricing?.totalAmount ?? (subtotalVal - discountVal)));
+  let appliedCoupon = null;
+  if (req.body?.couponCode) {
+    const couponRes = await validateAndComputeCoupon({
+      code: req.body.couponCode,
+      gymId: gym._id,
+      userId: resolvedUser,
+      targetType: section ? 'GROUP_CLASS' : 'GYM_SESSION',
+      baseAmount: baseOnly,
+      bannerDiscountAmount: bannerDiscountVal,
+    });
+    if (couponRes.applied) {
+      discountVal = couponRes.discountAmount;
+      appliedCoupon = couponRes;
+    }
+  }
+  const totalVal = Math.max(1, subtotalVal - discountVal);
 
   const now = new Date();
   const startDay = new Date(resolvedStartDate);
@@ -512,6 +530,7 @@ export const createBooking = asyncHandler(async (req, res) => {
     pricing: {
       subtotal: Math.max(0, subtotalVal),
       discount: Math.max(0, discountVal),
+      couponCode: appliedCoupon?.couponCode || null,
       totalAmount: Math.max(0, totalVal),
       currency: pricing?.currency || 'INR',
     },
@@ -535,6 +554,18 @@ export const createBooking = asyncHandler(async (req, res) => {
       await debitedWallet.save();
     }
     throw error;
+  }
+
+  if (appliedCoupon) {
+    await redeemCouponAtomically({
+      couponId: appliedCoupon.couponId,
+      gymId: gym._id,
+      userId: resolvedUser,
+      orderType: 'BOOKING',
+      referenceId: newBooking._id,
+      code: appliedCoupon.couponCode,
+      discountAmount: appliedCoupon.discountAmount,
+    });
   }
 
   // Synchronize section enrolledCount strictly from real active bookings

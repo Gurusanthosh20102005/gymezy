@@ -1336,14 +1336,6 @@ export const HomeScreen = ({ navigation }) => {
                       >
                         {gym.name}
                       </Text>
-                      <Text style={[styles.cardPerSessionPrice, { color: colors.text }]}>
-                        ₹{priceDisplayMode === 'membership' || gym.singleSessionBookingEnabled === false
-                          ? (gym.monthlyPrice || gym.membershipPrice || (gym.singleSessionPrice || 199) * 10).toFixed(0)
-                          : (gym.singleSessionPrice || gym.pricePerSession || 199).toFixed(0)}
-                        <Text style={[styles.cardPerSessionSub, { color: colors.subtitle }]}>
-                          {priceDisplayMode === 'membership' || gym.singleSessionBookingEnabled === false ? ' /mo' : ' /session'}
-                        </Text>
-                      </Text>
                     </View>
 
                     <Text

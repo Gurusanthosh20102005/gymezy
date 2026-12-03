@@ -296,7 +296,9 @@ export const TrainersPopup = ({ visible, onClose, trainers = [], onTrainerTap })
                   )}
                   {Boolean(trainer.specialty?.trim()) && (
                     <View style={styles.specialtyBadge}>
-                      <Text style={styles.specialtyText}>{trainer.specialty}</Text>
+                      <Text style={styles.specialtyText} numberOfLines={1} ellipsizeMode="tail">
+                        {trainer.specialty}
+                      </Text>
                     </View>
                   )}
                 </View>
@@ -889,6 +891,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 6,
     flexShrink: 1,
+    maxWidth: '100%',
   },
   specialtyText: {
     color: AppColors.accentColor,

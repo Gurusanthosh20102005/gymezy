@@ -10,6 +10,7 @@ import { Invoice } from '../models/invoice.model.js';
 import { getPlatformConfig } from '../models/platformConfig.model.js';
 import { Banner } from '../models/banner.model.js';
 import { computeBannerDiscount } from '../services/bannerOffer.service.js';
+import { validateAndComputeCoupon } from '../services/coupon.service.js';
 import { ProrationEngine } from '../services/proration.service.js';
 import {
   calculateCheckoutTaxSplit,
@@ -101,6 +102,7 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
     }
 
     let effectiveBasePrice = resolvedPlan.basePrice;
+    let bannerDiscountAmount = 0;
     if (payload.bannerId && mongoose.Types.ObjectId.isValid(payload.bannerId)) {
       const banner = await Banner.findById(payload.bannerId).lean();
       const offerRes = computeBannerDiscount({
@@ -111,6 +113,19 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
         banner,
       });
       effectiveBasePrice = offerRes.finalBasePrice;
+      bannerDiscountAmount = offerRes.discountAmount;
+    }
+
+    if (payload.couponCode) {
+      const couponRes = await validateAndComputeCoupon({
+        code: payload.couponCode,
+        gymId: gym._id,
+        userId,
+        targetType: 'MEMBERSHIP',
+        baseAmount: resolvedPlan.basePrice,
+        bannerDiscountAmount,
+      });
+      effectiveBasePrice = couponRes.finalBasePrice;
     }
 
     const totalPaise = Math.round((effectiveBasePrice + trainerFee) * 100);
@@ -147,6 +162,7 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
       description = daysCount > 1 ? `Gym Access (${daysCount} Days)` : 'Gym Access (Single Session)';
     }
     let effectiveBaseSubtotal = baseOnlySubtotal;
+    let bannerDiscountAmount = 0;
     if (payload.bannerId && mongoose.Types.ObjectId.isValid(payload.bannerId)) {
       const banner = await Banner.findById(payload.bannerId).lean();
       const offerRes = computeBannerDiscount({
@@ -156,6 +172,18 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
         banner,
       });
       effectiveBaseSubtotal = offerRes.finalBasePrice;
+      bannerDiscountAmount = offerRes.discountAmount;
+    }
+    if (payload.couponCode) {
+      const couponRes = await validateAndComputeCoupon({
+        code: payload.couponCode,
+        gymId: gym._id,
+        userId,
+        targetType: payload.sectionId ? 'GROUP_CLASS' : 'GYM_SESSION',
+        baseAmount: baseOnlySubtotal,
+        bannerDiscountAmount,
+      });
+      effectiveBaseSubtotal = couponRes.finalBasePrice;
     }
     const baseSubtotal = effectiveBaseSubtotal + trainerSubtotal;
     const totalPaise = Math.round(Math.max(0, baseSubtotal) * 100);

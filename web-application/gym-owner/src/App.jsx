@@ -13,6 +13,7 @@ import GymProfileManagement from './owner/components/GymProfileManagement';
 import SectionsManagement from './owner/components/SectionsManagement';
 import TransactionsManagement from './owner/components/TransactionsManagement';
 import ReviewsManagement from './owner/components/ReviewsManagement';
+import CouponsManagement from './owner/components/CouponsManagement';
 
 export function App() {
   return (
@@ -41,6 +42,7 @@ export function App() {
           <Route path="employees" element={<EmployeeManagement />} />
           <Route path="staff" element={<EmployeeManagement />} />
           <Route path="reviews" element={<ReviewsManagement />} />
+          <Route path="coupons" element={<CouponsManagement />} />
           <Route path="settings" element={<GymProfileManagement />} />
           <Route path="profile" element={<GymProfileManagement />} />
         </Route>

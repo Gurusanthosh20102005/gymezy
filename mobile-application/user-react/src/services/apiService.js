@@ -2,8 +2,8 @@ import { NativeModules } from 'react-native';
 import { getCloudApiUrl, ACTIVE_ENV, ENV_TARGETS } from '../config/envConfig';
 
 const BACKEND_PORT = 5001;
-const CURRENT_MAC_IP = '192.168.0.102';
-const LOCAL_WIFI_IP = '192.168.0.102';
+const CURRENT_MAC_IP = '192.168.0.5';
+const LOCAL_WIFI_IP = '192.168.0.5';
 
 const getMetroHost = () => {
   try {
@@ -201,6 +201,18 @@ class ApiService {
     throw new Error(
       lastError?.message || `Unable to connect to GYMEZY backend on port ${BACKEND_PORT}. Check Wi-Fi or adb reverse port forwarding.`
     );
+  }
+
+  async get(endpoint) {
+    const response = await this.executeFetch(endpoint, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const result = await response.json();
+    if (!response.ok || result?.success === false) {
+      throw new Error(result?.message || 'Request failed');
+    }
+    return result?.data !== undefined ? result.data : result;
   }
 
   async post(endpoint, body = {}) {

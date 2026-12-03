@@ -12,6 +12,7 @@ import bookingRoutes from './booking.routes.js';
 import bannerRoutes from './banner.routes.js';
 import notificationRoutes from './notification.routes.js';
 import paymentRoutes from './payment.routes.js';
+import couponRoutes from './coupon.routes.js';
 
 const apiRouter = Router();
 
@@ -28,5 +29,6 @@ apiRouter.use('/bookings', bookingRoutes);
 apiRouter.use('/banners', bannerRoutes);
 apiRouter.use('/notifications', notificationRoutes);
 apiRouter.use('/payments', paymentRoutes);
+apiRouter.use('/coupons', couponRoutes);
 
 export default apiRouter;

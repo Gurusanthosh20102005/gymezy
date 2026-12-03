@@ -42,8 +42,7 @@ import { useDebounce } from '../hooks/useDebounce';
 import { bookingService } from '../services/bookingService';
 import { gymService } from '../services/gymService';
 import { apiClient } from '../services/apiClient';
-import { ExportModal } from '../general/components/ExportModal';
-import { downloadCSV, getDefaultExportFileName } from '../utils/exportHelper';
+import { downloadCSV } from '../utils/exportHelper';
 
 const { Option } = Select;
 const { Text } = Typography;
@@ -174,15 +173,51 @@ export const BookingsManagement = () => {
     setIsDetailsModalOpen(true);
   };
 
-  // Server-Side Export Modal & Execution
-  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  // Direct Server-Side Export Execution
   const [isExporting, setIsExporting] = useState(false);
 
-  const handleOpenExportModal = () => {
-    setIsExportModalOpen(true);
+  const buildExportFileName = () => {
+    const sanitizePart = (val) =>
+      String(val || '')
+        .trim()
+        .replace(/[^a-zA-Z0-9]+/g, '_')
+        .replace(/^_|_$/g, '');
+
+    const typeLabel =
+      activeTab === 'session'
+        ? 'Session_Bookings'
+        : activeTab === 'group_class'
+        ? 'Group_Classes'
+        : 'Bookings';
+
+    const parts = ['Gymezy', typeLabel];
+
+    if (gymFilter !== 'all') {
+      const matchedGym = gymsList.find((g) => (g._id || g.partnerId) === gymFilter);
+      const gymPart = sanitizePart(matchedGym?.name || gymFilter);
+      if (gymPart) parts.push(gymPart);
+    }
+
+    if (statusFilter !== 'all') {
+      const statusPart = sanitizePart(statusFilter);
+      if (statusPart) parts.push(statusPart);
+    }
+
+    if (debouncedSearch.trim()) {
+      const searchPart = sanitizePart(debouncedSearch).slice(0, 24);
+      if (searchPart) parts.push(`Search_${searchPart}`);
+    }
+
+    if (dateRange?.[0] && dateRange?.[1]) {
+      parts.push(`${dateRange[0].format('YYYY-MM-DD')}_to_${dateRange[1].format('YYYY-MM-DD')}`);
+    } else {
+      parts.push(new Date().toISOString().slice(0, 10));
+    }
+
+    return parts.join('_');
   };
 
-  const executeExport = async ({ fileName, scope, dateRange: customDateRange }) => {
+  const executeExport = async () => {
     setIsExporting(true);
     try {
       const params = {
@@ -191,24 +226,19 @@ export const BookingsManagement = () => {
         page: 1,
       };
 
-      if (scope === 'filtered') {
-        if (activeTab !== 'all') params.type = activeTab;
-        if (statusFilter !== 'all') params.status = statusFilter;
-        if (gymFilter !== 'all') params.gymId = gymFilter;
-        if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
-        if (dateRange?.[0] && dateRange?.[1]) {
-          params.startDate = dateRange[0].startOf('day').toISOString();
-          params.endDate = dateRange[1].endOf('day').toISOString();
-        }
-      } else if (scope === 'custom' && customDateRange) {
-        params.startDate = customDateRange[0].startOf('day').toISOString();
-        params.endDate = customDateRange[1].endOf('day').toISOString();
+      if (activeTab !== 'all') params.type = activeTab;
+      if (statusFilter !== 'all') params.status = statusFilter;
+      if (gymFilter !== 'all') params.gymId = gymFilter;
+      if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
+      if (dateRange?.[0] && dateRange?.[1]) {
+        params.startDate = dateRange[0].startOf('day').toISOString();
+        params.endDate = dateRange[1].endOf('day').toISOString();
       }
 
       const res = await bookingService.getBookings(params);
       const list = res.bookings || [];
       if (list.length === 0) {
-        message.warning('No booking records found matching the requested scope.');
+        message.warning('No booking records found matching the selected filters.');
         return;
       }
 
@@ -246,9 +276,9 @@ export const BookingsManagement = () => {
         b.createdAt ? new Date(b.createdAt).toLocaleDateString('en-GB') : '—',
       ]);
 
+      const fileName = buildExportFileName();
       downloadCSV(fileName, headers, rows);
       message.success(`Successfully exported ${list.length} booking records to ${fileName}.csv`);
-      setIsExportModalOpen(false);
     } catch (err) {
       console.error('Export bookings failed:', err);
       message.error(err.message || 'Failed to export booking records');
@@ -585,7 +615,8 @@ export const BookingsManagement = () => {
 
           <Button
             icon={<DownloadOutlined />}
-            onClick={handleOpenExportModal}
+            loading={isExporting}
+            onClick={executeExport}
             style={{
               borderRadius: 'var(--radius-base)',
               fontWeight: 600,
@@ -837,17 +868,6 @@ export const BookingsManagement = () => {
           </div>
         )}
       </Modal>
-
-      {/* Universal Server-Side Export Dialog */}
-      <ExportModal
-        open={isExportModalOpen}
-        onCancel={() => setIsExportModalOpen(false)}
-        title="Export Bookings Fleet"
-        defaultFileName={getDefaultExportFileName('Bookings')}
-        totalAvailable={totalRecords}
-        onExport={executeExport}
-        loading={isExporting}
-      />
     </div>
   );
 };

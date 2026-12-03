@@ -31,6 +31,7 @@ import { notificationService } from '../../services/notificationService';
 import { getSafeImageUri, getGymLogoUri } from '../../utils/mediaUtils';
 import { pickImageFromDevice, capturePhotoFromCamera } from '../../utils/filePickerUtils';
 import { AddEmployeeModal } from '../../widgets/AddEmployeeModal';
+import { GenerateCouponModal } from '../../widgets/GenerateCouponModal';
 import { BANKS } from '../../utils/bankData';
 import {
   containsEmoji,
@@ -319,6 +320,7 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
 
   // Native Notification Permission State
   const [isNotificationsEnabled, setIsNotificationsEnabled] = useState(false);
+  const [showCouponModal, setShowCouponModal] = useState(false);
 
   const checkNotifications = useCallback(async () => {
     const granted = await notificationService.checkNotificationPermission();
@@ -1635,6 +1637,28 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
               </Text>
               <Text style={[styles.menuSubText, { color: isDark ? 'rgba(255,255,255,0.55)' : '#64748B' }]}>
                 Media, Timings, Pricing, Facilities & Equipment
+              </Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={20} color={isDark ? 'rgba(255,255,255,0.4)' : '#94A3B8'} />
+          </TouchableOpacity>
+
+          <View style={[styles.menuDivider, { backgroundColor: isDark ? AppColors.darkBorder : '#F1F5F9' }]} />
+
+          {/* Coupons & Promo Codes */}
+          <TouchableOpacity
+            style={styles.menuItemRow}
+            onPress={() => setShowCouponModal(true)}
+            activeOpacity={0.7}
+          >
+            <View style={styles.menuIconBox}>
+              <MaterialIcons name="local-offer" size={20} color="#16A34A" />
+            </View>
+            <View style={styles.menuTextBox}>
+              <Text style={[styles.menuTitleText, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                Coupons & Promo Codes
+              </Text>
+              <Text style={[styles.menuSubText, { color: isDark ? 'rgba(255,255,255,0.55)' : '#64748B' }]}>
+                Generate & manage checkout discount coupons
               </Text>
             </View>
             <MaterialIcons name="chevron-right" size={20} color={isDark ? 'rgba(255,255,255,0.4)' : '#94A3B8'} />
@@ -3403,6 +3427,13 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
         onSuccess={() => {
           fetchEmployeesData();
         }}
+      />
+
+      <GenerateCouponModal
+        visible={showCouponModal}
+        onClose={() => setShowCouponModal(false)}
+        gymId={targetGymId}
+        gymName={gym?.name || 'GYM'}
       />
 
       {/* ==================== MODAL: EMPLOYEE / TRAINER DETAILS ==================== */}

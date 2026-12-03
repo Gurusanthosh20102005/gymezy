@@ -17,6 +17,7 @@ import {
   SyncOutlined,
   StopOutlined,
   StarOutlined,
+  TagOutlined,
 } from '@ant-design/icons';
 import { useTheme } from '../../theme/ThemeContext';
 import gymezyLogo from '../../assets/logo/gymezy.png';
@@ -91,6 +92,12 @@ export const DEFAULT_NAV_ITEMS = [
     key: '/owner/reviews',
     icon: <StarOutlined />,
     label: 'Reviews',
+    roles: ['owner', 'admin', 'manager'],
+  },
+  {
+    key: '/owner/coupons',
+    icon: <TagOutlined />,
+    label: 'Coupons & Offers',
     roles: ['owner', 'admin', 'manager'],
   },
   {

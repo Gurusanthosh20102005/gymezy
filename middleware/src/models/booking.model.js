@@ -83,6 +83,7 @@ const bookingSchema = new mongoose.Schema(
     pricing: {
       subtotal: { type: Number, required: true, min: 0 },
       discount: { type: Number, default: 0, min: 0 },
+      couponCode: { type: String, default: null, trim: true, uppercase: true },
       totalAmount: { type: Number, required: true, min: 0 },
       currency: { type: String, default: 'INR', trim: true },
     },

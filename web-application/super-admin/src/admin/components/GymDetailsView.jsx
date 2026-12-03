@@ -2727,18 +2727,7 @@ export const GymDetailsView = ({
                         </Col>
                       </Row>
                       <Row gutter={16}>
-                        <Col xs={24} sm={6}>
-                          <Form.Item name="businessType" label="Business Type">
-                            <Select>
-                              <Option value="Sole Proprietorship">Sole Proprietorship</Option>
-                              <Option value="Partnership">Partnership</Option>
-                              <Option value="Private Limited">Private Limited</Option>
-                              <Option value="LLP">LLP</Option>
-                            </Select>
-                          </Form.Item>
-                        </Col>
-
-                        <Col xs={24} sm={6}>
+                        <Col xs={24} sm={12}>
                           <Form.Item name="subscriptionType" label="Subscription Tier">
                             <Select>
                               <Option value="Listing Only">Listing Only</Option>
