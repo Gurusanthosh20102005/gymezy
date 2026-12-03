@@ -6,6 +6,7 @@ import { ApiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import User, { USER_ROLES } from '../models/user.model.js';
 import { getSearchTerm, buildRegexSearchQuery } from '../utils/searchHelper.js';
+import { notifyUser } from '../services/notification.service.js';
 
 /**
  * Synchronize approved trainers from Employee collection to the parent Gym's embedded trainers array
@@ -843,6 +844,26 @@ export const updateEmployee = asyncHandler(async (req, res) => {
       newSnapshot: onlyChangedFields,
       approvalStatus: 'Pending Approval',
     });
+
+    try {
+      const parentGym = await Gym.findOne({
+        $or: [
+          ...(mongoose.isValidObjectId(employee.gymId) ? [{ _id: employee.gymId }] : []),
+          ...(employee.gymPartnerId ? [{ partnerId: employee.gymPartnerId }] : []),
+        ],
+      }).select('ownerId name').lean();
+      if (parentGym?.ownerId) {
+        await notifyUser({
+          userId: parentGym.ownerId,
+          title: 'Employee Edit Pending Approval',
+          message: `${changedByName} requested updates for ${employee.name} (${employee.employeeId}).`,
+          type: 'GENERAL',
+          metadata: { employeeId: String(employee._id), action: 'EDIT_DETAILS' },
+        });
+      }
+    } catch (notifyErr) {
+      console.warn('⚠️ Failed to notify owner of manager employee edit:', notifyErr?.message);
+    }
   }
 
   // If employee is or became a Manager, synchronize their User account & portal credentials
@@ -1002,6 +1023,27 @@ export const reviewEmployeeApproval = asyncHandler(async (req, res) => {
 
   if (employee.role === 'Trainer') {
     await syncGymTrainersFromEmployees(employee.gymPartnerId || employee.gymId);
+  }
+
+  const submittedManagerId = employee.submittedByManager?.managerId;
+  if (submittedManagerId) {
+    try {
+      await notifyUser({
+        userId: submittedManagerId,
+        title: decision === 'Approved' ? 'Employee Request Approved' : 'Employee Request Rejected',
+        message:
+          decision === 'Approved'
+            ? `${reviewerName} approved your submission for ${employee.name} (${employee.employeeId}).`
+            : `${reviewerName} rejected your submission for ${employee.name} (${employee.employeeId}).${employee.adminRemarks ? ` Reason: ${employee.adminRemarks}` : ''}`,
+        type: decision === 'Approved' ? 'EMPLOYEE_APPROVED' : 'EMPLOYEE_REJECTED',
+        metadata: {
+          employeeId: String(employee._id),
+          decision,
+        },
+      });
+    } catch (notifyErr) {
+      console.warn('⚠️ Failed to send employee approval notification:', notifyErr?.message);
+    }
   }
 
   return res.status(200).json(

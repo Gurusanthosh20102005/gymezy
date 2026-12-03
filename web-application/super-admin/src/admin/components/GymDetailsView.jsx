@@ -38,7 +38,6 @@ import {
   DollarOutlined,
   PictureOutlined,
   CheckCircleOutlined,
-  FileTextOutlined,
   SaveOutlined,
   UserOutlined,
   SearchOutlined,
@@ -75,7 +74,6 @@ import {
   validatePersonName,
   validateGymName,
   validateNoEmojiText,
-  validateYearEstablished,
   validateGstNumber,
   validatePanNumber,
   toAntdValidator,
@@ -250,7 +248,6 @@ export const GymDetailsView = ({
 
   // Basic Gym Details View State
   const [activeTab, setActiveTab] = useState('overview');
-  const [adminNote, setAdminNote] = useState(gym?.adminNote || '');
   const [bookingSearch, setBookingSearch] = useState('');
   const [bookingStatusFilter, setBookingStatusFilter] = useState('All');
 
@@ -292,13 +289,11 @@ export const GymDetailsView = ({
 
   // SaaS Subscription Governance State
   const [subType, setSubType] = useState(gym?.subscriptionType || 'Hybrid');
-  const [subStatus, setSubStatus] = useState(gym?.subscriptionStatus || 'Active');
   const [savingSubscription, setSavingSubscription] = useState(false);
 
   useEffect(() => {
     setSubType(gym?.subscriptionType || 'Hybrid');
-    setSubStatus(gym?.subscriptionStatus || 'Active');
-  }, [gym?._id, gym?.id, gym?.subscriptionType, gym?.subscriptionStatus]);
+  }, [gym?._id, gym?.id, gym?.subscriptionType]);
 
   const handleSaveSubscriptionPlan = async () => {
     const gymId = gym?._id || gym?.mongoId || gym?.id;
@@ -307,14 +302,12 @@ export const GymDetailsView = ({
     try {
       await apiClient.patch(`/admin/subscriptions/${gymId}`, {
         subscriptionType: subType,
-        subscriptionStatus: subStatus,
       });
-      message.success(`Subscription updated to ${subType} (${subStatus})`);
+      message.success(`Subscription updated to ${subType}`);
       if (onSelectGym) {
         onSelectGym({
           ...gym,
           subscriptionType: subType,
-          subscriptionStatus: subStatus,
         });
       }
     } catch (err) {
@@ -455,8 +448,6 @@ export const GymDetailsView = ({
       ownerName: gym.ownerName || gym.fullName || '',
       phone: gym.phone || '',
       email: gym.email || '',
-      businessType: gym.businessType || 'Private Limited',
-      yearEstablished: gym.yearEstablished || '',
       genderAllowed: gym.genderAllowed || gym.genderPolicy || 'Unisex',
       subscriptionType: gym.subscriptionType || 'Hybrid',
       gstNumber: gym.gstNumber || '',
@@ -516,7 +507,8 @@ export const GymDetailsView = ({
     setIsEditModalOpen(true);
   };
 
-  const handleSaveGymDetails = async (values) => {
+  const handleSaveGymDetails = async (formValues) => {
+    const values = { ...editForm.getFieldsValue(true), ...formValues };
     const gymId = gym?.id || gym?._id;
     if (!gymId) {
       message.error('Gym ID not found.');
@@ -785,6 +777,14 @@ export const GymDetailsView = ({
                   >
                     {gym.approvalStatus || gym.status || 'Active'}
                   </Tag>
+                  {(gym.status === 'Suspended' || gym.status === 'Inactive') && (
+                    <Tag
+                      color={gym.status === 'Suspended' ? 'error' : 'warning'}
+                      style={{ fontWeight: 600, fontSize: 12, padding: '2px 8px', borderRadius: 6, margin: 0 }}
+                    >
+                      {gym.status}
+                    </Tag>
+                  )}
                   <Tag
                     style={{
                       fontWeight: 500,
@@ -1002,9 +1002,7 @@ export const GymDetailsView = ({
           ['Pending Approval', 'Pending', 'On Hold', 'Rejected'].includes(gym?.status);
         const hiddenTabs = new Set(['bookings', 'classes', 'reviews']);
         const resolvedActiveTab =
-          (isUnapprovedGym && hiddenTabs.has(activeTab)) || (!isUnapprovedGym && activeTab === 'audit')
-            ? 'overview'
-            : activeTab;
+          isUnapprovedGym && hiddenTabs.has(activeTab) ? 'overview' : activeTab;
 
         return (
           <Tabs
@@ -2189,22 +2187,6 @@ export const GymDetailsView = ({
                           </Descriptions.Item>
                         </Descriptions>
 
-                        <div style={{ marginBottom: 16 }}>
-                          <div style={{ fontSize: 12.5, fontWeight: 500, color: isDarkMode ? '#cbd5e1' : '#334155', marginBottom: 6 }}>
-                            Subscription Status
-                          </div>
-                          <Select
-                            value={subStatus}
-                            onChange={setSubStatus}
-                            style={{ width: '100%' }}
-                          >
-                            <Option value="Active">Active</Option>
-                            <Option value="Expiring Soon">Expiring Soon</Option>
-                            <Option value="On Hold">On Hold</Option>
-                            <Option value="Cancelled">Cancelled</Option>
-                          </Select>
-                        </div>
-
                         <Button
                           type="primary"
                           block
@@ -2551,57 +2533,7 @@ export const GymDetailsView = ({
                   );
                 })(),
               },
-              {
-                key: 'audit',
-                label: (
-                  <span>
-                    <FileTextOutlined /> Admin Notes
-                  </span>
-                ),
-                children: (
-                  <Card
-                    title="Super Admin Internal Audit & Notes"
-                    style={{
-                      borderRadius: 14,
-                      backgroundColor: 'var(--bg-surface-elevated)',
-                      borderColor: 'var(--border-color)',
-                    }}
-                  >
-                    <div style={{ marginBottom: 16 }}>
-                      <Text strong style={{ display: 'block', marginBottom: 8 }}>
-                        Internal Administrative Notes (Visible only to Super Admins):
-                      </Text>
-                      <TextArea
-                        rows={4}
-                        value={adminNote}
-                        onChange={(e) => setAdminNote(e.target.value)}
-                        placeholder="Enter compliance notes, verification remarks, or onboarding records..."
-                        style={{ borderRadius: 'var(--radius-base)', marginBottom: 14 }}
-                      />
-                      <Button
-                        type="primary"
-                        icon={<SaveOutlined />}
-                        onClick={() => message.success('Admin notes saved successfully!')}
-                        style={{ backgroundColor: '#003882', borderColor: '#003882', fontWeight: 600 }}
-                      >
-                        Save Notes
-                      </Button>
-                    </div>
-
-                    <Divider />
-
-                    <Descriptions column={2} bordered size="small">
-                      <Descriptions.Item label="Partner Account Status">
-                        <Badge status={gym.status === 'Active' ? 'success' : 'default'} text={gym.status || 'Active'} />
-                      </Descriptions.Item>
-                      <Descriptions.Item label="KYC Document Verification">Verified by Super Admin</Descriptions.Item>
-                      <Descriptions.Item label="Platform Security Policy">Standard Enterprise SLA</Descriptions.Item>
-                      <Descriptions.Item label="Last Audit Check">{new Date().toLocaleDateString()}</Descriptions.Item>
-                    </Descriptions>
-                  </Card>
-                ),
-              },
-            ].filter((item) => !(isUnapprovedGym && hiddenTabs.has(item.key)) && !(!isUnapprovedGym && item.key === 'audit'))}
+            ].filter((item) => !(isUnapprovedGym && hiddenTabs.has(item.key)))}
           />
         );
       })()}
@@ -2722,6 +2654,7 @@ export const GymDetailsView = ({
         <Form
           form={editForm}
           layout="vertical"
+          preserve={true}
           onFinish={handleSaveGymDetails}
           style={{ marginTop: 8 }}
         >
@@ -2732,6 +2665,7 @@ export const GymDetailsView = ({
                 {
                   key: 'basic',
                   label: 'Basic Information',
+                  forceRender: true,
                   children: (
                     <>
                       <Row gutter={16}>
@@ -2814,7 +2748,7 @@ export const GymDetailsView = ({
                             </Select>
                           </Form.Item>
                         </Col>
-                        <Col xs={24} sm={6}>
+                        <Col xs={24} sm={12}>
                           <Form.Item name="platformCommission" label="Commission (%)">
                             <InputNumber min={0} max={50} style={{ width: '100%' }} />
                           </Form.Item>
@@ -2857,6 +2791,7 @@ export const GymDetailsView = ({
                 {
                   key: 'location',
                   label: 'Location & Hours',
+                  forceRender: true,
                   children: (
                     <>
                       <Form.Item
@@ -2979,6 +2914,7 @@ export const GymDetailsView = ({
                 {
                   key: 'pricing',
                   label: 'Pricing & Capacity',
+                  forceRender: true,
                   children: (
                     <>
 
@@ -3195,11 +3131,33 @@ export const GymDetailsView = ({
                 {
                   key: 'facilities',
                   label: 'Facilities & Rules',
+                  forceRender: true,
                   children: (
                     <>
                       <Form.Item name="facilities" label="Facilities & Equipment">
-                        <Select mode="tags" placeholder="Add facilities (e.g. AC Gym, Locker Facility, Cardio Zone)" style={{ width: '100%' }}>
-                          {['AC Gym', 'Locker Facility', 'Shower Available', 'Cardio Zone', 'Free Weights', 'CrossFit Rig', 'Steam & Sauna', 'Parking Available'].map((f) => (
+                        <Select mode="tags" placeholder="Add facilities (e.g. AC Gym, Changing Room, Free Wi-Fi)" style={{ width: '100%' }}>
+                          {[
+                            'AC Gym',
+                            'Locker Facility',
+                            'Shower Available',
+                            'Changing Room',
+                            'Free Wi-Fi',
+                            'Music System',
+                            'Steam & Sauna',
+                            'Ice Bath & Recovery',
+                            'Dedicated Parking (2W/4W)',
+                            'Turnstile Access Control',
+                            'First Aid Kit',
+                            'CCTV 24/7',
+                            'Biometric Entry',
+                            'Personal Trainers',
+                            'Cardio Theater',
+                            'Olympic Barbells Area',
+                            'Cardio Zone',
+                            'Free Weights',
+                            'CrossFit Rig',
+                            'Parking Available',
+                          ].map((f) => (
                             <Option key={f} value={f}>{f}</Option>
                           ))}
                         </Select>
@@ -3212,8 +3170,24 @@ export const GymDetailsView = ({
                         </Select>
                       </Form.Item>
                       <Form.Item name="amenities" label="Amenities">
-                        <Select mode="tags" placeholder="Add amenities (e.g. Drinking Water, Towel Service, Wi-Fi)" style={{ width: '100%' }}>
-                          {['Drinking Water', 'Towel Service', 'Parking Available', 'Free Wi-Fi', 'Changing Room', 'Protein Bar'].map((a) => (
+                        <Select mode="tags" placeholder="Add amenities (e.g. RO Drinking Water, Towel Service, Protein Shake Bar)" style={{ width: '100%' }}>
+                          {[
+                            'RO Drinking Water',
+                            'Towel Service',
+                            'Protein Shake Bar',
+                            'Juice & Smoothie Bar',
+                            'Personal Locker Rental',
+                            'InBody BMI Scanner',
+                            'Nutritionist Desk',
+                            'Lounge / Rest Area',
+                            'Free Sanitizer Stations',
+                            'Locker Key Padlocks',
+                            'Drinking Water',
+                            'Parking Available',
+                            'Free Wi-Fi',
+                            'Changing Room',
+                            'Protein Bar',
+                          ].map((a) => (
                             <Option key={a} value={a}>{a}</Option>
                           ))}
                         </Select>
@@ -3230,6 +3204,7 @@ export const GymDetailsView = ({
                 {
                   key: 'banking',
                   label: 'Bank & Social',
+                  forceRender: true,
                   children: (
                     <>
                       <Row gutter={16}>

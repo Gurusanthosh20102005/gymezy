@@ -8,6 +8,7 @@ import { Banner } from '../models/banner.model.js';
 import Counter from '../models/counter.model.js';
 import { syncGymTrainersFromEmployees } from './employee.controller.js';
 import asyncHandler from '../utils/asyncHandler.js';
+import { notifyUser } from '../services/notification.service.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import {
   getSearchTerm,
@@ -1988,10 +1989,29 @@ const applyChangesToGymDocument = async (gym, changes) => {
     }
   }
   if (changes.coverPhoto) {
+    const prevCoverUrl =
+      gym.coverPhoto?.fileData ||
+      (typeof gym.coverPhoto === 'string' ? gym.coverPhoto.trim() : '');
     if (typeof changes.coverPhoto === 'object' && changes.coverPhoto.fileData) {
       gym.coverPhoto = changes.coverPhoto;
     } else {
       gym.coverPhoto = await formatAndCompressFile(gym.name, 'cover', changes.coverPhoto);
+    }
+    const nextCoverUrl =
+      gym.coverPhoto?.fileData ||
+      (typeof gym.coverPhoto === 'string' ? gym.coverPhoto.trim() : '');
+    if (nextCoverUrl) {
+      gym.image = nextCoverUrl;
+    }
+    if (prevCoverUrl && prevCoverUrl !== nextCoverUrl) {
+      if (Array.isArray(gym.images)) {
+        gym.images = gym.images.filter((u) => String(u || '').trim() !== prevCoverUrl);
+      }
+      if (Array.isArray(gym.galleryPhotos)) {
+        gym.galleryPhotos = gym.galleryPhotos.filter(
+          (g) => String(g?.fileData || g?.url || g || '').trim() !== prevCoverUrl
+        );
+      }
     }
   }
   if (changes.galleryPhotos && Array.isArray(changes.galleryPhotos)) {
@@ -2005,6 +2025,7 @@ const applyChangesToGymDocument = async (gym, changes) => {
       )
     ).filter(Boolean);
     gym.galleryPhotos = structured;
+    gym.images = structured.map((g) => g.fileData).filter(Boolean);
   }
 };
 
@@ -2134,8 +2155,42 @@ export const updateGym = asyncHandler(async (req, res) => {
     );
   }
 
-  // Manager edit requiring Gym Admin approval
-  const proposedChanges = { ...updates };
+  // Manager edit requiring Gym Admin approval — keep only fields that actually changed
+  const normalizeForDiff = (val) => {
+    if (val === undefined || val === null || val === '') return '';
+    if (Array.isArray(val)) return val.map(normalizeForDiff);
+    if (typeof val === 'object') {
+      const plain = typeof val.toObject === 'function' ? val.toObject() : val;
+      const out = {};
+      Object.keys(plain)
+        .filter((k) => !k.startsWith('$') && k !== '_id' && k !== '__v')
+        .sort()
+        .forEach((k) => {
+          const norm = normalizeForDiff(plain[k]);
+          if (norm !== '') out[k] = norm;
+        });
+      return out;
+    }
+    return typeof val === 'string' ? val.trim() : val;
+  };
+
+  const gymPlain = typeof gym.toObject === 'function' ? gym.toObject() : gym;
+  const proposedChanges = {};
+  Object.entries(updates).forEach(([key, newVal]) => {
+    const currentKey = key === 'safety' && gymPlain.safety === undefined ? 'safetyMeasures' : key;
+    if (key === 'safety' && updates.safetyMeasures !== undefined) return; // avoid duplicate alias when safetyMeasures is also sent
+    const prevNorm = normalizeForDiff(gymPlain[currentKey]);
+    const nextNorm = normalizeForDiff(newVal);
+    if (JSON.stringify(prevNorm) !== JSON.stringify(nextNorm)) {
+      proposedChanges[key] = newVal;
+    }
+  });
+
+  if (Object.keys(proposedChanges).length === 0) {
+    return res.status(200).json(
+      ApiResponse.success(sanitizeDocument(gym), 'No profile changes detected.')
+    );
+  }
   const changedByName = req.user.fullName || req.user.name || 'Gym Manager';
   const requestId = `MGR-REQ-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
 
@@ -2164,6 +2219,20 @@ export const updateGym = asyncHandler(async (req, res) => {
 
   await gym.save();
   clearFleetCache();
+
+  if (gym.ownerId) {
+    try {
+      await notifyUser({
+        userId: gym.ownerId,
+        title: 'Manager Profile Edit Pending',
+        message: `${changedByName} requested changes (${Object.keys(proposedChanges).join(', ')}) for ${gym.name}.`,
+        type: 'GENERAL',
+        metadata: { gymId: String(gym._id), requestId },
+      });
+    } catch (notifyErr) {
+      console.warn('⚠️ Failed to notify gym owner of manager edit:', notifyErr?.message);
+    }
+  }
 
   return res.status(200).json(
     ApiResponse.success(
@@ -2265,8 +2334,26 @@ export const reviewManagerProfileEdits = asyncHandler(async (req, res) => {
   });
   gym.auditHistory = gym.auditHistory.slice(0, 10);
 
+  const submittedManagerUserId = targetEntry?.submittedBy || gym.pendingManagerEdits?.submittedBy;
   await gym.save();
   clearFleetCache();
+
+  if (submittedManagerUserId) {
+    try {
+      await notifyUser({
+        userId: submittedManagerUserId,
+        title: action === 'APPROVE' ? 'Gym Profile Edit Approved' : 'Gym Profile Edit Rejected',
+        message:
+          action === 'APPROVE'
+            ? `${reviewerName} approved your gym profile changes for ${gym.name}.`
+            : `${reviewerName} rejected your gym profile changes for ${gym.name}.${remarks ? ` Reason: ${remarks}` : ''}`,
+        type: 'GENERAL',
+        metadata: { gymId: String(gym._id), action },
+      });
+    } catch (notifyErr) {
+      console.warn('⚠️ Failed to notify manager of profile edit review:', notifyErr?.message);
+    }
+  }
 
   return res.status(200).json(
     ApiResponse.success(
