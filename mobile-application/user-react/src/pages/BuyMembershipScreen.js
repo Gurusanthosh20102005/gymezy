@@ -19,6 +19,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { AppColors, AppTheme } from '../theme/appTheme';
 import { MonthlyGridCalendar } from '../widgets/CustomCalendar';
 import OfferBadge from '../widgets/OfferBadge';
+import { ApplyCouponCard } from '../widgets/ApplyCouponCard';
 import { useBookingRepository } from '../data/BookingContext';
 import { useToast } from '../widgets/CustomScaffoldMessage';
 import { useAuth } from '../context/AuthContext';
@@ -486,7 +487,15 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
     return getTrainerFeeForPlan(activeSelectedTrainerObj, selectedPlan);
   }, [withTrainer, selectedTrainer, activeSelectedTrainerObj, selectedPlan, getTrainerFeeForPlan]);
 
-  const totalAmount = planPrice + actualTrainerFee;
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+
+  useEffect(() => {
+    setAppliedCoupon(null);
+  }, [selectedPlan]);
+
+  const couponDiscountAmount =
+    bannerDiscountAmount > 0 ? 0 : Number(appliedCoupon?.discountAmount || 0);
+  const totalAmount = Math.max(1, planPrice - couponDiscountAmount) + actualTrainerFee;
 
   const selectedPlanName = plans[selectedPlan]?.isCustom
     ? (plans[selectedPlan]?.name || 'Custom Plan')
@@ -568,6 +577,10 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
         membershipTier: currentPlan?.isCustom ? 'Custom' : selectedPlan,
         planId: currentPlan?.id || undefined,
         bannerId: bannerDiscountAmount > 0 ? bannerOffer?.bannerId : undefined,
+        couponCode:
+          bannerDiscountAmount <= 0 && appliedCoupon?.couponCode
+            ? appliedCoupon.couponCode
+            : undefined,
         startDate: startDateIso,
         trainerId: resolvedTrainerId,
         trainerSlot: isSelectedWithTrainer ? selectedSlot : null,
@@ -1226,6 +1239,19 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
                     <Text style={[styles.receiptLabel, { color: subtitleColor }]}>Start Date</Text>
                     <Text style={[styles.receiptValue, { color: textColor }]}>{formatDate(startDate)}</Text>
                   </View>
+                  {couponDiscountAmount > 0 && (
+                    <>
+                      <View style={[styles.receiptDivider, { backgroundColor: borderColor }]} />
+                      <View style={styles.receiptRow}>
+                        <Text style={[styles.receiptLabel, { color: '#00BF62' }]}>
+                          Coupon ({appliedCoupon?.couponCode})
+                        </Text>
+                        <Text style={[styles.receiptValue, { color: '#00BF62', fontWeight: '700' }]}>
+                          -₹{Math.round(couponDiscountAmount)}
+                        </Text>
+                      </View>
+                    </>
+                  )}
                   <View style={[styles.receiptDivider, { backgroundColor: borderColor }]} />
                   <View style={styles.receiptRow}>
                     <Text style={[styles.receiptLabel, { color: subtitleColor }]}>Total Amount</Text>
@@ -1288,6 +1314,19 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
                 </View>
               </View>
             )}
+
+            <ApplyCouponCard
+              gymId={gym?._id || gym?.id || gym?.partnerId}
+              targetType="MEMBERSHIP"
+              baseAmount={rawPlanPrice}
+              bannerId={bannerDiscountAmount > 0 ? bannerOffer?.bannerId : null}
+              planId={plans[selectedPlan]?.id || ''}
+              hasBannerOffer={bannerDiscountAmount > 0}
+              appliedCoupon={appliedCoupon}
+              onApply={setAppliedCoupon}
+              onRemove={() => setAppliedCoupon(null)}
+              style={{ marginTop: 18 }}
+            />
           </View>
         )}
 
@@ -1338,6 +1377,19 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
               })}
             </View>
 
+            <ApplyCouponCard
+              gymId={gym?._id || gym?.id || gym?.partnerId}
+              targetType="MEMBERSHIP"
+              baseAmount={rawPlanPrice}
+              bannerId={bannerDiscountAmount > 0 ? bannerOffer?.bannerId : null}
+              planId={plans[selectedPlan]?.id || ''}
+              hasBannerOffer={bannerDiscountAmount > 0}
+              appliedCoupon={appliedCoupon}
+              onApply={setAppliedCoupon}
+              onRemove={() => setAppliedCoupon(null)}
+              style={{ marginTop: 18 }}
+            />
+
             <Text style={[styles.sectionSubtitle, { color: textColor, marginTop: 20 }]}>
               Price Details
             </Text>
@@ -1346,6 +1398,19 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
                 <Text style={[styles.receiptLabel, { color: subtitleColor }]}>Membership ({selectedPlanName})</Text>
                 <Text style={[styles.receiptValue, { color: textColor }]}>₹{Math.round(planPrice)}</Text>
               </View>
+              {couponDiscountAmount > 0 && (
+                <>
+                  <View style={[styles.receiptDivider, { backgroundColor: borderColor }]} />
+                  <View style={styles.receiptRow}>
+                    <Text style={[styles.receiptLabel, { color: '#00BF62' }]}>
+                      Coupon ({appliedCoupon?.couponCode})
+                    </Text>
+                    <Text style={[styles.receiptValue, { color: '#00BF62', fontWeight: '700' }]}>
+                      -₹{Math.round(couponDiscountAmount)}
+                    </Text>
+                  </View>
+                </>
+              )}
               {actualTrainerFee > 0 && (
                 <>
                   <View style={[styles.receiptDivider, { backgroundColor: borderColor }]} />

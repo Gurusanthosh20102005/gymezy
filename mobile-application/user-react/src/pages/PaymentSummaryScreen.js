@@ -16,6 +16,7 @@ import { AppColors, AppTheme } from '../theme/appTheme';
 import { useBookingRepository, mapBackendBookingToClient } from '../data/BookingContext';
 import { apiService } from '../services/apiService';
 import { paymentService } from '../services/paymentService';
+import { ApplyCouponCard } from '../widgets/ApplyCouponCard';
 
 export const PaymentSummaryScreen = ({ route, navigation }) => {
   const insets = useSafeAreaInsets();
@@ -37,8 +38,13 @@ export const PaymentSummaryScreen = ({ route, navigation }) => {
   const [createdBooking, setCreatedBooking] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [bookingErrorMessage, setBookingErrorMessage] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
 
-  const totalAmount = Math.max(0, subtotal - discount);
+  const hasBannerOffer = Boolean(route.params?.bannerId && Number(discount || 0) > 0);
+  const effectiveDiscount = hasBannerOffer
+    ? Number(discount || 0)
+    : Number(appliedCoupon?.discountAmount || discount || 0);
+  const totalAmount = Math.max(1, subtotal - effectiveDiscount);
 
   const primaryNavy = isDark ? '#93C5FD' : '#003882';
   const cardColor = isDark ? '#1E1E1E' : '#FFFFFF';
@@ -66,9 +72,10 @@ export const PaymentSummaryScreen = ({ route, navigation }) => {
         sessionsCount: sessionsCount || 1,
         customDates: route.params?.customDates || null,
         bannerId: route.params?.bannerId || undefined,
+        couponCode: !hasBannerOffer && appliedCoupon?.couponCode ? appliedCoupon.couponCode : undefined,
         pricing: {
           subtotal,
-          discount,
+          discount: effectiveDiscount,
           totalAmount,
           currency: 'INR',
         },
@@ -169,7 +176,20 @@ export const PaymentSummaryScreen = ({ route, navigation }) => {
           )}
         </View>
 
-        {/* 2. Price Details Card */}
+        {/* 2. Apply Coupon */}
+        <ApplyCouponCard
+          gymId={gym?._id || gym?.id || gym?.partnerId}
+          targetType={route.params?.sectionId ? 'GROUP_CLASS' : 'GYM_SESSION'}
+          baseAmount={subtotal}
+          bannerId={route.params?.bannerId || null}
+          hasBannerOffer={hasBannerOffer}
+          appliedCoupon={appliedCoupon}
+          onApply={setAppliedCoupon}
+          onRemove={() => setAppliedCoupon(null)}
+          style={{ marginTop: 18 }}
+        />
+
+        {/* 3. Price Details Card */}
         <View style={[styles.card, { backgroundColor: cardColor, borderColor: borderColor, marginTop: 18 }]}>
           <Text style={[styles.cardSectionTitle, { color: textColor, marginBottom: 12 }]}>
             Price Details
@@ -180,11 +200,13 @@ export const PaymentSummaryScreen = ({ route, navigation }) => {
             <Text style={[styles.priceValue, { color: textColor }]}>₹{Math.round(subtotal)}</Text>
           </View>
 
-          {discount > 0 && (
+          {effectiveDiscount > 0 && (
             <View style={[styles.priceRow, { marginTop: 8 }]}>
-              <Text style={[styles.priceLabel, { color: '#00BF62' }]}>GYMEZY Discount</Text>
+              <Text style={[styles.priceLabel, { color: '#00BF62' }]}>
+                {appliedCoupon?.couponCode ? `Coupon (${appliedCoupon.couponCode})` : 'GYMEZY Discount'}
+              </Text>
               <Text style={[styles.priceValue, { color: '#00BF62', fontWeight: 'bold' }]}>
-                -₹{Math.round(discount)}
+                -₹{Math.round(effectiveDiscount)}
               </Text>
             </View>
           )}

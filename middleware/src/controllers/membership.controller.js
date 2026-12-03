@@ -30,6 +30,7 @@ import { sanitizeDocument } from '../utils/responseTransformer.js';
 import { refundPaymentForReference, fetchRazorpayPaymentMethod } from '../services/razorpay.service.js';
 import { Banner } from '../models/banner.model.js';
 import { computeBannerDiscount } from '../services/bannerOffer.service.js';
+import { validateAndComputeCoupon, redeemCouponAtomically } from '../services/coupon.service.js';
 
 const TIER_DURATION_DAYS = {
   Monthly: 30,
@@ -227,11 +228,12 @@ export const createMembership = async (req, res, next) => {
       }
     }
 
-    // 5. Calculate Pricing & Dates (with optional Promotional Banner Offer)
+    // 5. Calculate Pricing & Dates (with optional Promotional Banner Offer or Gym Coupon)
     const durationDays = resolvedPlan.durationDays;
     let basePrice = resolvedPlan.basePrice;
     let discountAmount = 0;
     let appliedBannerId = null;
+    let appliedCoupon = null;
 
     if (bannerId && mongoose.Types.ObjectId.isValid(bannerId)) {
       const banner = await Banner.findById(bannerId).lean();
@@ -246,6 +248,22 @@ export const createMembership = async (req, res, next) => {
         basePrice = offerRes.finalBasePrice;
         discountAmount = offerRes.discountAmount;
         appliedBannerId = banner._id;
+      }
+    }
+
+    if (req.body?.couponCode) {
+      const couponRes = await validateAndComputeCoupon({
+        code: req.body.couponCode,
+        gymId: gym._id,
+        userId,
+        targetType: 'MEMBERSHIP',
+        baseAmount: resolvedPlan.basePrice,
+        bannerDiscountAmount: discountAmount,
+      });
+      if (couponRes.applied) {
+        basePrice = couponRes.finalBasePrice;
+        discountAmount = couponRes.discountAmount;
+        appliedCoupon = couponRes;
       }
     }
 
@@ -342,6 +360,7 @@ export const createMembership = async (req, res, next) => {
         basePrice,
         trainerFee,
         discountAmount,
+        couponCode: appliedCoupon?.couponCode || null,
         bannerId: appliedBannerId,
         totalAmount,
         currency: 'INR',
@@ -365,6 +384,18 @@ export const createMembership = async (req, res, next) => {
         await debitedWallet.save();
       }
       throw saveErr;
+    }
+
+    if (appliedCoupon) {
+      await redeemCouponAtomically({
+        couponId: appliedCoupon.couponId,
+        gymId: gym._id,
+        userId,
+        orderType: 'MEMBERSHIP',
+        referenceId: membership._id,
+        code: appliedCoupon.couponCode,
+        discountAmount: appliedCoupon.discountAmount,
+      });
     }
 
     const populatedMembership = await Membership.findById(membership._id)

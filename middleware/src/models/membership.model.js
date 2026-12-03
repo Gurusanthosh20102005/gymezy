@@ -62,6 +62,7 @@ const pricingSchema = new mongoose.Schema(
     basePrice: { type: Number, required: true, min: 0 },
     trainerFee: { type: Number, default: 0, min: 0 },
     discountAmount: { type: Number, default: 0, min: 0 },
+    couponCode: { type: String, default: null, trim: true, uppercase: true },
     bannerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Banner', default: null },
     totalAmount: { type: Number, required: true, min: 0 },
     currency: { type: String, default: 'INR', trim: true },
