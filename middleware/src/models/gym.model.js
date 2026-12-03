@@ -469,6 +469,17 @@ const gymSchema = new mongoose.Schema(
       status: { type: String, enum: ['NONE', 'PENDING_ADMIN_APPROVAL', 'APPROVED', 'REJECTED'], default: 'NONE' },
       adminRemarks: { type: String, default: '' },
     },
+    pendingManagerEditsList: [
+      {
+        requestId: { type: String, required: true },
+        submittedBy: { type: mongoose.Schema.Types.Mixed, default: null },
+        submittedByName: { type: String, default: '' },
+        submittedAt: { type: Date, default: Date.now },
+        edits: { type: mongoose.Schema.Types.Mixed, default: null },
+        status: { type: String, enum: ['PENDING_ADMIN_APPROVAL', 'APPROVED', 'REJECTED'], default: 'PENDING_ADMIN_APPROVAL' },
+        adminRemarks: { type: String, default: '' },
+      },
+    ],
     auditHistory: [gymAuditLogSchema],
 
     // Platform State

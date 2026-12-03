@@ -2028,7 +2028,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                     </View>
 
                     {/* Actions for Pending Gym Approval (Exact Web Logic) */}
-                    {isPendingGym ? (
+                    {isPendingGym && !isManagerUser ? (
                       <View style={styles.switchActionRow}>
                         <TouchableOpacity
                           style={[
@@ -2314,6 +2314,15 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                           ]}
                         >
                           {selectedMember.status === 'Cancelled' ? '-' : (selectedMember.daysLeft || '—')}
+                        </Text>
+                      </View>
+
+                      <View style={styles.detailRow}>
+                        <Text style={[styles.detailLabel, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+                          Source
+                        </Text>
+                        <Text style={[styles.detailVal, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                          {selectedMember.source === 'WALK_IN' ? 'Walk-in' : 'App'}
                         </Text>
                       </View>
 
@@ -2657,7 +2666,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
 
                   {/* Primary Action Buttons */}
                   <View style={styles.sheetBottomActionRow}>
-                    {selectedMember.status !== 'Cancelled' && (
+                    {!isManagerUser && selectedMember.status !== 'Cancelled' && selectedMember.status !== 'Cancellation Requested' && (
                       <TouchableOpacity
                         style={[styles.sheetMainBtn, { backgroundColor: AppColors.primaryColor }]}
                         onPress={() => {
@@ -2683,7 +2692,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                       </TouchableOpacity>
                     )}
 
-                    {selectedMember.status !== 'Cancelled' && (
+                    {!isManagerUser && selectedMember.status !== 'Cancelled' && selectedMember.status !== 'Cancellation Requested' && (
                       <TouchableOpacity
                         style={[
                           styles.sheetSecondaryBtn,
@@ -2965,7 +2974,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                           <ActivityIndicator size="small" color="#FFFFFF" />
                         ) : (
                           <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>
-                            Cancel & Refund ₹{walkInRefundAmount || '0'}
+                            Cancel
                           </Text>
                         )}
                       </TouchableOpacity>
@@ -3415,7 +3424,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                   </View>
 
                   {/* Actions for Pending Gym Approval */}
-                  {selectedCancelRequest.status === 'Pending Gym Approval' && (
+                  {selectedCancelRequest.status === 'Pending Gym Approval' && !isManagerUser && (
                     <View style={styles.sheetBottomActionRow}>
                       <TouchableOpacity
                         style={[styles.sheetMainBtn, { backgroundColor: AppColors.primaryColor }]}
@@ -4311,15 +4320,20 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
       >
         <View style={styles.dialogOverlay}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={{ width: '100%', alignItems: 'center' }}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
+            style={{ width: '100%', alignItems: 'center', justifyContent: 'center', flex: 1 }}
           >
             <View
               style={[
                 styles.dialogBox,
-                { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF' },
+                { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: '88%' },
               ]}
             >
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                bounces={false}
+              >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
               <View style={[styles.dialogIconCircle, { backgroundColor: 'rgba(0, 56, 130, 0.1)' }]}>
                 <MaterialIcons name="local-offer" size={22} color={AppColors.primaryColor} />
@@ -4415,6 +4429,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                 </View>
               </>
             )}
+              </ScrollView>
             </View>
           </KeyboardAvoidingView>
         </View>
@@ -4433,15 +4448,20 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
       >
         <View style={styles.dialogOverlay}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={{ width: '100%', alignItems: 'center' }}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
+            style={{ width: '100%', alignItems: 'center', justifyContent: 'center', flex: 1 }}
           >
             <View
               style={[
                 styles.dialogBox,
-                { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF' },
+                { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: '88%' },
               ]}
             >
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                bounces={false}
+              >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
                 <View style={[styles.dialogIconCircle, { backgroundColor: 'rgba(239, 68, 68, 0.1)' }]}>
                   <MaterialIcons name="close" size={22} color="#EF4444" />
@@ -4508,6 +4528,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                   </View>
                 </>
               )}
+              </ScrollView>
             </View>
           </KeyboardAvoidingView>
         </View>

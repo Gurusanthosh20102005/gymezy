@@ -105,8 +105,34 @@ export const AddWalkInBookingModal = ({
   // Activity / Section & Trainer Add-on
   const [gymSections, setGymSections] = useState([]);
   const [gymTrainers, setGymTrainers] = useState([]);
-  const [selectedSectionId, setSelectedSectionId] = useState('general'); // 'general' or section _id
+  const [enabledSessionCategories, setEnabledSessionCategories] = useState(
+    Array.isArray(gym?.enabledSessionCategories) ? gym.enabledSessionCategories : null
+  );
+  const [selectedSectionId, setSelectedSectionId] = useState('Gym Access');
   const [selectedTrainerId, setSelectedTrainerId] = useState('none'); // 'none' or trainer employeeId
+
+  const DAY_PASS_CATEGORIES = [
+    { value: 'Gym Access', label: 'Gym Access' },
+    { value: 'Group Classes', label: 'Group Classes' },
+    { value: 'Yoga Classes', label: 'Yoga Classes' },
+    { value: 'Zumba Sessions', label: 'Zumba Sessions' },
+    { value: 'HIIT', label: 'HIIT' },
+    { value: 'CrossFit', label: 'CrossFit Training' },
+    { value: 'Pilates', label: 'Pilates Core' },
+    { value: 'Kickboxing', label: 'Kickboxing Cardio' },
+    { value: 'Dance Fitness', label: 'Dance Fitness' },
+  ];
+
+  const activeDayPassCategories = useMemo(() => {
+    if (!Array.isArray(enabledSessionCategories)) return DAY_PASS_CATEGORIES;
+    return DAY_PASS_CATEGORIES.filter((cat) => enabledSessionCategories.includes(cat.value));
+  }, [enabledSessionCategories]);
+
+  useEffect(() => {
+    if (!activeDayPassCategories.some((cat) => cat.value === selectedSectionId)) {
+      setSelectedSectionId(activeDayPassCategories[0]?.value || '');
+    }
+  }, [activeDayPassCategories, selectedSectionId]);
 
   // Payment & Entry
   const [amount, setAmount] = useState('150');
@@ -140,9 +166,15 @@ export const AddWalkInBookingModal = ({
       Promise.all([
         apiService.getSections({ gymId: targetGymId }).catch(() => []),
         apiService.getEmployees({ gymId: targetGymId, limit: 100 }).catch(() => null),
+        apiService.getGym(targetGymId).catch(() => null),
       ])
-        .then(([sectionsData, employeesData]) => {
+        .then(([sectionsData, employeesData, gymData]) => {
           if (!isMounted) return;
+          if (Array.isArray(gymData?.enabledSessionCategories)) {
+            setEnabledSessionCategories(gymData.enabledSessionCategories);
+          } else if (Array.isArray(gym?.enabledSessionCategories)) {
+            setEnabledSessionCategories(gym.enabledSessionCategories);
+          }
           if (Array.isArray(sectionsData)) {
             setGymSections(sectionsData.filter((s) => s.isActive !== false));
           }
@@ -309,7 +341,7 @@ export const AddWalkInBookingModal = ({
 
     setIsSubmitting(true);
     try {
-      const isGroupClass = !!selectedSection;
+      const selectedCategory = activeDayPassCategories.find((c) => c.value === selectedSectionId);
 
       let calculatedStartDate = startDate || formatDateYYYYMMDD(new Date());
       let calculatedEndDate = calculatedStartDate;
@@ -324,8 +356,8 @@ export const AddWalkInBookingModal = ({
         calculatedEndDate = sorted[sorted.length - 1];
       }
 
-      const passTitle = selectedSection
-        ? selectedSection.title
+      const passTitle = selectedCategory && selectedCategory.value !== 'Gym Access'
+        ? selectedCategory.value
         : sessionTier === 'WEEKLY'
         ? 'Weekly Gym Access Pass'
         : sessionTier === 'CUSTOM'
@@ -337,17 +369,15 @@ export const AddWalkInBookingModal = ({
         phone: cleanPhone,
         email: email.trim() || undefined,
         avatar: photoUri || undefined,
-        bookingType: isGroupClass ? 'GROUP_CLASS' : 'GYM_SESSION',
+        bookingType: 'GYM_SESSION',
         title: passTitle,
-        sectionId: selectedSection ? selectedSection._id || selectedSection.id : undefined,
+        sectionId: undefined,
         trainerId: selectedTrainer
           ? selectedTrainer._id || selectedTrainer.id || selectedTrainer.employeeId
-          : selectedSection?.trainerId?._id || undefined,
+          : undefined,
         startDate: calculatedStartDate,
         endDate: calculatedEndDate,
-        timeSlot: selectedSection
-          ? `${selectedSection.startTime || '06:00 AM'} - ${selectedSection.endTime || '07:00 AM'}`
-          : timeSlot || '07:00 AM',
+        timeSlot: timeSlot || '07:00 AM',
         amount: numericAmount,
         price: numericAmount,
         paymentMethod,
@@ -716,18 +746,10 @@ export const AddWalkInBookingModal = ({
               required
               value={selectedSectionId}
               onSelect={(val) => setSelectedSectionId(val)}
-              options={[
-                {
-                  value: 'general',
-                  label: 'General Gym Access (Floor & Machines)',
-                  subtitle: `Standard day pass • ₹${gymBasePrice} / session`,
-                },
-                ...gymSections.map((sec) => ({
-                  value: String(sec._id || sec.id),
-                  label: sec.title,
-                  subtitle: `${sec.startTime} - ${sec.endTime} • ₹${Number(sec.cost || gymBasePrice)} / session`,
-                })),
-              ]}
+              options={activeDayPassCategories.map((cat) => ({
+                value: cat.value,
+                label: cat.label,
+              }))}
             />
 
             {/* Section 4: Personal Trainer Add-On Dropdown */}

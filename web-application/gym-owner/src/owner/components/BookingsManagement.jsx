@@ -134,10 +134,34 @@ export const BookingsManagement = ({
   const [gymSections, setGymSections] = useState([]);
   const [gymTrainers, setGymTrainers] = useState([]);
   const [gymSingleSessionPrice, setGymSingleSessionPrice] = useState(199);
+  const [enabledSessionCategories, setEnabledSessionCategories] = useState(null);
   const [sessionTier, setSessionTier] = useState('PER_DAY'); // 'PER_DAY' | 'WEEKLY' | 'CUSTOM'
-  const [selectedSectionId, setSelectedSectionId] = useState('general');
+  const [selectedSectionId, setSelectedSectionId] = useState('Gym Access');
   const [selectedTrainerId, setSelectedTrainerId] = useState('none');
   const [customDatesList, setCustomDatesList] = useState([]);
+
+  const DAY_PASS_CATEGORIES = [
+    { value: 'Gym Access', label: 'Gym Access' },
+    { value: 'Group Classes', label: 'Group Classes' },
+    { value: 'Yoga Classes', label: 'Yoga Classes' },
+    { value: 'Zumba Sessions', label: 'Zumba Sessions' },
+    { value: 'HIIT', label: 'HIIT' },
+    { value: 'CrossFit', label: 'CrossFit Training' },
+    { value: 'Pilates', label: 'Pilates Core' },
+    { value: 'Kickboxing', label: 'Kickboxing Cardio' },
+    { value: 'Dance Fitness', label: 'Dance Fitness' },
+  ];
+
+  const activeDayPassCategories = useMemo(() => {
+    if (!Array.isArray(enabledSessionCategories)) return DAY_PASS_CATEGORIES;
+    return DAY_PASS_CATEGORIES.filter((cat) => enabledSessionCategories.includes(cat.value));
+  }, [enabledSessionCategories]);
+
+  useEffect(() => {
+    if (!activeDayPassCategories.some((cat) => cat.value === selectedSectionId)) {
+      setSelectedSectionId(activeDayPassCategories[0]?.value || '');
+    }
+  }, [activeDayPassCategories, selectedSectionId]);
 
   // Trainers who offer Single Session pass (price > 0)
   const availableSessionTrainers = useMemo(() => {
@@ -272,6 +296,9 @@ export const BookingsManagement = ({
         const gymData = gymRes.value.data.data;
         const sp = Number(gymData.singleSessionPrice || gymData.pricingPlans?.singleSession || 199);
         setGymSingleSessionPrice(sp);
+        if (Array.isArray(gymData.enabledSessionCategories)) {
+          setEnabledSessionCategories(gymData.enabledSessionCategories);
+        }
       }
     } catch (err) {
       console.warn('Failed to load gym sections/trainers/profile:', err?.message);
@@ -284,6 +311,12 @@ export const BookingsManagement = ({
       loadGymCatalog();
     }
   }, [gymId]);
+
+  useEffect(() => {
+    if (isAddModalOpen && gymId) {
+      loadGymCatalog();
+    }
+  }, [isAddModalOpen, gymId]);
 
   const handleReviewReschedule = async (action) => {
     if (!reviewTarget) return;
@@ -410,8 +443,7 @@ export const BookingsManagement = ({
         return;
       }
       setIsLoadingBookings(true);
-      const isGroupClass = selectedSectionId && selectedSectionId !== 'general';
-      const selectedSection = gymSections.find((s) => String(s._id || s.id) === String(selectedSectionId));
+      const selectedCategory = activeDayPassCategories.find((c) => c.value === selectedSectionId);
       const selectedTrainer = gymTrainers.find((t) => String(t._id || t.id || t.employeeId) === String(selectedTrainerId));
 
       let calculatedStartDate = values.date ? values.date.format('YYYY-MM-DD') : new Date().toISOString().split('T')[0];
@@ -431,19 +463,19 @@ export const BookingsManagement = ({
         phone: values.phone,
         email: values.email || undefined,
         avatar: walkInPhoto || undefined,
-        bookingType: isGroupClass ? 'GROUP_CLASS' : 'GYM_SESSION',
-        title: selectedSection
-          ? selectedSection.title
+        bookingType: 'GYM_SESSION',
+        title: selectedCategory && selectedCategory.value !== 'Gym Access'
+          ? selectedCategory.value
           : sessionTier === 'WEEKLY'
           ? 'Weekly Gym Access Pass'
           : sessionTier === 'CUSTOM'
           ? `Custom ${customDatesList.length}-Days Pass`
           : 'Gym Session Access',
-        sectionId: selectedSection ? selectedSection._id : undefined,
-        trainerId: selectedTrainer ? (selectedTrainer._id || selectedTrainer.id) : (selectedSection?.trainerId?._id || undefined),
+        sectionId: undefined,
+        trainerId: selectedTrainer ? (selectedTrainer._id || selectedTrainer.id) : undefined,
         startDate: calculatedStartDate,
         endDate: calculatedEndDate,
-        timeSlot: selectedSection ? `${selectedSection.startTime} - ${selectedSection.endTime}` : (values.time ? values.time.format('hh:mm A') : '07:00 AM'),
+        timeSlot: values.time ? values.time.format('hh:mm A') : '07:00 AM',
         amount: Number(values.amount || 150),
         paymentMethod: values.payment || 'Cash',
         checkInNow: values.status === 'Checked-in',
@@ -1490,16 +1522,14 @@ export const BookingsManagement = ({
                 Activity / Ongoing Section <span style={{ color: '#ef4444' }}>*</span>
               </div>
               <Select
-                value={selectedSectionId}
+                value={selectedSectionId || undefined}
+                placeholder="No active booking categories enabled"
                 onChange={handleSectionChange}
                 style={{ width: '100%', height: 42 }}
               >
-                <Option value="general">
-                  General Gym Access (Floor &amp; Machines) — ₹{gymSingleSessionPrice} / session
-                </Option>
-                {gymSections.map((sec) => (
-                  <Option key={sec._id || sec.id} value={sec._id || sec.id}>
-                    {sec.title} ({sec.startTime} - {sec.endTime}) — ₹{sec.cost || gymSingleSessionPrice} / session
+                {activeDayPassCategories.map((cat) => (
+                  <Option key={cat.value} value={cat.value}>
+                    {cat.label}
                   </Option>
                 ))}
               </Select>

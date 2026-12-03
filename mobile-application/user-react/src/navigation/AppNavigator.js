@@ -11,6 +11,7 @@ import { PaymentSummaryScreen } from '../pages/PaymentSummaryScreen';
 import { BookingDetailsScreen } from '../pages/BookingDetailsScreen';
 import { MembershipDetailsScreen } from '../pages/MembershipDetailsScreen';
 import { AttendanceHistoryScreen } from '../pages/AttendanceHistoryScreen';
+import { NotificationsScreen } from '../pages/NotificationsScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -61,6 +62,11 @@ export const AppNavigator = () => {
       <Stack.Screen
         name="MembershipDetails"
         component={MembershipDetailsScreen}
+        options={{ animation: 'slide_from_right' }}
+      />
+      <Stack.Screen
+        name="Notifications"
+        component={NotificationsScreen}
         options={{ animation: 'slide_from_right' }}
       />
     </Stack.Navigator>

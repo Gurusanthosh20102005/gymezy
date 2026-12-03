@@ -19,6 +19,7 @@ import {
 } from '../services/cancellationNegotiation.service.js';
 import { ApiError } from '../utils/apiError.js';
 import { ApiResponse } from '../utils/apiResponse.js';
+import { notifyUser } from '../services/notification.service.js';
 import { getSearchTerm, escapeRegex } from '../utils/searchHelper.js';
 import {
   tokenizeAndNormalize,
@@ -1312,6 +1313,22 @@ export const cancelMembership = async (req, res, next) => {
       throw ApiError.badRequest('Membership is already cancelled.');
     }
 
+    const isSuperAdmin = req.user?.role === USER_ROLES.SUPER_ADMIN;
+    const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
+    let isManagerWithoutApproval = false;
+    if (!isSuperAdmin && !isGymOwner) {
+      const callerEmployee = await Employee.findOne({
+        $or: [{ phone: req.user?.phone }, { email: req.user?.email }, { userId: req.user?._id }],
+        gymId: membership.gymId,
+      });
+      if (callerEmployee?.managerPermissions?.requireCancellationApproval === false) {
+        isManagerWithoutApproval = true;
+      }
+    }
+    if (!isSuperAdmin && !isGymOwner && !isManagerWithoutApproval) {
+      throw ApiError.forbidden('Manager cannot cancel a membership without Gym Owner approval.');
+    }
+
     // SSOT: Direct cancellation for WALK_IN members or PRE-ACTIVATION UPCOMING members
     const isWalkIn = isWalkInMembership(membership);
     const now = new Date();
@@ -1429,6 +1446,22 @@ export const requestCancellationNegotiation = async (req, res, next) => {
     if (!membership) throw ApiError.notFound('Membership not found.');
     if (membership.status === 'Cancelled') {
       throw ApiError.badRequest('Membership is already cancelled.');
+    }
+
+    const isSuperAdmin = req.user?.role === USER_ROLES.SUPER_ADMIN;
+    const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
+    let isManagerWithoutApproval = false;
+    if (!isSuperAdmin && !isGymOwner) {
+      const callerEmployee = await Employee.findOne({
+        $or: [{ phone: req.user?.phone }, { email: req.user?.email }, { userId: req.user?._id }],
+        gymId: membership.gymId,
+      });
+      if (callerEmployee?.managerPermissions?.requireCancellationApproval === false) {
+        isManagerWithoutApproval = true;
+      }
+    }
+    if (!isSuperAdmin && !isGymOwner && !isManagerWithoutApproval) {
+      throw ApiError.forbidden('Manager cannot cancel a membership without Gym Owner approval.');
     }
 
     // SSOT: If this is a walk-in member, cancel directly without creating a negotiation waiting for user approval
@@ -1664,6 +1697,21 @@ export const gymOfferCancellationRefund = async (req, res, next) => {
     if (!['PENDING_GYM_APPROVAL', 'PENDING_MEMBER_APPROVAL'].includes(negotiation.status)) {
       throw ApiError.badRequest('This negotiation can no longer be updated.');
     }
+    const isSuperAdmin = req.user?.role === USER_ROLES.SUPER_ADMIN;
+    const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
+    let isManagerWithoutApproval = false;
+    if (!isSuperAdmin && !isGymOwner) {
+      const callerEmployee = await Employee.findOne({
+        $or: [{ phone: req.user?.phone }, { email: req.user?.email }, { userId: req.user?._id }],
+        gymId: negotiation.gymId,
+      });
+      if (callerEmployee?.managerPermissions?.requireCancellationApproval === false) {
+        isManagerWithoutApproval = true;
+      }
+    }
+    if (!isSuperAdmin && !isGymOwner && !isManagerWithoutApproval) {
+      throw ApiError.forbidden('Only Gym Owner can quote a refund for a cancellation request.');
+    }
     const deductionAmount = Number(req.body.deductionAmount);
     if (!Number.isFinite(deductionAmount) || deductionAmount < 0 || deductionAmount > negotiation.maximumRefundAmount) {
       throw ApiError.badRequest(`Deduction must be between 0 and ${negotiation.maximumRefundAmount}.`);
@@ -1680,6 +1728,23 @@ export const gymOfferCancellationRefund = async (req, res, next) => {
     negotiation.currentOffer = offer;
     negotiation.status = 'PENDING_MEMBER_APPROVAL';
     await negotiation.save();
+
+    if (negotiation.userId) {
+      await notifyUser({
+        userId: negotiation.userId,
+        title: 'Cancellation Refund Quote Proposed',
+        message: `Your gym proposed a refund of ₹${refundAmount.toLocaleString('en-IN')} (deduction: ₹${offer.deductionAmount.toLocaleString('en-IN')}). Tap to Accept or Reject.`,
+        type: 'CANCELLATION_QUOTE_PROPOSED',
+        metadata: {
+          membershipId: negotiation.membershipId ? String(negotiation.membershipId) : undefined,
+          requestId: negotiation.requestId || String(negotiation._id),
+          refundAmount,
+          deductionAmount: offer.deductionAmount,
+          targetScreen: 'MembershipDetails',
+        },
+      });
+    }
+
     return res.status(200).json(ApiResponse.success(negotiation, 'Refund offer sent to the member.'));
   } catch (error) {
     next(error);
@@ -1693,7 +1758,7 @@ export const gymAcceptCancellation = async (req, res, next) => {
       throw ApiError.badRequest('This negotiation can no longer be updated.');
     }
 
-    const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER || req.user?.accessType === 'Admin';
+    const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
     let isManagerWithoutApproval = false;
     if (!isGymOwner) {
       const callerEmployee = await Employee.findOne({
@@ -1761,6 +1826,22 @@ export const gymAcceptCancellation = async (req, res, next) => {
       { _id: negotiation.membershipId },
       { $set: { status: 'Cancelled', cancellation: { cancelledAt: new Date(), reason: negotiation.reason } } }
     );
+
+    if (negotiation.userId) {
+      await notifyUser({
+        userId: negotiation.userId,
+        title: 'Cancellation Approved',
+        message: `Your membership cancellation has been approved. Refund of ₹${Number(refundAmount || 0).toLocaleString('en-IN')} is being processed.`,
+        type: 'CANCELLATION_APPROVED',
+        metadata: {
+          membershipId: negotiation.membershipId ? String(negotiation.membershipId) : undefined,
+          requestId: negotiation.requestId || String(negotiation._id),
+          refundAmount,
+          targetScreen: 'MembershipDetails',
+        },
+      });
+    }
+
     return res.status(200).json(ApiResponse.success(negotiation, 'Cancellation accepted and refund approved.'));
   } catch (error) {
     next(error);
@@ -1773,9 +1854,39 @@ export const gymRejectCancellation = async (req, res, next) => {
     if (negotiation.status !== 'PENDING_GYM_APPROVAL') {
       throw ApiError.badRequest('Only a pending cancellation can be rejected.');
     }
+    const isSuperAdmin = req.user?.role === USER_ROLES.SUPER_ADMIN;
+    const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
+    let isManagerWithoutApproval = false;
+    if (!isSuperAdmin && !isGymOwner) {
+      const callerEmployee = await Employee.findOne({
+        $or: [{ phone: req.user?.phone }, { email: req.user?.email }, { userId: req.user?._id }],
+        gymId: negotiation.gymId,
+      });
+      if (callerEmployee?.managerPermissions?.requireCancellationApproval === false) {
+        isManagerWithoutApproval = true;
+      }
+    }
+    if (!isSuperAdmin && !isGymOwner && !isManagerWithoutApproval) {
+      throw ApiError.forbidden('Only Gym Owner can reject a cancellation request.');
+    }
     negotiation.status = 'REJECTED_BY_GYM';
     negotiation.currentOffer = null;
     await negotiation.save();
+
+    if (negotiation.userId) {
+      await notifyUser({
+        userId: negotiation.userId,
+        title: 'Cancellation Request Declined',
+        message: 'Your membership cancellation request was declined by the gym.',
+        type: 'CANCELLATION_REJECTED',
+        metadata: {
+          membershipId: negotiation.membershipId ? String(negotiation.membershipId) : undefined,
+          requestId: negotiation.requestId || String(negotiation._id),
+          targetScreen: 'MembershipDetails',
+        },
+      });
+    }
+
     return res.status(200).json(ApiResponse.success(negotiation, 'Cancellation request rejected.'));
   } catch (error) {
     next(error);
@@ -2191,7 +2302,7 @@ export const gymActionReviewSwitchRequest = async (req, res, next) => {
     const reviewerId = req.user?.userId || req.user?.id || null;
 
     if (action === 'ACCEPT') {
-      const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER || req.user?.accessType === 'Admin';
+      const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
       let isManagerWithoutApproval = false;
       if (!isGymOwner) {
         const callerEmployee = await Employee.findOne({
@@ -2210,6 +2321,20 @@ export const gymActionReviewSwitchRequest = async (req, res, next) => {
           approvedByUser: { _id: reviewerId, fullName: reviewerName },
           remarks: remarks || 'Accepted and executed by Gym Admin',
         });
+
+        if (request.userId) {
+          await notifyUser({
+            userId: request.userId,
+            title: 'Gym Switch Approved',
+            message: 'Your gym switch request has been approved and your new membership is active.',
+            type: 'GYM_SWITCH_APPROVED',
+            metadata: {
+              switchRequestId: String(request._id),
+              targetScreen: 'MyMemberships',
+            },
+          });
+        }
+
         return res.status(200).json(ApiResponse.success(result, 'Switch request approved and executed successfully.'));
       } else {
         // Staged for Gym Admin approval
@@ -2222,9 +2347,48 @@ export const gymActionReviewSwitchRequest = async (req, res, next) => {
           remarks: remarks || 'Submitted by Manager. Pending Gym Admin approval.',
         };
         await request.save();
+        try {
+          const gymDoc = await Gym.findById(request.gymId).select('ownerId name').lean();
+          if (gymDoc?.ownerId) {
+            await notifyUser({
+              userId: gymDoc.ownerId,
+              title: 'Plan Switch Pending Your Approval',
+              message: `${reviewerName} forwarded a plan switch request to ${request.targetTier} Plan for your approval.`,
+              type: 'GENERAL',
+              metadata: { switchRequestId: String(request._id) },
+            });
+          }
+        } catch (notifyErr) {
+          console.warn('⚠️ Failed to notify owner of plan switch:', notifyErr?.message);
+        }
         return res.status(200).json(ApiResponse.success(request, 'Switch request forwarded to Gym Admin for final approval.'));
       }
     } else {
+      const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
+      let isManagerWithoutApproval = false;
+      if (!isGymOwner) {
+        const callerEmployee = await Employee.findOne({
+          $or: [{ phone: req.user?.phone }, { email: req.user?.email }, { userId: req.user?._id }],
+          gymId: request.gymId,
+        });
+        if (callerEmployee?.managerPermissions?.requirePlanSwitchApproval === false) {
+          isManagerWithoutApproval = true;
+        }
+      }
+
+      if (!isGymOwner && !isManagerWithoutApproval) {
+        request.status = 'PENDING_GYM_ADMIN_APPROVAL';
+        request.gymApproval = {
+          status: 'REJECTED',
+          reviewedBy: reviewerId,
+          reviewerName,
+          reviewedAt: new Date(),
+          remarks: remarks || 'Manager recommended rejection. Pending Gym Admin approval.',
+        };
+        await request.save();
+        return res.status(200).json(ApiResponse.success(request, 'Rejection recommendation forwarded to Gym Admin for approval.'));
+      }
+
       request.status = 'REJECTED_BY_GYM';
       request.gymApproval = {
         status: 'REJECTED',
@@ -2234,6 +2398,20 @@ export const gymActionReviewSwitchRequest = async (req, res, next) => {
         remarks: remarks || 'Rejected by Gym Owner',
       };
       await request.save();
+
+      if (request.userId) {
+        await notifyUser({
+          userId: request.userId,
+          title: 'Gym Switch Request Rejected',
+          message: `Your gym switch request was rejected.${remarks ? ` Reason: ${remarks}` : ''}`,
+          type: 'GYM_SWITCH_REJECTED',
+          metadata: {
+            switchRequestId: String(request._id),
+            targetScreen: 'MyMemberships',
+          },
+        });
+      }
+
       return res.status(200).json(ApiResponse.success(request, 'Switch request rejected.'));
     }
   } catch (error) {
@@ -2315,6 +2493,19 @@ export const superAdminActionReviewSwitchRequest = async (req, res, next) => {
         remarks,
       });
 
+      if (request.userId) {
+        await notifyUser({
+          userId: request.userId,
+          title: 'Gym Switch Approved',
+          message: 'Super Admin approved your gym switch request. Your new membership is active.',
+          type: 'GYM_SWITCH_APPROVED',
+          metadata: {
+            switchRequestId: String(request._id),
+            targetScreen: 'MyMemberships',
+          },
+        });
+      }
+
       return res.status(200).json(ApiResponse.success(result, 'Switch request approved and atomically executed.'));
     } else {
       request.status = 'REJECTED_BY_SUPER_ADMIN';
@@ -2326,6 +2517,19 @@ export const superAdminActionReviewSwitchRequest = async (req, res, next) => {
         remarks: remarks || 'Rejected by Super Admin',
       };
       await request.save();
+
+      if (request.userId) {
+        await notifyUser({
+          userId: request.userId,
+          title: 'Gym Switch Request Rejected',
+          message: `Your gym switch request was rejected by Super Admin.${remarks ? ` Reason: ${remarks}` : ''}`,
+          type: 'GYM_SWITCH_REJECTED',
+          metadata: {
+            switchRequestId: String(request._id),
+            targetScreen: 'MyMemberships',
+          },
+        });
+      }
 
       return res.status(200).json(ApiResponse.success(request, 'Switch request rejected by Super Admin.'));
     }
@@ -2510,8 +2714,8 @@ export const sendAppRenewalOffer = async (req, res, next) => {
     };
     await membership.save();
 
-    if (mongoose.models.Notification && membership.userId) {
-      await mongoose.models.Notification.create({
+    if (membership.userId) {
+      await notifyUser({
         userId: membership.userId,
         title: 'Membership Renewal Offer',
         message: `Your gym sent a ${resolvedTier} (${addedDays} days) renewal offer for ₹${offerAmount.toLocaleString('en-IN')}. Review & pay in your GYMEZY App.`,
@@ -2521,8 +2725,9 @@ export const sendAppRenewalOffer = async (req, res, next) => {
           planTier: resolvedTier,
           addedDays,
           amount: offerAmount,
+          targetScreen: 'MembershipDetails',
         },
-      }).catch(() => {});
+      });
     }
 
     return res.status(200).json(

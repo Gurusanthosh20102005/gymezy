@@ -183,8 +183,8 @@ export const validatePassword = (value, context = {}) => {
     return 'Letters, numbers and symbols only (no emoji or accented letters)';
   }
   if (/\s/.test(v)) return 'Password cannot contain spaces';
-  if (v.length < 8) return 'Password must be at least 8 characters';
-  if (v.length > 16) return 'Password cannot exceed 16 characters';
+  if (v.length < 12) return 'Password must be at least 12 characters';
+  if (v.length > 32) return 'Password cannot exceed 32 characters';
   if (!/[A-Z]/.test(v)) return 'Must contain at least 1 uppercase letter';
   if (!/\d/.test(v)) return 'Must contain at least 1 number';
   if (!/[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]/.test(v)) {

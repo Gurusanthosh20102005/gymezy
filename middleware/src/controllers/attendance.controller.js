@@ -9,6 +9,7 @@ import { autoCheckoutStaleRecords } from '../services/attendanceCron.service.js'
 import { ApiError } from '../utils/apiError.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import { getSearchTerm, escapeRegex } from '../utils/searchHelper.js';
+import { notifyUser } from '../services/notification.service.js';
 
 /**
  * Resolve Gym by ID or partnerId
@@ -444,7 +445,21 @@ export const checkInMember = async (req, res, next) => {
         },
       };
 
-      return res.status(201).json(ApiResponse.created(responseData, 'Check-in verified successfully. Access granted.'));
+      if (targetUser?._id) {
+      await notifyUser({
+        userId: targetUser._id,
+        title: 'Check-In Confirmed',
+        message: `You checked in at ${gym?.name || 'the gym'}. Have a great workout!`,
+        type: 'CHECKIN_RECORDED',
+        metadata: {
+          attendanceId: String(attendance._id),
+          gymId: gym?._id ? String(gym._id) : undefined,
+          targetScreen: 'AttendanceHistory',
+        },
+      });
+    }
+
+    return res.status(201).json(ApiResponse.created(responseData, 'Check-in verified successfully. Access granted.'));
     }
 
     // --- CASE B: MEMBERSHIP PASS ---
@@ -531,6 +546,20 @@ export const checkInMember = async (req, res, next) => {
         entryOtp: membership.entryOtp,
       },
     };
+
+    if (targetUser?._id) {
+      await notifyUser({
+        userId: targetUser._id,
+        title: 'Check-In Confirmed',
+        message: `You checked in at ${gym?.name || 'the gym'}. Have a great workout!`,
+        type: 'CHECKIN_RECORDED',
+        metadata: {
+          attendanceId: String(attendance._id),
+          gymId: gym?._id ? String(gym._id) : undefined,
+          targetScreen: 'AttendanceHistory',
+        },
+      });
+    }
 
     return res.status(201).json(ApiResponse.created(responseData, 'Check-in verified successfully. Access granted.'));
   } catch (error) {

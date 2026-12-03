@@ -6,6 +6,7 @@ import { ApiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import User, { USER_ROLES } from '../models/user.model.js';
 import { getSearchTerm, buildRegexSearchQuery } from '../utils/searchHelper.js';
+import { notifyUser } from '../services/notification.service.js';
 
 /**
  * Synchronize approved trainers from Employee collection to the parent Gym's embedded trainers array
@@ -34,14 +35,28 @@ export const syncGymTrainersFromEmployees = async (gymIdentifier) => {
     }).lean();
 
     gym.trainers = approvedTrainers.map((emp) => {
-      const tierPricingList = Array.isArray(emp.tierPricing) && emp.tierPricing.length > 0
-        ? emp.tierPricing
-        : [
+      const hasExplicitTrainerPricing =
+        emp.trainerPricing &&
+        (emp.trainerPricing.monthly !== undefined ||
+          emp.trainerPricing.quarterly !== undefined ||
+          emp.trainerPricing.halfYearly !== undefined ||
+          emp.trainerPricing.annual !== undefined);
+
+      const tierPricingList = hasExplicitTrainerPricing
+        ? [
             { tier: 'Monthly', fee: Number(emp.trainerPricing?.monthly) || Number(emp.personalTrainingFee) || 0, durationDays: 30 },
             { tier: 'Quarterly', fee: Number(emp.trainerPricing?.quarterly) || 0, durationDays: 90 },
             { tier: 'Half-Yearly', fee: Number(emp.trainerPricing?.halfYearly) || 0, durationDays: 180 },
             { tier: 'Annual', fee: Number(emp.trainerPricing?.annual) || 0, durationDays: 365 },
-          ];
+          ]
+        : (Array.isArray(emp.tierPricing) && emp.tierPricing.length > 0
+            ? emp.tierPricing
+            : [
+                { tier: 'Monthly', fee: Number(emp.personalTrainingFee) || 0, durationDays: 30 },
+                { tier: 'Quarterly', fee: 0, durationDays: 90 },
+                { tier: 'Half-Yearly', fee: 0, durationDays: 180 },
+                { tier: 'Annual', fee: 0, durationDays: 365 },
+              ]);
 
       const monthlyFee = tierPricingList.find((t) => t.tier === 'Monthly')?.fee
         || Number(emp.trainerPricing?.monthly)
@@ -298,7 +313,7 @@ export const createEmployee = asyncHandler(async (req, res) => {
   const generatedEmpId = await generateSequentialEmpId(gymId, gymPartnerId, role);
 
   const isSuperAdmin = req.user?.role === USER_ROLES.SUPER_ADMIN;
-  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER || req.user?.accessType === 'Admin';
+  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
   const isPartTimeOrTemp = type === 'Part-Time' || type === 'Temporary';
 
   // Check if caller is a Manager with delegated staff permissions
@@ -741,6 +756,17 @@ export const updateEmployee = asyncHandler(async (req, res) => {
     updatedFieldsPayload.accessType = computeAccessTypeFromRole(req.body.role);
   }
 
+  // Keep tierPricing in sync whenever trainerPricing is updated
+  if (updatedFieldsPayload.trainerPricing && typeof updatedFieldsPayload.trainerPricing === 'object') {
+    const tp = updatedFieldsPayload.trainerPricing;
+    updatedFieldsPayload.tierPricing = [
+      { tier: 'Monthly', fee: Number(tp.monthly) || 0, durationDays: 30 },
+      { tier: 'Quarterly', fee: Number(tp.quarterly) || 0, durationDays: 90 },
+      { tier: 'Half-Yearly', fee: Number(tp.halfYearly) || 0, durationDays: 180 },
+      { tier: 'Annual', fee: Number(tp.annual) || 0, durationDays: 365 },
+    ];
+  }
+
   // Calculate detailed diff of changed fields
   const editedDiff = calculateFieldDiff(previousSnapshot, updatedFieldsPayload);
 
@@ -748,7 +774,7 @@ export const updateEmployee = asyncHandler(async (req, res) => {
     return res.status(200).json(ApiResponse.success(employee, 'No changes detected.'));
   }
 
-  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER || req.user?.accessType === 'Admin';
+  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
 
   // Check if caller is a Manager with delegated staff permissions
   let isManagerWithoutApproval = false;
@@ -818,6 +844,26 @@ export const updateEmployee = asyncHandler(async (req, res) => {
       newSnapshot: onlyChangedFields,
       approvalStatus: 'Pending Approval',
     });
+
+    try {
+      const parentGym = await Gym.findOne({
+        $or: [
+          ...(mongoose.isValidObjectId(employee.gymId) ? [{ _id: employee.gymId }] : []),
+          ...(employee.gymPartnerId ? [{ partnerId: employee.gymPartnerId }] : []),
+        ],
+      }).select('ownerId name').lean();
+      if (parentGym?.ownerId) {
+        await notifyUser({
+          userId: parentGym.ownerId,
+          title: 'Employee Edit Pending Approval',
+          message: `${changedByName} requested updates for ${employee.name} (${employee.employeeId}).`,
+          type: 'GENERAL',
+          metadata: { employeeId: String(employee._id), action: 'EDIT_DETAILS' },
+        });
+      }
+    } catch (notifyErr) {
+      console.warn('⚠️ Failed to notify owner of manager employee edit:', notifyErr?.message);
+    }
   }
 
   // If employee is or became a Manager, synchronize their User account & portal credentials
@@ -918,7 +964,7 @@ export const reviewEmployeeApproval = asyncHandler(async (req, res) => {
   }
 
   const isSuperAdmin = req.user?.role === USER_ROLES.SUPER_ADMIN;
-  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER || req.user?.accessType === 'Admin';
+  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
 
   if (!isSuperAdmin && !isGymOwner) {
     throw ApiError.forbidden('Only Gym Admin or Super Admin can review staff approvals.');
@@ -979,6 +1025,27 @@ export const reviewEmployeeApproval = asyncHandler(async (req, res) => {
     await syncGymTrainersFromEmployees(employee.gymPartnerId || employee.gymId);
   }
 
+  const submittedManagerId = employee.submittedByManager?.managerId;
+  if (submittedManagerId) {
+    try {
+      await notifyUser({
+        userId: submittedManagerId,
+        title: decision === 'Approved' ? 'Employee Request Approved' : 'Employee Request Rejected',
+        message:
+          decision === 'Approved'
+            ? `${reviewerName} approved your submission for ${employee.name} (${employee.employeeId}).`
+            : `${reviewerName} rejected your submission for ${employee.name} (${employee.employeeId}).${employee.adminRemarks ? ` Reason: ${employee.adminRemarks}` : ''}`,
+        type: decision === 'Approved' ? 'EMPLOYEE_APPROVED' : 'EMPLOYEE_REJECTED',
+        metadata: {
+          employeeId: String(employee._id),
+          decision,
+        },
+      });
+    } catch (notifyErr) {
+      console.warn('⚠️ Failed to send employee approval notification:', notifyErr?.message);
+    }
+  }
+
   return res.status(200).json(
     ApiResponse.success(
       employee,
@@ -1011,7 +1078,7 @@ export const deleteEmployee = asyncHandler(async (req, res) => {
     return res.status(200).json(ApiResponse.success(null, 'Employee deleted permanently.'));
   }
 
-  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER || req.user?.accessType === 'Admin';
+  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
   let callerEmployee = null;
   let isManagerWithoutApproval = false;
   if (!isGymOwner) {

@@ -125,6 +125,12 @@ export const AddTempStaffModal = ({ visible, initialEmployee = null, onClose, on
   const [payFreq, setPayFreq] = useState('Weekly');
   const [notes, setNotes] = useState('');
 
+  // Trainer Profile & Showcase
+  const [description, setDescription] = useState('');
+  const [servicesOfferedText, setServicesOfferedText] = useState('');
+  const [languagesText, setLanguagesText] = useState('');
+  const [certificationsText, setCertificationsText] = useState('');
+
   // Auxiliary UI States
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [timePickerTarget, setTimePickerTarget] = useState(null); // { type: 'global-start' | 'global-end' | 'day-start' | 'day-end', day?: string }
@@ -357,9 +363,7 @@ export const AddTempStaffModal = ({ visible, initialEmployee = null, onClose, on
         role: role || 'Trainer',
         phone: `${countryCode || '+91'} ${phone.trim()}`.trim(),
         email: email.trim() || `${name.trim().toLowerCase().replace(/\s+/g, '')}@gymezy.com`,
-        avatar:
-          photoUri ||
-          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=150&auto=format&fit=crop',
+        avatar: photoUri || '',
         joinDate: todayFormatted,
         status: 'Active',
         attendance: 'Present',
@@ -382,6 +386,13 @@ export const AddTempStaffModal = ({ visible, initialEmployee = null, onClose, on
           payFreq,
         },
         notes: notes.trim(),
+        ...(role === 'Trainer' ? {
+          description: description.trim(),
+          aboutMe: description.trim(),
+          servicesOffered: servicesOfferedText.split(',').map((s) => s.trim()).filter(Boolean),
+          languages: languagesText.split(',').map((s) => s.trim()).filter(Boolean),
+          certifications: certificationsText.split(',').map((s) => s.trim()).filter(Boolean),
+        } : {}),
       };
 
       const editId = initialEmployee?._id || initialEmployee?.id;
@@ -1285,6 +1296,87 @@ export const AddTempStaffModal = ({ visible, initialEmployee = null, onClose, on
                   Temporary staff will be automatically deactivated after the engagement end date.
                 </Text>
               </View>
+
+              {role === 'Trainer' && (
+                <View style={styles.sectionBlock}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: AppColors.primaryPurple || '#6930b9', marginBottom: 10, textTransform: 'uppercase' }}>
+                    Trainer Profile & Showcase
+                  </Text>
+                  <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>
+                    About Me / Trainer Description
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.textArea,
+                      {
+                        marginBottom: 12,
+                        backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
+                        borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                        color: isDark ? '#FFFFFF' : '#0F172A',
+                      },
+                    ]}
+                    multiline
+                    numberOfLines={3}
+                    placeholder="Highlight coaching background, specialties, and training philosophy..."
+                    placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+                    value={description}
+                    onChangeText={setDescription}
+                  />
+                  <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>
+                    Services Offered (comma-separated)
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      {
+                        marginBottom: 12,
+                        backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
+                        borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                        color: isDark ? '#FFFFFF' : '#0F172A',
+                      },
+                    ]}
+                    placeholder="e.g. Weight Loss, HIIT, Strength Training"
+                    placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+                    value={servicesOfferedText}
+                    onChangeText={setServicesOfferedText}
+                  />
+                  <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>
+                    Languages (comma-separated)
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      {
+                        marginBottom: 12,
+                        backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
+                        borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                        color: isDark ? '#FFFFFF' : '#0F172A',
+                      },
+                    ]}
+                    placeholder="e.g. English, Hindi, Tamil"
+                    placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+                    value={languagesText}
+                    onChangeText={setLanguagesText}
+                  />
+                  <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>
+                    Certifications (comma-separated)
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      {
+                        backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
+                        borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                        color: isDark ? '#FFFFFF' : '#0F172A',
+                      },
+                    ]}
+                    placeholder="e.g. ACE, NASM, CrossFit L1"
+                    placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+                    value={certificationsText}
+                    onChangeText={setCertificationsText}
+                  />
+                </View>
+              )}
             </ScrollView>
 
             {/* Modal Action Buttons (Fixed Footer) */}

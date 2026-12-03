@@ -18,8 +18,10 @@ import {
   Easing,
   LayoutAnimation,
   UIManager,
+  AppState,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons, Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -41,6 +43,7 @@ import { gymService } from '../services/gymService';
 import { getGymCoverImage, getSafeImageUri } from '../utils/mediaUtils';
 import { apiService } from '../services/apiService';
 import { bookmarkService } from '../services/bookmarkService';
+import { notificationService } from '../services/notificationService';
 import { BookmarkedGymsModal } from '../widgets/BookmarkedGymsModal';
 import { SkeletonGymCard, SkeletonSpotlightCard, SkeletonCategoryChips } from '../widgets/Skeleton';
 
@@ -125,6 +128,36 @@ export const HomeScreen = ({ navigation }) => {
   const [userLocation, setUserLocation] = useState(locationService.currentLocation);
   const [isLocating, setIsLocating] = useState(false);
   const [showLocationModal, setShowLocationModal] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  const refreshUnreadNotifications = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const data = await notificationService.getNotifications({ page: 1, limit: 1 });
+      setUnreadNotifications(Number(data?.unreadCount || 0));
+    } catch {
+      // non-blocking
+    }
+  }, [isAuthenticated]);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshUnreadNotifications();
+    }, [refreshUnreadNotifications])
+  );
+
+  useEffect(() => {
+    const unsubNotif = notificationService.subscribe(() => {
+      refreshUnreadNotifications();
+    });
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') refreshUnreadNotifications();
+    });
+    return () => {
+      unsubNotif?.();
+      appStateSub?.remove?.();
+    };
+  }, [refreshUnreadNotifications]);
 
   // Sync saved location on mount
   useEffect(() => {
@@ -689,6 +722,32 @@ export const HomeScreen = ({ navigation }) => {
           </View>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            {/* Notification Center Bell Button */}
+            <TouchableOpacity
+              onPress={() => navigation.navigate('Notifications')}
+              style={[
+                styles.notificationBtn,
+                {
+                  backgroundColor: isDark ? '#1E1E1E' : '#F8FAFC',
+                  borderColor: colors.border,
+                },
+              ]}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons
+                name={unreadNotifications > 0 ? 'notifications-active' : 'notifications-none'}
+                size={22}
+                color={unreadNotifications > 0 ? AppColors.primaryColor : colors.text}
+              />
+              {unreadNotifications > 0 && (
+                <View style={styles.headerBookmarkBadge}>
+                  <Text style={styles.headerBookmarkBadgeText}>
+                    {unreadNotifications > 99 ? '99+' : unreadNotifications}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
             {/* Bookmarks Modal Trigger Button */}
             <TouchableOpacity
               onPress={() => setShowBookmarksModal(true)}

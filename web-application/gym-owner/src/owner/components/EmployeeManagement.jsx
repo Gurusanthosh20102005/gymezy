@@ -34,6 +34,7 @@ import {
   Alert,
   Switch,
   Progress,
+  Popconfirm,
 } from 'antd';
 import {
   DollarOutlined,
@@ -219,6 +220,8 @@ export const EmployeeManagement = ({
   const addRoleWatch = Form.useWatch('role', addEmployeeForm);
   const editRoleWatch = Form.useWatch('role', editEmployeeForm);
   const addDescWatch = Form.useWatch('description', addEmployeeForm);
+  const tempRoleWatch = Form.useWatch('role', tempStaffForm);
+  const tempDescWatch = Form.useWatch('description', tempStaffForm);
   const detailDescWatch = Form.useWatch('description', editEmployeeForm);
 
   const countWords = (text) => (text || '').trim().split(/\s+/).filter(Boolean).length;
@@ -347,6 +350,75 @@ export const EmployeeManagement = ({
   const [docFile, setDocFile] = useState(null);
   const [docFileError, setDocFileError] = useState('');
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [reviewChangesTarget, setReviewChangesTarget] = useState(null);
+
+  const FIELD_LABELS = {
+    name: 'Full Name',
+    email: 'Email Address',
+    phone: 'Phone Number',
+    countryCode: 'Country Code',
+    gender: 'Gender',
+    role: 'Role / Designation',
+    accessType: 'Access Type',
+    employmentType: 'Employment Type',
+    status: 'Platform Status',
+    joinDate: 'Join Date',
+    shiftStart: 'Shift Start',
+    shiftEnd: 'Shift End',
+    workingDays: 'Working Days',
+    salary: 'Salary / Pay',
+    compensationModel: 'Compensation Model',
+    experienceYears: 'Experience (Years)',
+    specialty: 'Primary Specialty',
+    description: 'About Me / Description',
+    aboutMe: 'About Me',
+    servicesOffered: 'Services Offered',
+    languages: 'Languages',
+    certifications: 'Certifications',
+    trainerPricing: 'Membership Tier Rates',
+    emergencyContactName: 'Emergency Contact Name',
+    emergencyContactPhone: 'Emergency Contact Phone',
+    emergencyContactRelation: 'Emergency Contact Relation',
+    address: 'Address',
+    notes: 'Notes',
+  };
+
+  const formatDiffValue = (val) => {
+    if (val === undefined || val === null || val === '') return '—';
+    if (Array.isArray(val)) return val.length > 0 ? val.join(', ') : '—';
+    if (typeof val === 'object') {
+      return Object.entries(val)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => `${k}: ${v}`)
+        .join(', ') || '—';
+    }
+    return String(val);
+  };
+
+  const getPendingEditDiffs = (emp) => {
+    if (!emp) return [];
+    const history = Array.isArray(emp.auditHistory) ? emp.auditHistory : [];
+    const pendingEntry = [...history]
+      .reverse()
+      .find((h) => h?.changeType === 'EDIT_EMPLOYEE' && h?.approvalStatus === 'Pending Approval' && h?.editedFields);
+    if (pendingEntry?.editedFields && typeof pendingEntry.editedFields === 'object') {
+      return Object.entries(pendingEntry.editedFields).map(([field, diff]) => ({
+        field,
+        label: FIELD_LABELS[field] || field.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase()),
+        oldValue: formatDiffValue(diff?.oldValue),
+        newValue: formatDiffValue(diff?.newValue),
+      }));
+    }
+    if (emp.pendingChanges && typeof emp.pendingChanges === 'object') {
+      return Object.entries(emp.pendingChanges).map(([field, newVal]) => ({
+        field,
+        label: FIELD_LABELS[field] || field.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase()),
+        oldValue: formatDiffValue(emp[field]),
+        newValue: formatDiffValue(newVal),
+      }));
+    }
+    return [];
+  };
 
   const renderDocIcon = (name = '') => {
     const lower = (name || '').toLowerCase();
@@ -383,6 +455,26 @@ export const EmployeeManagement = ({
 
   // Selected Records & Form Aux States
   const [selectedEmployee, setSelectedEmployee] = useState(null);
+  const [empAttendanceLogs, setEmpAttendanceLogs] = useState([]);
+  const [isLoadingEmpAttendance, setIsLoadingEmpAttendance] = useState(false);
+
+  useEffect(() => {
+    const empId = selectedEmployee?._id || selectedEmployee?.id;
+    if (!isDetailsModalOpen || !empId) {
+      setEmpAttendanceLogs([]);
+      return;
+    }
+    setIsLoadingEmpAttendance(true);
+    apiClient
+      .get(`/attendance/employees/${empId}/history${gymId ? `?gymId=${gymId}` : ''}`)
+      .then((res) => {
+        if (res.data?.success && Array.isArray(res.data?.data)) {
+          setEmpAttendanceLogs(res.data.data);
+        }
+      })
+      .catch(() => setEmpAttendanceLogs([]))
+      .finally(() => setIsLoadingEmpAttendance(false));
+  }, [isDetailsModalOpen, selectedEmployee, gymId]);
   const [addedEmployeeData, setAddedEmployeeData] = useState(null);
   const [tempDateRange, setTempDateRange] = useState(null);
 
@@ -638,23 +730,26 @@ export const EmployeeManagement = ({
     if (!selectedEmployee) return;
     const resolvedRole = detailRole || values.role || selectedEmployee.role || 'Trainer';
     if (isTrainerRole(resolvedRole) && showTrainerShowcaseTab) {
-      const descText = values.description || values.aboutMe || '';
+      const descText =
+        values.description !== undefined
+          ? values.description
+          : (values.aboutMe !== undefined ? values.aboutMe : (selectedEmployee.description || selectedEmployee.aboutMe || ''));
       const words = countWords(descText);
       if (words < 50) {
         message.error(`About Me must be at least 50 words (currently ${words}/50).`);
         return;
       }
-      const srvList = Array.isArray(values.servicesOffered) ? values.servicesOffered : [];
+      const srvList = Array.isArray(values.servicesOffered) ? values.servicesOffered : (selectedEmployee.servicesOffered || []);
       if (srvList.length === 0) {
         message.error('Please select at least 1 Service Offered.');
         return;
       }
-      const langList = Array.isArray(values.languages) ? values.languages : [];
+      const langList = Array.isArray(values.languages) ? values.languages : (selectedEmployee.languages || []);
       if (langList.length === 0) {
         message.error('Please select at least 1 Language.');
         return;
       }
-      const certList = Array.isArray(values.certifications) ? values.certifications : [];
+      const certList = Array.isArray(values.certifications) ? values.certifications : (selectedEmployee.certifications || []);
       if (certList.length === 0) {
         message.error('Please add at least 1 Certification.');
         return;
@@ -705,12 +800,18 @@ export const EmployeeManagement = ({
         ? (editPrevEmployments[0]?.experience || '')
         : (values.prevExp !== undefined ? values.prevExp.trim() : (selectedEmployee.previousExp || '')),
       schedule: {
-        workingDays: editWorkingDays && editWorkingDays.length > 0
+        workingDays: Array.isArray(editWorkingDays)
           ? editWorkingDays
           : (Array.isArray(selectedEmployee.schedule?.workingDays) ? selectedEmployee.schedule.workingDays : []),
         workingTimeStart: values.workingTimeStart || selectedEmployee.schedule?.workingTimeStart || '09:00 AM',
         workingTimeEnd: values.workingTimeEnd || selectedEmployee.schedule?.workingTimeEnd || '06:00 PM',
         isDifferentDays: selectedEmployee.schedule?.isDifferentDays || false,
+        startDate: values.contractStartDate
+          ? (typeof values.contractStartDate.format === 'function' ? values.contractStartDate.format('YYYY-MM-DD') : String(values.contractStartDate))
+          : (selectedEmployee.schedule?.startDate || undefined),
+        endDate: values.contractEndDate
+          ? (typeof values.contractEndDate.format === 'function' ? values.contractEndDate.format('YYYY-MM-DD') : String(values.contractEndDate))
+          : (selectedEmployee.schedule?.endDate || undefined),
       },
       compensation: {
         payType: values.payType || selectedEmployee.compensation?.payType || 'Monthly',
@@ -746,7 +847,7 @@ export const EmployeeManagement = ({
         relationship: values.emergencyRel !== undefined ? values.emergencyRel.trim() : (selectedEmployee.emergencyContact?.relationship || ''),
         phone: values.emergencyPhone !== undefined ? values.emergencyPhone.trim() : (selectedEmployee.emergencyContact?.phone || ''),
       },
-      documents: editEmpDocs && editEmpDocs.length > 0 ? editEmpDocs : (selectedEmployee.documents || []),
+      documents: Array.isArray(editEmpDocs) ? editEmpDocs : (selectedEmployee.documents || []),
       notes: values.notes !== undefined ? values.notes : (selectedEmployee.notes || ''),
       managerPermissions: isManager
         ? (selectedEmployee.managerPermissions || {
@@ -837,6 +938,8 @@ export const EmployeeManagement = ({
     }
   };
 
+  const [reviewingEmpKey, setReviewingEmpKey] = useState(null);
+
   const handleReviewApproval = async (employeeId, action, reason = '') => {
     const decision = action === 'approve' || action === 'Approved' ? 'Approved' : 'Rejected';
     const payload = {
@@ -845,6 +948,7 @@ export const EmployeeManagement = ({
       adminRemarks: reason,
       rejectionReason: reason,
     };
+    setReviewingEmpKey(`${employeeId}:${action}`);
     try {
       try {
         await apiClient.put(`/employees/${employeeId}/approval`, payload);
@@ -859,6 +963,8 @@ export const EmployeeManagement = ({
       await loadEmployees(currentPage, pageSize);
     } catch (err) {
       message.error(err.response?.data?.message || `Failed to ${action} employee.`);
+    } finally {
+      setReviewingEmpKey(null);
     }
   };
 
@@ -1080,9 +1186,7 @@ export const EmployeeManagement = ({
       role: values.role || 'Trainer',
       phone: `${values.countryCode || '+91'} ${values.phone || ''}`.trim(),
       email: values.email?.trim() || `${values.name?.toLowerCase().replace(/\s+/g, '') || 'staff'}@gymezy.com`,
-      avatar:
-        tempStaffPhoto ||
-        'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=150&auto=format&fit=crop',
+      avatar: tempStaffPhoto || '',
       joinDate: todayFormatted,
       status: 'Active',
       attendance: 'Present',
@@ -1105,6 +1209,13 @@ export const EmployeeManagement = ({
         payFreq: values.payFreq || 'Weekly',
       },
       notes: values.notes || '',
+      ...(isTrainerRole(values.role) ? {
+        description: values.description || '',
+        aboutMe: values.description || '',
+        servicesOffered: Array.isArray(values.servicesOffered) ? values.servicesOffered : [],
+        languages: Array.isArray(values.languages) ? values.languages : [],
+        certifications: Array.isArray(values.certifications) ? values.certifications : [],
+      } : {}),
     };
 
     try {
@@ -1471,49 +1582,92 @@ export const EmployeeManagement = ({
     {
       title: 'Actions',
       key: 'actions',
-      width: 170,
-      fixed: 'right',
+      width: 160,
+      align: 'right',
       render: (_, record) => {
         const isPendingApproval = record.approvalStatus === 'Pending Approval';
         // Only Gym Admin / Owner can approve or reject staff; Managers can NEVER approve staff
         const canApprove = isPendingApproval && !isManager;
+        const hasPendingDiffs = record.pendingAction === 'EDIT_DETAILS' || getPendingEditDiffs(record).length > 0;
 
         return (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             {canApprove ? (
               <>
-                <Button
-                  type="primary"
-                  size="small"
-                  style={{
-                    backgroundColor: '#10b981',
-                    borderColor: '#10b981',
-                    borderRadius: 'var(--radius-base)',
-                    fontSize: 11,
-                    fontWeight: 600,
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
+                {hasPendingDiffs && (
+                  <Button
+                    size="small"
+                    icon={<EyeOutlined />}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setReviewChangesTarget(record);
+                    }}
+                    style={{
+                      borderRadius: 'var(--radius-base)',
+                      fontSize: 11,
+                      fontWeight: 600,
+                      borderColor: '#6930b9',
+                      color: '#6930b9',
+                    }}
+                  >
+                    Changes
+                  </Button>
+                )}
+                <Popconfirm
+                  title="Approve this employee?"
+                  description="This will approve and apply the pending employee action."
+                  onConfirm={(e) => {
+                    e?.stopPropagation?.();
                     handleReviewApproval(record.id || record._id, 'approve');
                   }}
+                  onCancel={(e) => e?.stopPropagation?.()}
+                  okText="Approve"
+                  cancelText="Cancel"
                 >
-                  Approve
-                </Button>
-                <Button
-                  danger
-                  size="small"
-                  style={{
-                    borderRadius: 'var(--radius-base)',
-                    fontSize: 11,
-                    fontWeight: 600,
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  <Button
+                    type="primary"
+                    size="small"
+                    loading={reviewingEmpKey === `${record.id || record._id}:approve`}
+                    disabled={Boolean(reviewingEmpKey)}
+                    style={{
+                      backgroundColor: '#10b981',
+                      borderColor: '#10b981',
+                      borderRadius: 'var(--radius-base)',
+                      fontSize: 11,
+                      fontWeight: 600,
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Approve
+                  </Button>
+                </Popconfirm>
+                <Popconfirm
+                  title="Reject this employee request?"
+                  description="This will reject the pending employee request."
+                  onConfirm={(e) => {
+                    e?.stopPropagation?.();
                     handleReviewApproval(record.id || record._id, 'reject', 'Rejected by Gym Admin');
                   }}
+                  onCancel={(e) => e?.stopPropagation?.()}
+                  okText="Reject"
+                  okButtonProps={{ danger: true }}
+                  cancelText="Cancel"
                 >
-                  Reject
-                </Button>
+                  <Button
+                    danger
+                    size="small"
+                    loading={reviewingEmpKey === `${record.id || record._id}:reject`}
+                    disabled={Boolean(reviewingEmpKey)}
+                    style={{
+                      borderRadius: 'var(--radius-base)',
+                      fontSize: 11,
+                      fontWeight: 600,
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Reject
+                  </Button>
+                </Popconfirm>
               </>
             ) : isPendingApproval && isManager ? (
               <>
@@ -1593,15 +1747,19 @@ export const EmployeeManagement = ({
                 items: [
                   { key: 'view', label: 'View Profile', icon: <EyeOutlined />, onClick: () => handleOpenDetails(record, 'view') },
                   { key: 'edit', label: 'Edit Profile & Details', icon: <EditOutlined />, onClick: () => handleOpenDetails(record, 'edit') },
-                  {
-                    key: 'deactivate',
-                    label: 'Deactivate',
-                    icon: <DeleteOutlined style={{ color: '#ef4444' }} />,
-                    onClick: () => {
-                      setEmployeesList(employeesList.map((e) => (e.key === record.key ? { ...e, status: 'Inactive', attendance: '—' } : e)));
-                      message.warning(`Employee ${record.name} deactivated.`);
-                    },
-                  },
+                  ...(record.status !== 'Inactive'
+                    ? [
+                        {
+                          key: 'deactivate',
+                          label: 'Deactivate',
+                          icon: <DeleteOutlined style={{ color: '#ef4444' }} />,
+                          onClick: () => {
+                            setEmployeesList(employeesList.map((e) => (e.key === record.key ? { ...e, status: 'Inactive', attendance: '—' } : e)));
+                            message.warning(`Employee ${record.name} deactivated.`);
+                          },
+                        },
+                      ]
+                    : []),
                 ],
               }}
               trigger={['click']}
@@ -1945,7 +2103,7 @@ export const EmployeeManagement = ({
           loading={isLoadingEmployees}
           pagination={false}
           size="middle"
-          scroll={{ x: 'max-content' }}
+          scroll={{ x: true }}
           dataSource={isLoadingEmployees ? [] : filteredEmployees}
           columns={columns}
           onRow={(record) => ({
@@ -2023,13 +2181,15 @@ export const EmployeeManagement = ({
               message.error(firstErr);
               const firstField = String(errorFields?.[0]?.name?.[0] || '');
               if (['description', 'aboutMe', 'servicesOffered', 'languages', 'certifications'].includes(firstField)) {
-                setEditModalTab('showcase');
+                setEditModalTab('trainer_profile');
               } else if (['workingTimeStart', 'workingTimeEnd', 'payAmount'].includes(firstField)) {
-                setEditModalTab('basic');
+                setEditModalTab('schedule_comp');
               } else if (['specialty', 'experienceYears'].includes(firstField)) {
-                setEditModalTab('professional');
+                setEditModalTab('experience');
               } else if (['emergencyName', 'emergencyRel', 'emergencyPhone'].includes(firstField)) {
-                setEditModalTab('emergency');
+                setEditModalTab('emergency_docs');
+              } else {
+                setEditModalTab('basic');
               }
             }}
           >
@@ -2143,6 +2303,71 @@ export const EmployeeManagement = ({
               </div>
             </div>
 
+            {selectedEmployee.approvalStatus === 'Pending Approval' && !isManager && (() => {
+              const diffs = getPendingEditDiffs(selectedEmployee);
+              return (
+                <div
+                  style={{
+                    marginBottom: 16,
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    backgroundColor: isDarkMode ? 'rgba(105, 48, 185, 0.14)' : '#faf5ff',
+                    border: `1px solid ${isDarkMode ? 'rgba(139, 92, 246, 0.35)' : '#e9d5ff'}`,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: diffs.length > 0 ? 10 : 0 }}>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 13, color: isDarkMode ? '#e9d5ff' : '#581c87' }}>
+                        Pending Manager Submission {selectedEmployee.pendingAction ? `(${selectedEmployee.pendingAction})` : ''}
+                      </div>
+                      <div style={{ fontSize: 12, color: isDarkMode ? '#cbd5e1' : '#64748b' }}>
+                        Submitted by {selectedEmployee.submittedByManager?.managerName || 'Manager'}
+                      </div>
+                    </div>
+                    <Space size={8}>
+                      <Button
+                        danger
+                        size="small"
+                        loading={reviewingEmpKey === `${selectedEmployee.id || selectedEmployee._id}:reject`}
+                        disabled={Boolean(reviewingEmpKey)}
+                        onClick={async () => {
+                          await handleReviewApproval(selectedEmployee.id || selectedEmployee._id, 'reject', 'Rejected by Gym Admin');
+                          setIsDetailsModalOpen(false);
+                        }}
+                      >
+                        Reject
+                      </Button>
+                      <Button
+                        type="primary"
+                        size="small"
+                        style={{ backgroundColor: '#10b981', borderColor: '#10b981' }}
+                        loading={reviewingEmpKey === `${selectedEmployee.id || selectedEmployee._id}:approve`}
+                        disabled={Boolean(reviewingEmpKey)}
+                        onClick={async () => {
+                          await handleReviewApproval(selectedEmployee.id || selectedEmployee._id, 'approve');
+                          setIsDetailsModalOpen(false);
+                        }}
+                      >
+                        Approve
+                      </Button>
+                    </Space>
+                  </div>
+                  {diffs.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, borderTop: `1px solid ${isDarkMode ? 'rgba(139, 92, 246, 0.25)' : '#e9d5ff'}`, paddingTop: 8 }}>
+                      {diffs.map((d) => (
+                        <div key={d.field} style={{ fontSize: 12.5, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          <span style={{ fontWeight: 600, color: isDarkMode ? '#f1f5f9' : '#0f172a' }}>{d.label}:</span>
+                          <span style={{ color: '#ef4444' }}>{d.oldValue}</span>
+                          <span style={{ color: '#94a3b8' }}>→</span>
+                          <span style={{ color: '#10b981', fontWeight: 600 }}>{d.newValue}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Comprehensive Tabbed Sections */}
             <Tabs
               activeKey={editModalTab}
@@ -2153,6 +2378,7 @@ export const EmployeeManagement = ({
               items={[
                 {
                   key: 'basic',
+                  forceRender: true,
                   label: (
                     <span style={{ fontWeight: 600, fontSize: 13 }}>
                       <UserOutlined /> Basic & Role
@@ -2236,39 +2462,6 @@ export const EmployeeManagement = ({
                           </Form.Item>
                         </Col>
                       </Row>
-
-                      {isTrainerRole(detailRole) &&
-                        ((detailEmpType || '').toLowerCase() === 'temporary' ||
-                          (detailEmpType || '').toLowerCase() === 'part-time' ||
-                          (detailEmpType || '').toLowerCase() === 'parttime') && (
-                          <div
-                            style={{
-                              marginTop: 4,
-                              marginBottom: 16,
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              padding: '10px 14px',
-                              borderRadius: 'var(--radius-base)',
-                              backgroundColor: isDarkMode ? '#1e1e1e' : '#f8fafc',
-                              border: `1px dashed ${isDarkMode ? '#333333' : '#cbd5e1'}`,
-                            }}
-                          >
-                            <div>
-                              <div style={{ fontWeight: 600, fontSize: 12.5, color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>
-                                <CrownOutlined style={{ color: '#722ed1', marginRight: 6 }} />
-                                Showcase Trainer Profile in User App
-                              </div>
-                              <div style={{ fontSize: 11.5, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                                By default, temporary/part-time staff profiles are hidden from the user app. Toggle on to customize their showcase card.
-                              </div>
-                            </div>
-                            <Switch
-                              checked={showTrainerShowcaseTab}
-                              onChange={(checked) => setShowTrainerShowcaseTab(checked)}
-                            />
-                          </div>
-                        )}
 
                       <Row gutter={16}>
                         <Col xs={24} sm={12}>
@@ -2512,6 +2705,107 @@ export const EmployeeManagement = ({
                           </Row>
                         </div>
                       ))}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'schedule_comp',
+                  forceRender: true,
+                  label: (
+                    <span style={{ fontWeight: 600, fontSize: 13 }}>
+                      <ClockCircleOutlined /> Schedule &amp; Pay
+                    </span>
+                  ),
+                  children: (
+                    <div style={{ paddingTop: 8 }}>
+                      <Row gutter={16}>
+                        <Col xs={24} sm={12}>
+                          <Form.Item
+                            label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift Start Time</span>}
+                            name="workingTimeStart"
+                            style={{ marginBottom: 14 }}
+                          >
+                            <StringTimePicker placeholder="09:00 AM" />
+                          </Form.Item>
+                        </Col>
+                        <Col xs={24} sm={12}>
+                          <Form.Item
+                            label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift End Time</span>}
+                            name="workingTimeEnd"
+                            style={{ marginBottom: 14 }}
+                          >
+                            <StringTimePicker placeholder="06:00 PM" />
+                          </Form.Item>
+                        </Col>
+                      </Row>
+
+                      <div style={{ marginBottom: 16 }}>
+                        <div style={{ fontWeight: 600, fontSize: 12.5, marginBottom: 8 }}>
+                          Assigned Working Days
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => {
+                            const active = Array.isArray(editWorkingDays) && editWorkingDays.includes(day);
+                            return (
+                              <Button
+                                key={day}
+                                size="small"
+                                type={active ? 'primary' : 'default'}
+                                disabled={detailModalMode === 'view'}
+                                onClick={() => {
+                                  setEditWorkingDays((prev) =>
+                                    Array.isArray(prev) && prev.includes(day)
+                                      ? prev.filter((d) => d !== day)
+                                      : [...(Array.isArray(prev) ? prev : []), day]
+                                  );
+                                }}
+                                style={{
+                                  borderRadius: 8,
+                                  fontWeight: 600,
+                                  backgroundColor: active ? '#722ed1' : undefined,
+                                  borderColor: active ? '#722ed1' : undefined,
+                                }}
+                              >
+                                {day}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <Row gutter={16}>
+                        <Col xs={24} sm={12}>
+                          <Form.Item
+                            label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Compensation Model</span>}
+                            name="payType"
+                            style={{ marginBottom: 14 }}
+                          >
+                            <Select
+                              options={[
+                                { value: 'Monthly', label: 'Monthly Salary' },
+                                { value: 'Hourly', label: 'Hourly Rate' },
+                                { value: 'Per Session', label: 'Per Session' },
+                                { value: 'Commission', label: 'Commission' },
+                              ]}
+                            />
+                          </Form.Item>
+                        </Col>
+                        <Col xs={24} sm={12}>
+                          <Form.Item
+                            label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Salary / Pay (₹)</span>}
+                            name="payAmount"
+                            style={{ marginBottom: 14 }}
+                          >
+                            <InputNumber
+                              prefix="₹"
+                              min={0}
+                              style={{ width: '100%' }}
+                              formatter={(val) => `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                              parser={(val) => val.replace(/₹\s?|(,*)/g, '')}
+                            />
+                          </Form.Item>
+                        </Col>
+                      </Row>
                     </div>
                   ),
                 },
@@ -2881,6 +3175,7 @@ export const EmployeeManagement = ({
                   ? [
                     {
                       key: 'trainer_pricing',
+                      forceRender: true,
                       label: (
                         <span style={{ fontWeight: 600, fontSize: 13, color: '#722ed1' }}>
                           <DollarOutlined /> Membership Tier Rates
@@ -3103,49 +3398,108 @@ export const EmployeeManagement = ({
                     },
                   ]
                   : []),
+                {
+                  key: 'emp_attendance',
+                  label: (
+                    <span style={{ fontWeight: 600, fontSize: 13 }}>
+                      <ClockCircleOutlined /> Attendance ({empAttendanceLogs.length})
+                    </span>
+                  ),
+                  children: (
+                    <div style={{ paddingTop: 8 }}>
+                      <Table
+                        dataSource={empAttendanceLogs}
+                        rowKey="_id"
+                        loading={isLoadingEmpAttendance}
+                        pagination={{ pageSize: 5 }}
+                        size="small"
+                        locale={{ emptyText: 'No attendance records found for this employee yet.' }}
+                        columns={[
+                          {
+                            title: 'Date',
+                            dataIndex: 'checkInTime',
+                            key: 'date',
+                            render: (t) =>
+                              t ? new Date(t).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-',
+                          },
+                          {
+                            title: 'Check-In',
+                            dataIndex: 'checkInTime',
+                            key: 'checkIn',
+                            render: (t) =>
+                              t ? new Date(t).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '-',
+                          },
+                          {
+                            title: 'Check-Out',
+                            dataIndex: 'checkOutTime',
+                            key: 'checkOut',
+                            render: (t) =>
+                              t ? new Date(t).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—',
+                          },
+                          {
+                            title: 'Duration',
+                            dataIndex: 'durationStr',
+                            key: 'duration',
+                            render: (d) => <span style={{ fontWeight: 600 }}>{d || 'On Shift'}</span>,
+                          },
+                          {
+                            title: 'Status',
+                            dataIndex: 'status',
+                            key: 'status',
+                            render: (s) => (
+                              <Tag color={s === 'Checked-In' ? 'success' : 'blue'} style={{ fontWeight: 700 }}>
+                                {s === 'Checked-In' ? 'ON SHIFT' : 'COMPLETED'}
+                              </Tag>
+                            ),
+                          },
+                        ]}
+                      />
+                    </div>
+                  ),
+                },
               ]}
             />
 
             {/* Modal Actions */}
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 14,
-                marginTop: 20,
-                paddingTop: 14,
-                borderTop: `1px solid ${isDarkMode ? '#222222' : '#f1f5f9'}`,
-              }}
-            >
-              {detailModalMode === 'edit' ? (
-                <Button
-                  danger
-                  icon={<PoweroffOutlined />}
-                  loading={isDeactivating}
-                  onClick={handleDeactivate}
-                  style={{
-                    height: 42,
-                    padding: '0 16px',
-                    borderRadius: 'var(--radius-base)',
-                    fontWeight: 600,
-                    fontSize: 13,
-                  }}
-                >
-                  Deactivate Employee
-                </Button>
-              ) : (
-                <div />
-              )}
+            {detailModalMode !== 'view' && (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 14,
+                  marginTop: 20,
+                  paddingTop: 14,
+                  borderTop: `1px solid ${isDarkMode ? '#222222' : '#f1f5f9'}`,
+                }}
+              >
+                {selectedEmployee?.status !== 'Inactive' ? (
+                  <Button
+                    danger
+                    icon={<PoweroffOutlined />}
+                    loading={isDeactivating}
+                    onClick={handleDeactivate}
+                    style={{
+                      height: 42,
+                      padding: '0 16px',
+                      borderRadius: 'var(--radius-base)',
+                      fontWeight: 600,
+                      fontSize: 13,
+                    }}
+                  >
+                    Deactivate Employee
+                  </Button>
+                ) : (
+                  <div />
+                )}
 
-              <Space>
-                <Button
-                  onClick={() => setIsDetailsModalOpen(false)}
-                  style={{ height: 42, padding: '0 20px', borderRadius: 'var(--radius-base)', fontWeight: 600 }}
-                >
-                  {detailModalMode === 'view' ? 'Close' : 'Cancel'}
-                </Button>
-                {detailModalMode !== 'view' && (
+                <Space>
+                  <Button
+                    onClick={() => setIsDetailsModalOpen(false)}
+                    style={{ height: 42, padding: '0 20px', borderRadius: 'var(--radius-base)', fontWeight: 600 }}
+                  >
+                    Cancel
+                  </Button>
                   <Button
                     type="primary"
                     htmlType="submit"
@@ -3164,9 +3518,9 @@ export const EmployeeManagement = ({
                   >
                     Save All Changes
                   </Button>
-                )}
-              </Space>
-            </div>
+                </Space>
+              </div>
+            )}
           </Form>
         )}
       </Modal>
@@ -3190,7 +3544,8 @@ export const EmployeeManagement = ({
           setAddPrevEmployments([{ id: 1, companyName: '', designation: '', experience: '' }]);
         }}
         footer={null}
-        width={760}
+        width={1060}
+        style={{ maxWidth: '94vw' }}
         centered
         styles={{ body: { padding: '16px 24px 24px 24px', maxHeight: '85vh', overflowY: 'auto' } }}
       >
@@ -3445,7 +3800,7 @@ export const EmployeeManagement = ({
                   style={{ marginBottom: 4 }}
                 >
                   <Input.Password
-                    placeholder="8-16 chars, upper, lower, number & symbol"
+                    placeholder="12+ chars, upper, lower, number & symbol"
                     style={{ height: 40, borderRadius: 'var(--radius-base)', backgroundColor: isDarkMode ? '#1e1e1e' : '#ffffff' }}
                   />
                 </Form.Item>
@@ -4463,10 +4818,11 @@ export const EmployeeManagement = ({
           setTempStaffPhoto(null);
         }}
         footer={null}
-        width={760}
+        width={1060}
+        style={{ maxWidth: '94vw' }}
         centered
         destroyOnClose
-        styles={{ body: { padding: '12px 4px 16px 4px' } }}
+        styles={{ body: { padding: '12px 16px 16px 4px', maxHeight: '78vh', overflowY: 'auto' } }}
       >
         <Form form={tempStaffForm} layout="vertical" onFinish={handleAddTempStaffSubmit}>
           <Row gutter={24}>
@@ -4913,6 +5269,78 @@ export const EmployeeManagement = ({
             <span>Temporary staff will be automatically deactivated after the end date.</span>
           </div>
 
+          {isTrainerRole(tempRoleWatch) && (
+            <div style={{ marginBottom: 16 }}>
+              <div style={{
+                fontSize: 13, fontWeight: 700, color: '#6930b9', textTransform: 'uppercase', letterSpacing: '0.06em',
+                marginBottom: 12, paddingBottom: 6, borderBottom: '1.5px solid #f0ebff', display: 'flex', alignItems: 'center', gap: 6
+              }}>
+                <CrownOutlined style={{ color: '#6930b9' }} /> Trainer Profile & Showcase
+              </div>
+              <Form.Item
+                label={(
+                  <span>
+                    About Me / Trainer Description{' '}
+                    <span style={{ color: '#94a3b8', fontWeight: 400, fontSize: 12 }}>
+                      ({countWords(tempDescWatch)} / 500 words)
+                    </span>
+                  </span>
+                )}
+                name="description"
+                rules={[{
+                  validator: (_, value) => (
+                    countWords(value) <= 500
+                      ? Promise.resolve()
+                      : Promise.reject(new Error('Trainer description cannot exceed 500 words'))
+                  )
+                }]}
+              >
+                <Input.TextArea
+                  rows={3}
+                  placeholder="Highlight coaching background, specialties, and training philosophy..."
+                />
+              </Form.Item>
+              <Row gutter={16}>
+                <Col xs={24} md={8}>
+                  <Form.Item label="Services Offered" name="servicesOffered">
+                    <Select mode="tags" placeholder="Select or type services" tokenSeparators={[',']}>
+                      <Option value="Weight Loss Program">Weight Loss Program</Option>
+                      <Option value="Muscle Gain">Muscle Gain</Option>
+                      <Option value="Strength Training">Strength Training</Option>
+                      <Option value="Fat Loss">Fat Loss</Option>
+                      <Option value="HIIT Workouts">HIIT Workouts</Option>
+                      <Option value="Diet & Nutrition">Diet & Nutrition</Option>
+                      <Option value="Body Transformation">Body Transformation</Option>
+                    </Select>
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={8}>
+                  <Form.Item label="Languages" name="languages">
+                    <Select mode="tags" placeholder="e.g. English, Hindi, Tamil" tokenSeparators={[',']}>
+                      <Option value="English">English</Option>
+                      <Option value="Hindi">Hindi</Option>
+                      <Option value="Tamil">Tamil</Option>
+                      <Option value="Telugu">Telugu</Option>
+                      <Option value="Kannada">Kannada</Option>
+                    </Select>
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={8}>
+                  <Form.Item label="Certifications" name="certifications">
+                    <Select mode="tags" placeholder="e.g. ACE, NASM, CrossFit L1" tokenSeparators={[',']} notFoundContent={null}>
+                      <Option value="ACE Certified Personal Trainer">ACE Certified Personal Trainer</Option>
+                      <Option value="ISSA Certified Fitness Trainer">ISSA Certified Fitness Trainer</Option>
+                      <Option value="ACSM Certified Personal Trainer">ACSM Certified Personal Trainer</Option>
+                      <Option value="NASM Certified Personal Trainer">NASM Certified Personal Trainer</Option>
+                      <Option value="CSCS (Strength & Conditioning)">CSCS (Strength & Conditioning)</Option>
+                      <Option value="CPR / AED Certified">CPR / AED Certified</Option>
+                    </Select>
+                  </Form.Item>
+                </Col>
+              </Row>
+            </div>
+          )}
+
           {/* Modal Actions */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
             <Button
@@ -5182,6 +5610,117 @@ export const EmployeeManagement = ({
             onChange={(dates) => setTempDateRange(dates)}
           />
         </div>
+      </Modal>
+
+      {/* REVIEW MANAGER CHANGES MODAL */}
+      <Modal
+        title={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <EyeOutlined style={{ color: '#6930b9' }} />
+            <span>
+              Manager Changes — {reviewChangesTarget?.name || 'Employee'} ({reviewChangesTarget?.employeeId || reviewChangesTarget?.id || ''})
+            </span>
+          </div>
+        }
+        open={Boolean(reviewChangesTarget)}
+        onCancel={() => setReviewChangesTarget(null)}
+        width={680}
+        centered
+        destroyOnClose
+        footer={[
+          <Button key="close" onClick={() => setReviewChangesTarget(null)}>
+            Close
+          </Button>,
+          <Button
+            key="reject"
+            danger
+            loading={reviewingEmpKey === `${reviewChangesTarget?.id || reviewChangesTarget?._id}:reject`}
+            disabled={Boolean(reviewingEmpKey)}
+            onClick={async () => {
+              const targetId = reviewChangesTarget?.id || reviewChangesTarget?._id;
+              await handleReviewApproval(targetId, 'reject', 'Rejected by Gym Admin');
+              setReviewChangesTarget(null);
+            }}
+          >
+            Reject Changes
+          </Button>,
+          <Button
+            key="approve"
+            type="primary"
+            style={{ backgroundColor: '#10b981', borderColor: '#10b981' }}
+            loading={reviewingEmpKey === `${reviewChangesTarget?.id || reviewChangesTarget?._id}:approve`}
+            disabled={Boolean(reviewingEmpKey)}
+            onClick={async () => {
+              const targetId = reviewChangesTarget?.id || reviewChangesTarget?._id;
+              await handleReviewApproval(targetId, 'approve');
+              setReviewChangesTarget(null);
+            }}
+          >
+            Approve Changes
+          </Button>,
+        ]}
+      >
+        {reviewChangesTarget && (
+          <div style={{ paddingTop: 6 }}>
+            <div style={{ fontSize: 12.5, color: isDarkMode ? '#94a3b8' : '#64748b', marginBottom: 12 }}>
+              Submitted by{' '}
+              <strong style={{ color: isDarkMode ? '#e2e8f0' : '#0f172a' }}>
+                {reviewChangesTarget.submittedByManager?.managerName || 'Manager'}
+              </strong>
+              {reviewChangesTarget.submittedByManager?.submittedAt
+                ? ` on ${new Date(reviewChangesTarget.submittedByManager.submittedAt).toLocaleString('en-IN')}`
+                : ''}
+            </div>
+            {(() => {
+              const diffs = getPendingEditDiffs(reviewChangesTarget);
+              if (diffs.length === 0) {
+                return (
+                  <div style={{ padding: 16, textAlign: 'center', color: '#64748b' }}>
+                    No field-level diff details recorded for this request.
+                  </div>
+                );
+              }
+              return (
+                <div style={{ border: `1px solid ${isDarkMode ? '#262626' : '#e2e8f0'}`, borderRadius: 8, overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1.1fr 1.2fr 1.2fr',
+                      padding: '8px 12px',
+                      backgroundColor: isDarkMode ? '#1e1e1e' : '#f8fafc',
+                      fontWeight: 700,
+                      fontSize: 12,
+                      color: isDarkMode ? '#cbd5e1' : '#334155',
+                      borderBottom: `1px solid ${isDarkMode ? '#262626' : '#e2e8f0'}`,
+                    }}
+                  >
+                    <span>Field</span>
+                    <span>Previous Value</span>
+                    <span>New Value</span>
+                  </div>
+                  {diffs.map((d) => (
+                    <div
+                      key={d.field}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1.1fr 1.2fr 1.2fr',
+                        padding: '9px 12px',
+                        fontSize: 12.5,
+                        borderBottom: `1px solid ${isDarkMode ? '#1f1f1f' : '#f1f5f9'}`,
+                        gap: 8,
+                        alignItems: 'start',
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, color: isDarkMode ? '#e2e8f0' : '#0f172a' }}>{d.label}</span>
+                      <span style={{ color: '#ef4444', wordBreak: 'break-word' }}>{d.oldValue}</span>
+                      <span style={{ color: '#10b981', fontWeight: 600, wordBreak: 'break-word' }}>{d.newValue}</span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+        )}
       </Modal>
     </div>
   );

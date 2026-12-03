@@ -351,10 +351,88 @@ export const QrCheckIn = () => {
     }
   };
 
+  // Staff / Employee Check-In State & Helpers
+  const [searchTarget, setSearchTarget] = useState('members');
+  const [logTarget, setLogTarget] = useState('members');
+  const [empSearchQuery, setEmpSearchQuery] = useState('');
+  const [searchableEmployees, setSearchableEmployees] = useState([]);
+  const [isSearchingEmployees, setIsSearchingEmployees] = useState(false);
+  const [employeeLogs, setEmployeeLogs] = useState([]);
+  const [empActionLoadingId, setEmpActionLoadingId] = useState(null);
+
+  const fetchTodayEmployeeAttendance = async () => {
+    if (!gymId) return;
+    try {
+      const res = await apiClient.get(`/attendance/employees/today?gymId=${gymId}`);
+      if (res.data?.success && res.data?.data) {
+        setEmployeeLogs(res.data.data.logs || []);
+      }
+    } catch (err) {
+      console.warn('Failed to load today employee logs:', err.message);
+    }
+  };
+
+  const fetchEmployees = async (query = '') => {
+    if (!gymId) return;
+    try {
+      setIsSearchingEmployees(true);
+      const res = await apiClient.get(`/attendance/employees/search?gymId=${gymId}&query=${encodeURIComponent(query)}`);
+      if (res.data?.success && Array.isArray(res.data?.data)) {
+        setSearchableEmployees(res.data.data);
+      }
+    } catch (err) {
+      console.warn('Failed to search employees:', err.message);
+    } finally {
+      setIsSearchingEmployees(false);
+    }
+  };
+
+  const handleEmployeeCheckIn = async (emp) => {
+    if (!gymId || !emp?._id) return;
+    try {
+      setEmpActionLoadingId(emp._id);
+      const res = await apiClient.post('/attendance/employees/check-in', {
+        gymId,
+        employeeId: emp._id,
+      });
+      if (res.data?.success) {
+        message.success(res.data.message || `${emp.name} checked in.`);
+        await Promise.all([fetchEmployees(empSearchQuery), fetchTodayEmployeeAttendance()]);
+      }
+    } catch (err) {
+      message.error(err?.response?.data?.message || 'Failed to check in employee.');
+    } finally {
+      setEmpActionLoadingId(null);
+    }
+  };
+
+  const handleEmployeeCheckOut = async ({ employeeId, attendanceId, name }) => {
+    if (!gymId) return;
+    const key = attendanceId || employeeId;
+    try {
+      setEmpActionLoadingId(key);
+      const res = await apiClient.post('/attendance/employees/check-out', {
+        gymId,
+        employeeId,
+        attendanceId,
+      });
+      if (res.data?.success) {
+        message.success(res.data.message || `${name || 'Employee'} checked out.`);
+        await Promise.all([fetchEmployees(empSearchQuery), fetchTodayEmployeeAttendance()]);
+      }
+    } catch (err) {
+      message.error(err?.response?.data?.message || 'Failed to check out employee.');
+    } finally {
+      setEmpActionLoadingId(null);
+    }
+  };
+
   useEffect(() => {
     if (gymId) {
       fetchTodayAttendance();
       fetchMembers('');
+      fetchTodayEmployeeAttendance();
+      fetchEmployees('');
     }
   }, [gymId]);
 
@@ -962,9 +1040,131 @@ export const QrCheckIn = () => {
               </div>
             )}
 
-            {/* OPTION 3: SEARCH BY MOBILE NUMBER / USER ID / MEMBERSHIP ID / BOOKING ID */}
+            {/* OPTION 3: SEARCH BY MOBILE NUMBER / USER ID / MEMBERSHIP ID / BOOKING ID OR STAFF */}
             {activeOption === 'search' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <Segmented
+                  block
+                  value={searchTarget}
+                  onChange={(val) => {
+                    setSearchTarget(val);
+                    if (val === 'employees') fetchEmployees(empSearchQuery);
+                  }}
+                  options={[
+                    { label: 'Members', value: 'members' },
+                    { label: 'Staff / Employees', value: 'employees' },
+                  ]}
+                />
+
+                {searchTarget === 'employees' ? (
+                  <>
+                    <Input
+                      allowClear
+                      prefix={<SearchOutlined style={{ color: isDarkMode ? '#888888' : '#94a3b8' }} />}
+                      placeholder="Search by Employee ID (e.g. TR014), Name, or Phone..."
+                      value={empSearchQuery}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setEmpSearchQuery(v);
+                        fetchEmployees(v);
+                      }}
+                      style={{ borderRadius: 'var(--radius-base)' }}
+                    />
+                    <div
+                      style={{
+                        maxHeight: 290,
+                        overflowY: 'auto',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                        paddingRight: 4,
+                      }}
+                    >
+                      {isSearchingEmployees ? (
+                        <div style={{ textAlign: 'center', padding: 24, color: isDarkMode ? '#888888' : '#64748b' }}>
+                          Searching employees...
+                        </div>
+                      ) : searchableEmployees.length > 0 ? (
+                        searchableEmployees.map((emp) => (
+                          <div
+                            key={emp._id}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 12,
+                              padding: '10px 14px',
+                              borderRadius: 'var(--radius-base)',
+                              border: `1px solid ${isDarkMode ? '#262626' : '#e2e8f0'}`,
+                              backgroundColor: isDarkMode ? '#141414' : '#ffffff',
+                            }}
+                          >
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                <span style={{ fontWeight: 700, fontSize: 13.5, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                                  {emp.name}
+                                </span>
+                                {emp.employeeId && (
+                                  <Tag color="purple" style={{ margin: 0, fontSize: 11, fontWeight: 700 }}>
+                                    {emp.employeeId}
+                                  </Tag>
+                                )}
+                                <Tag color="blue" style={{ margin: 0, fontSize: 11 }}>
+                                  {emp.role}
+                                </Tag>
+                                {emp.isCheckedIn && (
+                                  <Tag color="success" style={{ margin: 0, fontSize: 11, fontWeight: 700 }}>
+                                    ON SHIFT
+                                  </Tag>
+                                )}
+                              </div>
+                              <div style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b', marginTop: 2 }}>
+                                {emp.phone || 'No phone'} {emp.shift ? `• ${emp.shift}` : ''}
+                              </div>
+                            </div>
+                            {emp.isCheckedIn ? (
+                              <Button
+                                danger
+                                size="small"
+                                loading={empActionLoadingId === emp.activeAttendanceId || empActionLoadingId === emp._id}
+                                onClick={() =>
+                                  handleEmployeeCheckOut({
+                                    employeeId: emp._id,
+                                    attendanceId: emp.activeAttendanceId,
+                                    name: emp.name,
+                                  })
+                                }
+                                style={{ borderRadius: 'var(--radius-base)', fontWeight: 600 }}
+                              >
+                                Check Out
+                              </Button>
+                            ) : (
+                              <Button
+                                type="primary"
+                                size="small"
+                                loading={empActionLoadingId === emp._id}
+                                onClick={() => handleEmployeeCheckIn(emp)}
+                                style={{ borderRadius: 'var(--radius-base)', fontWeight: 600 }}
+                              >
+                                Check In
+                              </Button>
+                            )}
+                          </div>
+                        ))
+                      ) : (
+                        <Empty
+                          image={Empty.PRESENTED_IMAGE_SIMPLE}
+                          description={
+                            <span style={{ fontSize: 12.5, color: isDarkMode ? '#888888' : '#94a3b8' }}>
+                              No employees found{empSearchQuery ? ` matching "${empSearchQuery}"` : ''}
+                            </span>
+                          }
+                        />
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <>
                 {/* Search Filter & Bar */}
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <Select
@@ -1174,6 +1374,8 @@ export const QrCheckIn = () => {
                     </div>
                   )}
                 </div>
+                  </>
+                )}
               </div>
             )}
           </Card>
@@ -1320,6 +1522,17 @@ export const QrCheckIn = () => {
             <span>Today's Check-In Log</span>
           </div>
         }
+        extra={
+          <Segmented
+            size="small"
+            value={logTarget}
+            onChange={setLogTarget}
+            options={[
+              { label: `Members (${logs.length})`, value: 'members' },
+              { label: `Staff (${employeeLogs.length})`, value: 'employees' },
+            ]}
+          />
+        }
         style={{
           marginTop: 20,
           backgroundColor: 'var(--bg-surface-elevated)',
@@ -1328,6 +1541,94 @@ export const QrCheckIn = () => {
         }}
         styles={{ body: { padding: '12px 18px' } }}
       >
+        {logTarget === 'employees' ? (
+          <Table
+            dataSource={employeeLogs}
+            rowKey="_id"
+            pagination={{ pageSize: 5 }}
+            size="middle"
+            scroll={{ x: 750 }}
+            columns={[
+              {
+                title: 'Check-In',
+                dataIndex: 'checkInTime',
+                key: 'checkInTime',
+                width: 100,
+                render: (t) => (
+                  <span style={{ fontWeight: 600, fontSize: 12 }}>
+                    {t ? new Date(t).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '-'}
+                  </span>
+                ),
+              },
+              {
+                title: 'Employee ID',
+                dataIndex: 'employeeCode',
+                key: 'employeeCode',
+                width: 110,
+                render: (code) => <Tag color="purple">{code || 'STAFF'}</Tag>,
+              },
+              {
+                title: 'Name',
+                dataIndex: 'employeeName',
+                key: 'employeeName',
+                render: (name, rec) => (
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>{name}</div>
+                    <div style={{ fontSize: 11, color: isDarkMode ? '#94a3b8' : '#64748b' }}>{rec.phone || 'No phone'}</div>
+                  </div>
+                ),
+              },
+              {
+                title: 'Role',
+                dataIndex: 'role',
+                key: 'role',
+                render: (role) => <Tag color="blue">{role || 'Staff'}</Tag>,
+              },
+              {
+                title: 'Status',
+                dataIndex: 'status',
+                key: 'status',
+                render: (status) => (
+                  <Tag color={status === 'Checked-In' ? 'success' : 'blue'} style={{ fontWeight: 700 }}>
+                    {status === 'Checked-In' ? 'ON SHIFT' : 'CHECKED OUT'}
+                  </Tag>
+                ),
+              },
+              {
+                title: 'Duration',
+                dataIndex: 'durationStr',
+                key: 'durationStr',
+                render: (d) => <span style={{ fontSize: 12 }}>{d || 'On Shift'}</span>,
+              },
+              {
+                title: 'Action',
+                key: 'action',
+                render: (_, rec) =>
+                  rec.status === 'Checked-In' ? (
+                    <Button
+                      danger
+                      size="small"
+                      loading={empActionLoadingId === rec._id}
+                      onClick={() =>
+                        handleEmployeeCheckOut({
+                          attendanceId: rec._id,
+                          name: rec.employeeName,
+                        })
+                      }
+                    >
+                      Check Out
+                    </Button>
+                  ) : (
+                    <span style={{ fontSize: 11.5, color: isDarkMode ? '#888888' : '#94a3b8' }}>
+                      {rec.checkOutTime
+                        ? `Out at ${new Date(rec.checkOutTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
+                        : 'Completed'}
+                    </span>
+                  ),
+              },
+            ]}
+          />
+        ) : (
         <Table
           dataSource={logs}
           rowKey="key"
@@ -1519,6 +1820,7 @@ export const QrCheckIn = () => {
             },
           ]}
         />
+        )}
       </Card>
 
       {/* Global CSS for Scanner Laser */}

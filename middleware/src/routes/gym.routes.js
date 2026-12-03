@@ -8,6 +8,7 @@ import {
   getGymById,
   getGymTrainers,
   updateGym,
+  reviewManagerProfileEdits,
   updateGymTrainerPricing,
   updateGymStatus,
   resubmitGymApplication,
@@ -125,6 +126,14 @@ router.patch(
   authenticate,
   authorizeRoles(USER_ROLES.GYM_OWNER, USER_ROLES.SUPER_ADMIN),
   updateGymTrainerPricing
+);
+
+// Partner Owner or Super Admin review of Manager profile edits
+router.post(
+  '/:id/manager-edits/review',
+  authenticate,
+  authorizeRoles(USER_ROLES.GYM_OWNER, USER_ROLES.SUPER_ADMIN),
+  reviewManagerProfileEdits
 );
 
 // Partner Owner or Super Admin application resubmission
