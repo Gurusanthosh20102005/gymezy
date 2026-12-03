@@ -1298,58 +1298,80 @@ export const AddTempStaffModal = ({ visible, initialEmployee = null, onClose, on
               </View>
 
               {role === 'Trainer' && (
-                <View style={{ marginTop: 16 }}>
-                  <Text style={[styles.sectionHeader, { color: AppColors.primaryPurple }]}>
+                <View style={styles.sectionBlock}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: AppColors.primaryPurple || '#6930b9', marginBottom: 10, textTransform: 'uppercase' }}>
                     Trainer Profile & Showcase
                   </Text>
-                  <Text style={[styles.inputLabel, { color: textColor }]}>
+                  <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>
                     About Me / Trainer Description
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.textArea,
+                      {
+                        marginBottom: 12,
+                        backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
+                        borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                        color: isDark ? '#FFFFFF' : '#0F172A',
+                      },
+                    ]}
+                    multiline
+                    numberOfLines={3}
+                    placeholder="Highlight coaching background, specialties, and training philosophy..."
+                    placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+                    value={description}
+                    onChangeText={setDescription}
+                  />
+                  <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>
+                    Services Offered (comma-separated)
                   </Text>
                   <TextInput
                     style={[
                       styles.input,
                       {
-                        height: 88,
-                        textAlignVertical: 'top',
-                        paddingTop: 10,
-                        backgroundColor: inputBg,
-                        borderColor,
-                        color: textColor,
+                        marginBottom: 12,
+                        backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
+                        borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                        color: isDark ? '#FFFFFF' : '#0F172A',
                       },
                     ]}
-                    multiline
-                    placeholder="Highlight coaching background, specialties, and training philosophy..."
-                    placeholderTextColor={mutedColor}
-                    value={description}
-                    onChangeText={setDescription}
-                  />
-                  <Text style={[styles.inputLabel, { color: textColor }]}>
-                    Services Offered (comma-separated)
-                  </Text>
-                  <TextInput
-                    style={[styles.input, { backgroundColor: inputBg, borderColor, color: textColor }]}
                     placeholder="e.g. Weight Loss, HIIT, Strength Training"
-                    placeholderTextColor={mutedColor}
+                    placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
                     value={servicesOfferedText}
                     onChangeText={setServicesOfferedText}
                   />
-                  <Text style={[styles.inputLabel, { color: textColor }]}>
+                  <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>
                     Languages (comma-separated)
                   </Text>
                   <TextInput
-                    style={[styles.input, { backgroundColor: inputBg, borderColor, color: textColor }]}
+                    style={[
+                      styles.input,
+                      {
+                        marginBottom: 12,
+                        backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
+                        borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                        color: isDark ? '#FFFFFF' : '#0F172A',
+                      },
+                    ]}
                     placeholder="e.g. English, Hindi, Tamil"
-                    placeholderTextColor={mutedColor}
+                    placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
                     value={languagesText}
                     onChangeText={setLanguagesText}
                   />
-                  <Text style={[styles.inputLabel, { color: textColor }]}>
+                  <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>
                     Certifications (comma-separated)
                   </Text>
                   <TextInput
-                    style={[styles.input, { backgroundColor: inputBg, borderColor, color: textColor }]}
+                    style={[
+                      styles.input,
+                      {
+                        backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
+                        borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                        color: isDark ? '#FFFFFF' : '#0F172A',
+                      },
+                    ]}
                     placeholder="e.g. ACE, NASM, CrossFit L1"
-                    placeholderTextColor={mutedColor}
+                    placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
                     value={certificationsText}
                     onChangeText={setCertificationsText}
                   />

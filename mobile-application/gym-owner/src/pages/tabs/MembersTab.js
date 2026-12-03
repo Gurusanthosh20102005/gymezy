@@ -2028,7 +2028,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                     </View>
 
                     {/* Actions for Pending Gym Approval (Exact Web Logic) */}
-                    {isPendingGym ? (
+                    {isPendingGym && !isManagerUser ? (
                       <View style={styles.switchActionRow}>
                         <TouchableOpacity
                           style={[
@@ -2666,7 +2666,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
 
                   {/* Primary Action Buttons */}
                   <View style={styles.sheetBottomActionRow}>
-                    {selectedMember.status !== 'Cancelled' && (
+                    {!isManagerUser && selectedMember.status !== 'Cancelled' && selectedMember.status !== 'Cancellation Requested' && (
                       <TouchableOpacity
                         style={[styles.sheetMainBtn, { backgroundColor: AppColors.primaryColor }]}
                         onPress={() => {
@@ -2692,7 +2692,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                       </TouchableOpacity>
                     )}
 
-                    {selectedMember.status !== 'Cancelled' && (
+                    {!isManagerUser && selectedMember.status !== 'Cancelled' && selectedMember.status !== 'Cancellation Requested' && (
                       <TouchableOpacity
                         style={[
                           styles.sheetSecondaryBtn,
@@ -3424,7 +3424,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                   </View>
 
                   {/* Actions for Pending Gym Approval */}
-                  {selectedCancelRequest.status === 'Pending Gym Approval' && (
+                  {selectedCancelRequest.status === 'Pending Gym Approval' && !isManagerUser && (
                     <View style={styles.sheetBottomActionRow}>
                       <TouchableOpacity
                         style={[styles.sheetMainBtn, { backgroundColor: AppColors.primaryColor }]}

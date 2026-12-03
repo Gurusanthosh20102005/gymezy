@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -24,6 +24,8 @@ import { DigitalQrPassCard } from '../widgets/DigitalQrPassCard';
 import { useBookingRepository } from '../data/BookingContext';
 import { useToast } from '../widgets/CustomScaffoldMessage';
 import { apiService } from '../services/apiService';
+import { attendanceService } from '../services/attendanceService';
+import { CheckInSuccessModal } from '../widgets/CheckInSuccessModal';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -87,6 +89,48 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
   const [rescheduleReason, setRescheduleReason] = useState('');
   const [isSubmittingReschedule, setIsSubmittingReschedule] = useState(false);
   const [isRespondingProposal, setIsRespondingProposal] = useState(false);
+  const [checkInPopup, setCheckInPopup] = useState(null);
+  const seenCheckInIdsRef = useRef(new Set());
+  const openedAtRef = useRef(Date.now());
+
+  useEffect(() => {
+    const bId = booking?._id || booking?.id || booking?.bookingId;
+    if (!bId || booking?.status === 'Cancelled') return undefined;
+    let isMounted = true;
+    const pollCheckIn = async () => {
+      try {
+        const res = await attendanceService.fetchAttendanceHistory({ bookingId: String(bId) });
+        const logs = Array.isArray(res?.logs) ? res.logs : [];
+        const latest = logs[0];
+        if (!latest || !isMounted) return;
+        const logId = String(latest._id || latest.id || latest.checkInTime || '');
+        const checkInTs = latest.checkInTime ? new Date(latest.checkInTime).getTime() : 0;
+        const checkOutTs = latest.checkOutTime ? new Date(latest.checkOutTime).getTime() : 0;
+        if (logId && checkOutTs >= openedAtRef.current - 5000 && !seenCheckInIdsRef.current.has(`${logId}:OUT`)) {
+          seenCheckInIdsRef.current.add(`${logId}:OUT`);
+          setCheckInPopup({
+            gymName: latest.gymName || booking?.gymName || 'the gym',
+            checkInTime: latest.checkOutTime,
+            actionType: 'CHECK_OUT',
+          });
+        } else if (logId && !latest.checkOutTime && checkInTs >= openedAtRef.current - 5000 && !seenCheckInIdsRef.current.has(`${logId}:IN`)) {
+          seenCheckInIdsRef.current.add(`${logId}:IN`);
+          setCheckInPopup({
+            gymName: latest.gymName || booking?.gymName || 'the gym',
+            checkInTime: latest.checkInTime,
+            actionType: 'CHECK_IN',
+          });
+        }
+      } catch {
+        // Silent poll failure
+      }
+    };
+    const timer = setInterval(pollCheckIn, 3500);
+    return () => {
+      isMounted = false;
+      clearInterval(timer);
+    };
+  }, [booking?._id, booking?.id, booking?.bookingId, booking?.status, booking?.gymName]);
 
   const getEligibleDatesForSession = (sessionIndex, customDates) => {
     if (!Array.isArray(customDates)) return { dates: [], nextSessionDate: null };
@@ -1318,6 +1362,14 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
         </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <CheckInSuccessModal
+        visible={Boolean(checkInPopup)}
+        gymName={checkInPopup?.gymName}
+        checkInTime={checkInPopup?.checkInTime}
+        actionType={checkInPopup?.actionType}
+        onClose={() => setCheckInPopup(null)}
+      />
     </View>
   );
 };

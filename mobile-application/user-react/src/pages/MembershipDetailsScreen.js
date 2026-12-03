@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -28,6 +28,8 @@ import { membershipService } from '../services/membershipService';
 import { paymentService } from '../services/paymentService';
 import { apiService } from '../services/apiService';
 import { gymService } from '../services/gymService';
+import { attendanceService } from '../services/attendanceService';
+import { CheckInSuccessModal } from '../widgets/CheckInSuccessModal';
 import { useAuth } from '../context/AuthContext';
 import { getSafeImageUri } from '../utils/mediaUtils';
 import Svg, { Path, Defs, LinearGradient as SvgLinearGradient, Stop } from 'react-native-svg';
@@ -342,6 +344,49 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
   const [isCalculatingQuote, setIsCalculatingQuote] = useState(false);
   const [isSubmittingSwitch, setIsSubmittingSwitch] = useState(false);
   const [pendingSwitchRequest, setPendingSwitchRequest] = useState(null);
+  const [rejectedSwitchRequest, setRejectedSwitchRequest] = useState(null);
+  const [checkInPopup, setCheckInPopup] = useState(null);
+  const seenCheckInIdsRef = useRef(new Set());
+  const openedAtRef = useRef(Date.now());
+
+  useEffect(() => {
+    const memId = membership?._id || membership?.id || membership?.membershipId;
+    if (!memId || membership?.status === 'Cancelled') return undefined;
+    let isMounted = true;
+    const pollCheckIn = async () => {
+      try {
+        const res = await attendanceService.fetchAttendanceHistory({ membershipId: String(memId) });
+        const logs = Array.isArray(res?.logs) ? res.logs : [];
+        const latest = logs[0];
+        if (!latest || !isMounted) return;
+        const logId = String(latest._id || latest.id || latest.checkInTime || '');
+        const checkInTs = latest.checkInTime ? new Date(latest.checkInTime).getTime() : 0;
+        const checkOutTs = latest.checkOutTime ? new Date(latest.checkOutTime).getTime() : 0;
+        if (logId && checkOutTs >= openedAtRef.current - 5000 && !seenCheckInIdsRef.current.has(`${logId}:OUT`)) {
+          seenCheckInIdsRef.current.add(`${logId}:OUT`);
+          setCheckInPopup({
+            gymName: latest.gymName || membership?.gymName || 'the gym',
+            checkInTime: latest.checkOutTime,
+            actionType: 'CHECK_OUT',
+          });
+        } else if (logId && !latest.checkOutTime && checkInTs >= openedAtRef.current - 5000 && !seenCheckInIdsRef.current.has(`${logId}:IN`)) {
+          seenCheckInIdsRef.current.add(`${logId}:IN`);
+          setCheckInPopup({
+            gymName: latest.gymName || membership?.gymName || 'the gym',
+            checkInTime: latest.checkInTime,
+            actionType: 'CHECK_IN',
+          });
+        }
+      } catch {
+        // Silent poll failure
+      }
+    };
+    const timer = setInterval(pollCheckIn, 3500);
+    return () => {
+      isMounted = false;
+      clearInterval(timer);
+    };
+  }, [membership?._id, membership?.id, membership?.membershipId, membership?.status, membership?.gymName]);
 
   // Rating & Review State
   const [showRatingModal, setShowRatingModal] = useState(false);
@@ -459,6 +504,22 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
             );
           });
           setPendingSwitchRequest(activeReq || null);
+          if (!activeReq) {
+            const rejectedReq = requests.find((r) => {
+              const reqMemId = String(
+                r.membershipId?._id || r.membershipId?.id || r.membershipId || ''
+              );
+              return (
+                reqMemId === currentMemId &&
+                (r.status === 'REJECTED_BY_GYM' ||
+                  r.status === 'REJECTED_BY_SUPER_ADMIN' ||
+                  r.status === 'REJECTED')
+              );
+            });
+            setRejectedSwitchRequest(rejectedReq || null);
+          } else {
+            setRejectedSwitchRequest(null);
+          }
         }
       } catch (err) {
         console.warn('[SWITCH REQ CHECK ERROR]:', err.message);
@@ -1035,6 +1096,42 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
                 Pass access is paused while your plan change request is under review.
               </Text>
             </View>
+          </View>
+        )}
+
+        {!pendingSwitchRequest && rejectedSwitchRequest && (
+          <View
+            style={{
+              marginHorizontal: 16,
+              marginTop: 12,
+              marginBottom: 4,
+              paddingHorizontal: 14,
+              paddingVertical: 12,
+              borderRadius: 12,
+              backgroundColor: isDark ? 'rgba(239, 68, 68, 0.10)' : '#FFF5F5',
+              borderWidth: 1,
+              borderColor: isDark ? 'rgba(239, 68, 68, 0.30)' : '#FED7D7',
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <MaterialIcons name="error-outline" size={16} color="#DC2626" />
+                <Text style={{ fontSize: 13, fontWeight: '700', color: isDark ? '#FCA5A5' : '#B91C1C' }}>
+                  Plan Switch Declined
+                </Text>
+              </View>
+              {rejectedSwitchRequest.targetTier ? (
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.subtitle }}>
+                  {rejectedSwitchRequest.targetTier} Plan
+                </Text>
+              ) : null}
+            </View>
+            <Text style={{ fontSize: 12.5, color: isDark ? '#FECACA' : '#7F1D1D', lineHeight: 18 }}>
+              {rejectedSwitchRequest.gymApproval?.remarks ||
+                rejectedSwitchRequest.superAdminApproval?.remarks ||
+                rejectedSwitchRequest.rejectionReason ||
+                'Your plan switch request was declined by the gym.'}
+            </Text>
           </View>
         )}
 
@@ -2813,6 +2910,14 @@ export const MembershipDetailsScreen = ({ route, navigation }) => {
           </View>
         </TouchableOpacity>
       </Modal>
+
+      <CheckInSuccessModal
+        visible={Boolean(checkInPopup)}
+        gymName={checkInPopup?.gymName}
+        checkInTime={checkInPopup?.checkInTime}
+        actionType={checkInPopup?.actionType}
+        onClose={() => setCheckInPopup(null)}
+      />
     </View>
   );
 };

@@ -668,20 +668,22 @@ export const EmployeesTab = ({ topInset, navigation }) => {
                     </Text>
                   </TouchableOpacity>
 
-                  <TouchableOpacity
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 10,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: isDark ? 'rgba(239, 68, 68, 0.12)' : '#FEF2F2',
-                    }}
-                    onPress={() => handleDeactivate(emp)}
-                    activeOpacity={0.8}
-                  >
-                    <MaterialIcons name="delete-outline" size={17} color={AppColors.dangerRed} />
-                  </TouchableOpacity>
+                  {isActive && (
+                    <TouchableOpacity
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 10,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.12)' : '#FEF2F2',
+                      }}
+                      onPress={() => handleDeactivate(emp)}
+                      activeOpacity={0.8}
+                    >
+                      <MaterialIcons name="delete-outline" size={17} color={AppColors.dangerRed} />
+                    </TouchableOpacity>
+                  )}
                 </View>
               </TouchableOpacity>
             );
@@ -885,54 +887,108 @@ export const EmployeesTab = ({ topInset, navigation }) => {
                   </Text>
                 </View>
 
-                {selectedEmployee.approvalStatus === 'Pending Approval' && !isManager && (
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      gap: 10,
-                      marginBottom: 16,
-                      padding: 12,
-                      backgroundColor: isDark ? '#1E1B4B' : '#F5F3FF',
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: isDark ? '#4338CA' : '#C7D2FE',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: isDark ? '#FFFFFF' : '#1E1B4B' }}>
-                        Manager Submission
-                      </Text>
-                      <Text style={{ fontSize: 11, color: isDark ? '#C7D2FE' : '#64748B' }}>
-                        Review and approve this staff profile
-                      </Text>
-                    </View>
-                    <TouchableOpacity
+                {selectedEmployee.approvalStatus === 'Pending Approval' && !isManager && (() => {
+                  const history = Array.isArray(selectedEmployee.auditHistory) ? selectedEmployee.auditHistory : [];
+                  const pendingEntry = [...history]
+                    .reverse()
+                    .find((h) => h?.changeType === 'EDIT_EMPLOYEE' && h?.approvalStatus === 'Pending Approval' && h?.editedFields);
+                  const formatVal = (v) => {
+                    if (v === undefined || v === null || v === '') return '—';
+                    if (Array.isArray(v)) return v.length ? v.join(', ') : '—';
+                    if (typeof v === 'object') return Object.entries(v).filter(([, val]) => val != null && val !== '').map(([k, val]) => `${k}: ${val}`).join(', ') || '—';
+                    return String(v);
+                  };
+                  const diffs = pendingEntry?.editedFields
+                    ? Object.entries(pendingEntry.editedFields).map(([k, d]) => ({
+                        key: k,
+                        label: k.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase()),
+                        oldVal: formatVal(d?.oldValue),
+                        newVal: formatVal(d?.newValue),
+                      }))
+                    : selectedEmployee.pendingChanges && typeof selectedEmployee.pendingChanges === 'object'
+                    ? Object.entries(selectedEmployee.pendingChanges).map(([k, v]) => ({
+                        key: k,
+                        label: k.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase()),
+                        oldVal: formatVal(selectedEmployee[k]),
+                        newVal: formatVal(v),
+                      }))
+                    : [];
+
+                  return (
+                    <View
                       style={{
-                        backgroundColor: AppColors.successGreen,
-                        paddingHorizontal: 14,
-                        paddingVertical: 8,
-                        borderRadius: 8,
-                      }}
-                      onPress={() => handleReviewApproval('approve')}
-                    >
-                      <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>Approve</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={{
-                        backgroundColor: 'transparent',
+                        marginBottom: 16,
+                        padding: 12,
+                        backgroundColor: isDark ? '#1E1B4B' : '#F5F3FF',
+                        borderRadius: 12,
                         borderWidth: 1,
-                        borderColor: AppColors.dangerRed,
-                        paddingHorizontal: 12,
-                        paddingVertical: 7,
-                        borderRadius: 8,
+                        borderColor: isDark ? '#4338CA' : '#C7D2FE',
                       }}
-                      onPress={() => handleReviewApproval('reject')}
                     >
-                      <Text style={{ color: AppColors.dangerRed, fontWeight: '700', fontSize: 12 }}>Reject</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
+                      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: isDark ? '#FFFFFF' : '#1E1B4B' }}>
+                            Manager Submission
+                          </Text>
+                          <Text style={{ fontSize: 11, color: isDark ? '#C7D2FE' : '#64748B' }}>
+                            {selectedEmployee.submittedByManager?.managerName
+                              ? `Submitted by ${selectedEmployee.submittedByManager.managerName}`
+                              : 'Review and approve this staff profile'}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={{
+                            backgroundColor: AppColors.successGreen,
+                            paddingHorizontal: 14,
+                            paddingVertical: 8,
+                            borderRadius: 8,
+                          }}
+                          onPress={() => handleReviewApproval('approve')}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>Approve</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={{
+                            backgroundColor: 'transparent',
+                            borderWidth: 1,
+                            borderColor: AppColors.dangerRed,
+                            paddingHorizontal: 12,
+                            paddingVertical: 7,
+                            borderRadius: 8,
+                          }}
+                          onPress={() => handleReviewApproval('reject')}
+                        >
+                          <Text style={{ color: AppColors.dangerRed, fontWeight: '700', fontSize: 12 }}>Reject</Text>
+                        </TouchableOpacity>
+                      </View>
+                      {diffs.length > 0 && (
+                        <View
+                          style={{
+                            marginTop: 10,
+                            paddingTop: 10,
+                            borderTopWidth: 1,
+                            borderTopColor: isDark ? 'rgba(199,210,254,0.2)' : '#DDD6FE',
+                            gap: 6,
+                          }}
+                        >
+                          <Text style={{ fontSize: 11.5, fontWeight: '700', color: isDark ? '#E0E7FF' : '#4C1D95' }}>
+                            Requested Changes ({diffs.length})
+                          </Text>
+                          {diffs.map((d) => (
+                            <View key={d.key} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+                              <Text style={{ fontSize: 11.5, fontWeight: '600', color: isDark ? '#FFFFFF' : '#1E293B' }}>
+                                {d.label}:
+                              </Text>
+                              <Text style={{ fontSize: 11.5, color: '#EF4444' }}>{d.oldVal}</Text>
+                              <Text style={{ fontSize: 11.5, color: isDark ? '#94A3B8' : '#64748B' }}>→</Text>
+                              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#10B981' }}>{d.newVal}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+                    </View>
+                  );
+                })()}
 
                 {selectedEmployee.approvalStatus === 'Pending Approval' && isManager && (
                   <View
@@ -1197,15 +1253,17 @@ export const EmployeesTab = ({ topInset, navigation }) => {
                     </Text>
                   </TouchableOpacity>
 
-                  <TouchableOpacity
-                    style={[styles.modalActionBtn, { backgroundColor: 'rgba(239, 68, 68, 0.12)', flex: 1 }]}
-                    onPress={() => handleDeactivate(selectedEmployee)}
-                  >
-                    <MaterialIcons name="delete" size={17} color={AppColors.dangerRed} />
-                    <Text style={[styles.modalActionBtnText, { color: AppColors.dangerRed }]}>
-                      Deactivate
-                    </Text>
-                  </TouchableOpacity>
+                  {selectedEmployee.status !== 'Inactive' && (
+                    <TouchableOpacity
+                      style={[styles.modalActionBtn, { backgroundColor: 'rgba(239, 68, 68, 0.12)', flex: 1 }]}
+                      onPress={() => handleDeactivate(selectedEmployee)}
+                    >
+                      <MaterialIcons name="delete" size={17} color={AppColors.dangerRed} />
+                      <Text style={[styles.modalActionBtnText, { color: AppColors.dangerRed }]}>
+                        Deactivate
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               </ScrollView>
             )}

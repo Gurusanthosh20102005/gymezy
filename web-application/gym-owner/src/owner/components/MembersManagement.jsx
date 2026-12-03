@@ -1096,13 +1096,17 @@ export const MembersManagement = ({
       icon: <DownloadOutlined />,
       onClick: () => message.success(`Invoice for ${record.memberId} downloaded.`),
     },
-    { type: 'divider' },
-    {
-      key: 'cancel',
-      label: 'Cancel Membership',
-      icon: <DeleteOutlined style={{ color: '#ef4444' }} />,
-      onClick: () => handleCancelRequest(record),
-    },
+    ...(!isManagerUser
+      ? [
+          { type: 'divider' },
+          {
+            key: 'cancel',
+            label: 'Cancel Membership',
+            icon: <DeleteOutlined style={{ color: '#ef4444' }} />,
+            onClick: () => handleCancelRequest(record),
+          },
+        ]
+      : []),
   ];
 
   const columns = [
@@ -1786,7 +1790,7 @@ export const MembersManagement = ({
       width: 180,
       fixed: 'right',
       render: (_, record) => {
-        if (record.status === 'Pending Gym Approval') {
+        if (record.status === 'Pending Gym Approval' && !isManagerUser) {
           return (
             <Space size={6}>
               <Button
@@ -1850,7 +1854,7 @@ export const MembersManagement = ({
               padding: '0 12px',
             }}
           >
-            Quote Refund
+            View
           </Button>
         );
       },
@@ -3393,7 +3397,7 @@ export const MembersManagement = ({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 13.5, color: isDarkMode ? '#888888' : '#64748b' }}>Current Status</span>
                 <div>
-                  {selectedCancelRequest.status === 'Pending Gym Approval' && (
+                  {selectedCancelRequest.status === 'Pending Gym Approval' && !isManagerUser && (
                     <Tag color="orange" icon={<ClockCircleOutlined />} style={{ borderRadius: 4, fontWeight: 650 }}>
                       Pending Gym Approval
                     </Tag>
@@ -3480,7 +3484,7 @@ export const MembersManagement = ({
               >
                 Close
               </Button>
-              {selectedCancelRequest.status === 'Pending Gym Approval' && (
+              {selectedCancelRequest.status === 'Pending Gym Approval' && !isManagerUser && (
                 <>
                   <Button
                     danger
@@ -4174,7 +4178,7 @@ export const MembersManagement = ({
               >
                 Close
               </Button>
-              {selectedMember.status !== 'Cancelled' && (
+              {!isManagerUser && selectedMember.status !== 'Cancelled' && selectedMember.status !== 'Cancellation Requested' && (
                 <Button
                   danger
                   icon={<StopOutlined />}
@@ -4195,7 +4199,7 @@ export const MembersManagement = ({
                   Cancel Membership
                 </Button>
               )}
-              {selectedMember.status !== 'Cancelled' && (
+              {selectedMember.status !== 'Cancelled' && selectedMember.status !== 'Cancellation Requested' && (
                 <Button
                   type="primary"
                   icon={<CalendarOutlined style={{ color: '#ffffff' }} />}

@@ -1,4 +1,4 @@
-import { Platform, PermissionsAndroid } from 'react-native';
+import { Platform, PermissionsAndroid, NativeModules, TurboModuleRegistry } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import apiService from './apiService';
 
@@ -35,6 +35,11 @@ class NotificationService {
    */
   getMessaging() {
     try {
+      const hasRNFB = Boolean(
+        NativeModules?.RNFBAppModule ||
+        (typeof TurboModuleRegistry?.get === 'function' && TurboModuleRegistry.get('NativeRNFBTurboApp'))
+      );
+      if (!hasRNFB) return null;
       const mod = require('@react-native-firebase/messaging');
       const fn = mod?.default || mod;
       if (typeof fn === 'function') return fn;
@@ -94,7 +99,15 @@ class NotificationService {
         }
       }
 
-      await apiService.post('/notifications/device-token', { token });
+      const response = await apiService.executeFetch('/notifications/device-token', {
+        method: 'POST',
+        headers: apiService.getHeaders(),
+        body: JSON.stringify({ token }),
+      });
+      if (!response.ok) {
+        const errJson = await response.json().catch(() => ({}));
+        throw new Error(errJson.message || 'Failed to register device token');
+      }
       await AsyncStorage.setItem(FCM_TOKEN_STORAGE_KEY, token);
       console.log('✅ FCM token registered with backend successfully.');
     } catch (err) {
@@ -109,7 +122,10 @@ class NotificationService {
     try {
       const token = await AsyncStorage.getItem(FCM_TOKEN_STORAGE_KEY);
       if (token) {
-        await apiService.delete(`/notifications/device-token?token=${encodeURIComponent(token)}`);
+        await apiService.executeFetch(`/notifications/device-token?token=${encodeURIComponent(token)}`, {
+          method: 'DELETE',
+          headers: apiService.getHeaders(),
+        });
         await AsyncStorage.removeItem(FCM_TOKEN_STORAGE_KEY);
         console.log('✅ FCM token unregistered from backend.');
       }
@@ -122,8 +138,15 @@ class NotificationService {
    * Fetch paginated in-app notifications + unreadCount
    */
   async getNotifications({ page = 1, limit = 20 } = {}) {
-    const res = await apiService.get(`/notifications?page=${page}&limit=${limit}`);
-    return res?.data?.data || res?.data || { notifications: [], unreadCount: 0, pagination: {} };
+    const response = await apiService.executeFetch(`/notifications?page=${page}&limit=${limit}`, {
+      method: 'GET',
+      headers: apiService.getHeaders(),
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to fetch notifications');
+    }
+    return json?.data || { notifications: [], unreadCount: 0, pagination: {} };
   }
 
   /**
@@ -131,18 +154,26 @@ class NotificationService {
    */
   async markAsRead(notificationId) {
     if (!notificationId) return null;
-    const res = await apiService.patch(`/notifications/${notificationId}/read`);
+    const response = await apiService.executeFetch(`/notifications/${notificationId}/read`, {
+      method: 'PATCH',
+      headers: apiService.getHeaders(),
+    });
+    const json = await response.json().catch(() => ({}));
     this.notifyListeners({ type: 'READ', notificationId });
-    return res?.data?.data || res?.data;
+    return json?.data || json;
   }
 
   /**
    * Mark all notifications as read
    */
   async markAllAsRead() {
-    const res = await apiService.patch('/notifications/read-all');
+    const response = await apiService.executeFetch('/notifications/read-all', {
+      method: 'PATCH',
+      headers: apiService.getHeaders(),
+    });
+    const json = await response.json().catch(() => ({}));
     this.notifyListeners({ type: 'READ_ALL' });
-    return res?.data?.data || res?.data;
+    return json?.data || json;
   }
 
   subscribe(listener) {
