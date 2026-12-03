@@ -1033,65 +1033,7 @@ export const HomeScreen = ({ navigation }) => {
         </View>
         )}
 
-        {/* 4. Curated Category Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.categoryPillsScroll}
-        >
-          {CATEGORIES.map((cat) => {
-            const isSelected = selectedCategory === cat.name;
-            return (
-              <TouchableOpacity
-                key={cat.name}
-                onPress={() => setSelectedCategory(cat.name)}
-                style={[
-                  styles.categoryPill,
-                  {
-                    backgroundColor: isSelected
-                      ? AppColors.primaryColor
-                      : isDark
-                      ? '#1E1E1E'
-                      : '#F1F5F9',
-                    borderColor: isSelected
-                      ? 'transparent'
-                      : isDark
-                      ? 'rgba(255,255,255,0.1)'
-                      : '#E2E8F0',
-                  },
-                ]}
-                activeOpacity={0.8}
-              >
-                <MaterialIcons
-                  name={cat.icon}
-                  size={16}
-                  color={
-                    isSelected
-                      ? '#FFFFFF'
-                      : isDark
-                      ? 'rgba(255,255,255,0.7)'
-                      : AppColors.primaryColor
-                  }
-                />
-                <Text
-                  style={[
-                    styles.categoryPillText,
-                    {
-                      color: isSelected
-                        ? '#FFFFFF'
-                        : isDark
-                        ? 'rgba(255,255,255,0.7)'
-                        : colors.text,
-                      fontWeight: isSelected ? '700' : '600',
-                    },
-                  ]}
-                >
-                  {cat.name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+        {/* 4. Curated Category Chips moved into Filter Modal */}
 
         {/* 5. Spotlight Section: "⭐ Top Rated Near You" Horizontal Carousel */}
         {selectedCategory === 'All' && topRatedGyms.length > 0 && (
@@ -1507,6 +1449,58 @@ export const HomeScreen = ({ navigation }) => {
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false}>
+              {/* Workout Category */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
+                <Text style={[styles.filterGroupTitle, { color: colors.text, marginTop: 0 }]}>
+                  Workout Category
+                </Text>
+                {selectedCategory !== 'All' && (
+                  <TouchableOpacity onPress={() => setSelectedCategory('All')} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: AppColors.primaryColor }}>Clear</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              <View style={[styles.filterChipsRow, { marginBottom: 14 }]}>
+                {CATEGORIES.map((cat) => {
+                  const isSel = selectedCategory === cat.name;
+                  return (
+                    <TouchableOpacity
+                      key={cat.name}
+                      onPress={() => setSelectedCategory(cat.name)}
+                      activeOpacity={0.8}
+                      style={[
+                        styles.filterChip,
+                        {
+                          backgroundColor: isSel
+                            ? AppColors.primaryColor
+                            : isDark
+                            ? '#262626'
+                            : '#F1F5F9',
+                          borderColor: isSel ? AppColors.primaryColor : colors.border,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 6,
+                        },
+                      ]}
+                    >
+                      <MaterialIcons
+                        name={cat.icon}
+                        size={15}
+                        color={isSel ? '#FFFFFF' : isDark ? 'rgba(255,255,255,0.75)' : AppColors.primaryColor}
+                      />
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          { color: isSel ? '#FFFFFF' : colors.text },
+                        ]}
+                      >
+                        {cat.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
               {/* Gym Type (Multi-Select) */}
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
                 <Text style={[styles.filterGroupTitle, { color: colors.text, marginTop: 0 }]}>
