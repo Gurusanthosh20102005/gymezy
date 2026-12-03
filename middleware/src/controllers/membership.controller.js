@@ -1662,7 +1662,7 @@ export const gymAcceptCancellation = async (req, res, next) => {
       throw ApiError.badRequest('This negotiation can no longer be updated.');
     }
 
-    const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER || req.user?.accessType === 'Admin';
+    const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
     let isManagerWithoutApproval = false;
     if (!isGymOwner) {
       const callerEmployee = await Employee.findOne({
@@ -2160,7 +2160,7 @@ export const gymActionReviewSwitchRequest = async (req, res, next) => {
     const reviewerId = req.user?.userId || req.user?.id || null;
 
     if (action === 'ACCEPT') {
-      const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER || req.user?.accessType === 'Admin';
+      const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
       let isManagerWithoutApproval = false;
       if (!isGymOwner) {
         const callerEmployee = await Employee.findOne({

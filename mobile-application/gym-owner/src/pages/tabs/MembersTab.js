@@ -4311,15 +4311,20 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
       >
         <View style={styles.dialogOverlay}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={{ width: '100%', alignItems: 'center' }}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
+            style={{ width: '100%', alignItems: 'center', justifyContent: 'center', flex: 1 }}
           >
             <View
               style={[
                 styles.dialogBox,
-                { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF' },
+                { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: '88%' },
               ]}
             >
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                bounces={false}
+              >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
               <View style={[styles.dialogIconCircle, { backgroundColor: 'rgba(0, 56, 130, 0.1)' }]}>
                 <MaterialIcons name="local-offer" size={22} color={AppColors.primaryColor} />
@@ -4415,6 +4420,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                 </View>
               </>
             )}
+              </ScrollView>
             </View>
           </KeyboardAvoidingView>
         </View>
@@ -4433,15 +4439,20 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
       >
         <View style={styles.dialogOverlay}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={{ width: '100%', alignItems: 'center' }}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
+            style={{ width: '100%', alignItems: 'center', justifyContent: 'center', flex: 1 }}
           >
             <View
               style={[
                 styles.dialogBox,
-                { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF' },
+                { backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF', maxHeight: '88%' },
               ]}
             >
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                bounces={false}
+              >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
                 <View style={[styles.dialogIconCircle, { backgroundColor: 'rgba(239, 68, 68, 0.1)' }]}>
                   <MaterialIcons name="close" size={22} color="#EF4444" />
@@ -4508,6 +4519,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                   </View>
                 </>
               )}
+              </ScrollView>
             </View>
           </KeyboardAvoidingView>
         </View>

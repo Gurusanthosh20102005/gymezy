@@ -347,7 +347,7 @@ export const TransactionsManagement = () => {
                 justifyContent: 'center',
               }}
             />
-            <div style={{ minWidth: 0 }}>
+            <div style={{ minWidth: 0, maxWidth: 185 }}>
               <div
                 style={{
                   fontWeight: 700,

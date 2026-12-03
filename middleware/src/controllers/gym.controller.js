@@ -2056,10 +2056,11 @@ export const updateGym = asyncHandler(async (req, res) => {
   }
 
   const isGymOwner =
-    (gym.ownerId && String(gym.ownerId) === String(req.user._id)) ||
-    (req.user.gymId && String(gym._id) === String(req.user.gymId)) ||
-    req.user.role === USER_ROLES.GYM_OWNER ||
-    req.user.accessType === 'Admin';
+    !req.user?.isManager &&
+    req.user?.role !== 'MANAGER' &&
+    ((gym.ownerId && String(gym.ownerId) === String(req.user._id)) ||
+      (req.user.gymId && String(gym._id) === String(req.user.gymId)) ||
+      req.user.role === USER_ROLES.GYM_OWNER);
 
   // Check if caller is a Manager with delegated profile edit permissions
   let isManagerWithoutApproval = false;
@@ -2136,11 +2137,26 @@ export const updateGym = asyncHandler(async (req, res) => {
   // Manager edit requiring Gym Admin approval
   const proposedChanges = { ...updates };
   const changedByName = req.user.fullName || req.user.name || 'Gym Manager';
+  const requestId = `MGR-REQ-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
+
+  if (!Array.isArray(gym.pendingManagerEditsList)) {
+    gym.pendingManagerEditsList = [];
+  }
+  const newEditItem = {
+    requestId,
+    submittedBy: req.user._id,
+    submittedByName: changedByName,
+    submittedAt: new Date(),
+    edits: proposedChanges,
+    status: 'PENDING_ADMIN_APPROVAL',
+    adminRemarks: '',
+  };
+  gym.pendingManagerEditsList.unshift(newEditItem);
 
   gym.pendingManagerEdits = {
     submittedBy: req.user._id,
     submittedByName: changedByName,
-    submittedAt: new Date(),
+    submittedAt: newEditItem.submittedAt,
     edits: proposedChanges,
     status: 'PENDING_ADMIN_APPROVAL',
     adminRemarks: '',
@@ -2153,6 +2169,111 @@ export const updateGym = asyncHandler(async (req, res) => {
     ApiResponse.success(
       sanitizeDocument(gym),
       'Gym profile changes submitted successfully. Pending Gym Admin approval.'
+    )
+  );
+});
+
+/**
+ * POST /api/v1/gyms/:id/manager-edits/review
+ * Gym Owner / Super Admin approves or rejects pending Manager profile edits
+ */
+export const reviewManagerProfileEdits = asyncHandler(async (req, res) => {
+  const id = req.params.id || req.params.gymId;
+  const action = String(req.body?.action || '').toUpperCase();
+  const remarks = String(req.body?.remarks || '').trim();
+  const requestId = req.body?.requestId ? String(req.body.requestId) : null;
+
+  if (!['APPROVE', 'REJECT'].includes(action)) {
+    throw ApiError.badRequest('Action must be APPROVE or REJECT.');
+  }
+  if (req.user?.isManager || req.user?.role === 'MANAGER') {
+    throw ApiError.forbidden('Only Gym Owner or Super Admin can review Manager profile edits.');
+  }
+
+  let gym = null;
+  if (mongoose.Types.ObjectId.isValid(id)) {
+    gym = await Gym.findById(id);
+  }
+  if (!gym) {
+    gym = await Gym.findOne({ partnerId: id });
+  }
+  if (!gym) {
+    throw ApiError.notFound('Gym not found.');
+  }
+
+  const list = Array.isArray(gym.pendingManagerEditsList) ? gym.pendingManagerEditsList : [];
+  const targetIdx = requestId
+    ? list.findIndex((item) => item.requestId === requestId && item.status === 'PENDING_ADMIN_APPROVAL')
+    : list.findIndex((item) => item.status === 'PENDING_ADMIN_APPROVAL');
+
+  const targetEntry = targetIdx >= 0 ? list[targetIdx] : null;
+  if (!targetEntry && gym.pendingManagerEdits?.status !== 'PENDING_ADMIN_APPROVAL') {
+    throw ApiError.badRequest('No pending Manager profile edits found to review.');
+  }
+
+  const editsToApply = targetEntry ? targetEntry.edits || {} : gym.pendingManagerEdits?.edits || {};
+  const changedByName = targetEntry?.submittedByName || gym.pendingManagerEdits?.submittedByName || 'Gym Manager';
+  const reviewerName = req.user?.fullName || req.user?.name || req.user?.email || 'Gym Owner';
+  const editedKeys = Object.keys(editsToApply);
+
+  if (action === 'APPROVE') {
+    await applyChangesToGymDocument(gym, editsToApply);
+  }
+
+  if (targetEntry) {
+    list[targetIdx].status = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+    list[targetIdx].adminRemarks = remarks || `${action === 'APPROVE' ? 'Approved' : 'Rejected'} by ${reviewerName}`;
+    gym.pendingManagerEditsList = list;
+  }
+
+  const nextPending = list.find((item) => item.status === 'PENDING_ADMIN_APPROVAL');
+  if (nextPending) {
+    gym.pendingManagerEdits = {
+      submittedBy: nextPending.submittedBy,
+      submittedByName: nextPending.submittedByName,
+      submittedAt: nextPending.submittedAt,
+      edits: nextPending.edits,
+      status: 'PENDING_ADMIN_APPROVAL',
+      adminRemarks: '',
+    };
+  } else {
+    gym.pendingManagerEdits = {
+      submittedBy: targetEntry?.submittedBy || gym.pendingManagerEdits?.submittedBy || null,
+      submittedByName: changedByName,
+      submittedAt: targetEntry?.submittedAt || gym.pendingManagerEdits?.submittedAt || null,
+      edits: {},
+      status: action === 'APPROVE' ? 'APPROVED' : 'REJECTED',
+      adminRemarks: remarks || `${action === 'APPROVE' ? 'Approved' : 'Rejected'} by ${reviewerName}`,
+    };
+  }
+
+  if (!gym.auditHistory) gym.auditHistory = [];
+  gym.auditHistory.unshift({
+    changeType: action === 'APPROVE' ? 'MANAGER_EDIT_APPROVED' : 'MANAGER_EDIT_REJECTED',
+    changedBy: changedByName,
+    changedByRole: 'MANAGER',
+    changedAt: new Date(),
+    requestedOn: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+    field: editedKeys.length > 0 ? editedKeys.join(', ') : 'Profile Modifications',
+    editedFields: {},
+    previousSnapshot: {},
+    newSnapshot: {},
+    approvalStatus: action === 'APPROVE' ? 'Approved' : 'Rejected',
+    reviewedBy: reviewerName,
+    reviewedAt: new Date(),
+    adminRemarks: remarks || `${action === 'APPROVE' ? 'Approved' : 'Rejected'} by ${reviewerName}`,
+  });
+  gym.auditHistory = gym.auditHistory.slice(0, 10);
+
+  await gym.save();
+  clearFleetCache();
+
+  return res.status(200).json(
+    ApiResponse.success(
+      sanitizeDocument(gym),
+      action === 'APPROVE'
+        ? 'Manager profile changes approved and applied.'
+        : 'Manager profile changes rejected.'
     )
   );
 });

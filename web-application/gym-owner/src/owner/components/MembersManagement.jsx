@@ -344,8 +344,35 @@ export const MembersManagement = ({
               assignedTrainers: annualPlan.assignedTrainers || [],
             },
           ];
-          setGymPlans(built);
-          setSelectedPlanKey(built[0].key);
+
+          const standardTierIds = new Set(['monthly', 'quarterly', 'half_yearly', 'halfYearly', 'annual']);
+          const extraCustomPlans = custom
+            .filter((p) => p && (p.isCustom || !standardTierIds.has(p.tierId)))
+            .map((p, idx) => {
+              const paidM = Math.max(1, Number(p.paidMonths || p.months || 1));
+              const freeM = Math.max(0, Number(p.freeMonths || 0));
+              const totalM = paidM + freeM;
+              const dDays = Math.max(1, Number(p.durationDays) || parseInt(p.duration, 10) || totalM * 30);
+              const durationLabel = p.duration || `${dDays} Days`;
+              const planName = p.name || `Custom Plan ${idx + 1}`;
+              return {
+                key: p._id || p.id || `custom-${idx}`,
+                name: planName,
+                label: `${planName} (${durationLabel})`,
+                tier: p.tier || 'Custom',
+                durationDays: dDays,
+                price: Number(p.offerPrice ?? p.price ?? p.basePrice ?? 0),
+                features: Array.isArray(p.features) && p.features.length > 0
+                  ? p.features
+                  : ['Unlimited Gym Access', 'All Facilities', 'Floor Guidance'],
+                assignedTrainers: p.assignedTrainers || [],
+                isCustom: true,
+              };
+            });
+
+          const allPlans = [...built, ...extraCustomPlans];
+          setGymPlans(allPlans);
+          setSelectedPlanKey(allPlans[0].key);
         }
       })
       .catch((err) => console.warn('Failed to load gym pricing plans:', err?.message));
@@ -4514,7 +4541,10 @@ export const MembersManagement = ({
                   <InfoCircleOutlined style={{ color: 'var(--color-primary)', fontSize: 13, marginRight: 8 }} />
                   <span>
                     {Array.isArray(selectedPlanObj?.features) && selectedPlanObj.features.length > 0
-                      ? selectedPlanObj.features.join('  •  ')
+                      ? selectedPlanObj.features
+                          .map((f) => String(f || '').replace(/^[•\-*\s]+/, '').trim())
+                          .filter(Boolean)
+                          .join('  •  ')
                       : 'Unlimited gym access  •  All gym facilities  •  Floor guidance'}
                   </span>
                 </div>
@@ -4866,12 +4896,25 @@ export const MembersManagement = ({
               }}
             >
               {/* Row 1: Member Name */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: isDarkMode ? '#cccccc' : '#475569', fontSize: 13.5, fontWeight: 500 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: isDarkMode ? '#cccccc' : '#475569', fontSize: 13.5, fontWeight: 500, flexShrink: 0 }}>
                   <UserOutlined style={{ color: isDarkMode ? '#888888' : '#64748b' }} />
                   <span>Member Name</span>
                 </div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#722ed1' }}>
+                <div
+                  title={addedMemberData.name}
+                  style={{
+                    fontSize: 14,
+                    fontWeight: 700,
+                    color: '#722ed1',
+                    minWidth: 0,
+                    maxWidth: '60%',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    textAlign: 'right',
+                  }}
+                >
                   {addedMemberData.name}
                 </div>
               </div>

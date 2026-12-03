@@ -2803,15 +2803,7 @@ export const GymDetailsView = ({
                             </Select>
                           </Form.Item>
                         </Col>
-                        <Col xs={24} sm={6}>
-                          <Form.Item
-                            name="yearEstablished"
-                            label="Year Established"
-                            rules={[{ validator: toAntdValidator(validateYearEstablished) }]}
-                          >
-                            <Input placeholder="e.g. 2019" maxLength={4} />
-                          </Form.Item>
-                        </Col>
+
                         <Col xs={24} sm={6}>
                           <Form.Item name="subscriptionType" label="Subscription Tier">
                             <Select>

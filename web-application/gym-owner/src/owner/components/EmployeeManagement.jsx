@@ -34,6 +34,7 @@ import {
   Alert,
   Switch,
   Progress,
+  Popconfirm,
 } from 'antd';
 import {
   DollarOutlined,
@@ -638,23 +639,26 @@ export const EmployeeManagement = ({
     if (!selectedEmployee) return;
     const resolvedRole = detailRole || values.role || selectedEmployee.role || 'Trainer';
     if (isTrainerRole(resolvedRole) && showTrainerShowcaseTab) {
-      const descText = values.description || values.aboutMe || '';
+      const descText =
+        values.description !== undefined
+          ? values.description
+          : (values.aboutMe !== undefined ? values.aboutMe : (selectedEmployee.description || selectedEmployee.aboutMe || ''));
       const words = countWords(descText);
       if (words < 50) {
         message.error(`About Me must be at least 50 words (currently ${words}/50).`);
         return;
       }
-      const srvList = Array.isArray(values.servicesOffered) ? values.servicesOffered : [];
+      const srvList = Array.isArray(values.servicesOffered) ? values.servicesOffered : (selectedEmployee.servicesOffered || []);
       if (srvList.length === 0) {
         message.error('Please select at least 1 Service Offered.');
         return;
       }
-      const langList = Array.isArray(values.languages) ? values.languages : [];
+      const langList = Array.isArray(values.languages) ? values.languages : (selectedEmployee.languages || []);
       if (langList.length === 0) {
         message.error('Please select at least 1 Language.');
         return;
       }
-      const certList = Array.isArray(values.certifications) ? values.certifications : [];
+      const certList = Array.isArray(values.certifications) ? values.certifications : (selectedEmployee.certifications || []);
       if (certList.length === 0) {
         message.error('Please add at least 1 Certification.');
         return;
@@ -705,12 +709,18 @@ export const EmployeeManagement = ({
         ? (editPrevEmployments[0]?.experience || '')
         : (values.prevExp !== undefined ? values.prevExp.trim() : (selectedEmployee.previousExp || '')),
       schedule: {
-        workingDays: editWorkingDays && editWorkingDays.length > 0
+        workingDays: Array.isArray(editWorkingDays)
           ? editWorkingDays
           : (Array.isArray(selectedEmployee.schedule?.workingDays) ? selectedEmployee.schedule.workingDays : []),
         workingTimeStart: values.workingTimeStart || selectedEmployee.schedule?.workingTimeStart || '09:00 AM',
         workingTimeEnd: values.workingTimeEnd || selectedEmployee.schedule?.workingTimeEnd || '06:00 PM',
         isDifferentDays: selectedEmployee.schedule?.isDifferentDays || false,
+        startDate: values.contractStartDate
+          ? (typeof values.contractStartDate.format === 'function' ? values.contractStartDate.format('YYYY-MM-DD') : String(values.contractStartDate))
+          : (selectedEmployee.schedule?.startDate || undefined),
+        endDate: values.contractEndDate
+          ? (typeof values.contractEndDate.format === 'function' ? values.contractEndDate.format('YYYY-MM-DD') : String(values.contractEndDate))
+          : (selectedEmployee.schedule?.endDate || undefined),
       },
       compensation: {
         payType: values.payType || selectedEmployee.compensation?.payType || 'Monthly',
@@ -746,7 +756,7 @@ export const EmployeeManagement = ({
         relationship: values.emergencyRel !== undefined ? values.emergencyRel.trim() : (selectedEmployee.emergencyContact?.relationship || ''),
         phone: values.emergencyPhone !== undefined ? values.emergencyPhone.trim() : (selectedEmployee.emergencyContact?.phone || ''),
       },
-      documents: editEmpDocs && editEmpDocs.length > 0 ? editEmpDocs : (selectedEmployee.documents || []),
+      documents: Array.isArray(editEmpDocs) ? editEmpDocs : (selectedEmployee.documents || []),
       notes: values.notes !== undefined ? values.notes : (selectedEmployee.notes || ''),
       managerPermissions: isManager
         ? (selectedEmployee.managerPermissions || {
@@ -837,6 +847,8 @@ export const EmployeeManagement = ({
     }
   };
 
+  const [reviewingEmpKey, setReviewingEmpKey] = useState(null);
+
   const handleReviewApproval = async (employeeId, action, reason = '') => {
     const decision = action === 'approve' || action === 'Approved' ? 'Approved' : 'Rejected';
     const payload = {
@@ -845,6 +857,7 @@ export const EmployeeManagement = ({
       adminRemarks: reason,
       rejectionReason: reason,
     };
+    setReviewingEmpKey(`${employeeId}:${action}`);
     try {
       try {
         await apiClient.put(`/employees/${employeeId}/approval`, payload);
@@ -859,6 +872,8 @@ export const EmployeeManagement = ({
       await loadEmployees(currentPage, pageSize);
     } catch (err) {
       message.error(err.response?.data?.message || `Failed to ${action} employee.`);
+    } finally {
+      setReviewingEmpKey(null);
     }
   };
 
@@ -1080,9 +1095,7 @@ export const EmployeeManagement = ({
       role: values.role || 'Trainer',
       phone: `${values.countryCode || '+91'} ${values.phone || ''}`.trim(),
       email: values.email?.trim() || `${values.name?.toLowerCase().replace(/\s+/g, '') || 'staff'}@gymezy.com`,
-      avatar:
-        tempStaffPhoto ||
-        'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=150&auto=format&fit=crop',
+      avatar: tempStaffPhoto || '',
       joinDate: todayFormatted,
       status: 'Active',
       attendance: 'Present',
@@ -1482,38 +1495,61 @@ export const EmployeeManagement = ({
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             {canApprove ? (
               <>
-                <Button
-                  type="primary"
-                  size="small"
-                  style={{
-                    backgroundColor: '#10b981',
-                    borderColor: '#10b981',
-                    borderRadius: 'var(--radius-base)',
-                    fontSize: 11,
-                    fontWeight: 600,
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
+                <Popconfirm
+                  title="Approve this employee?"
+                  description="This will approve and apply the pending employee action."
+                  onConfirm={(e) => {
+                    e?.stopPropagation?.();
                     handleReviewApproval(record.id || record._id, 'approve');
                   }}
+                  onCancel={(e) => e?.stopPropagation?.()}
+                  okText="Approve"
+                  cancelText="Cancel"
                 >
-                  Approve
-                </Button>
-                <Button
-                  danger
-                  size="small"
-                  style={{
-                    borderRadius: 'var(--radius-base)',
-                    fontSize: 11,
-                    fontWeight: 600,
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  <Button
+                    type="primary"
+                    size="small"
+                    loading={reviewingEmpKey === `${record.id || record._id}:approve`}
+                    disabled={Boolean(reviewingEmpKey)}
+                    style={{
+                      backgroundColor: '#10b981',
+                      borderColor: '#10b981',
+                      borderRadius: 'var(--radius-base)',
+                      fontSize: 11,
+                      fontWeight: 600,
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Approve
+                  </Button>
+                </Popconfirm>
+                <Popconfirm
+                  title="Reject this employee request?"
+                  description="This will reject the pending employee request."
+                  onConfirm={(e) => {
+                    e?.stopPropagation?.();
                     handleReviewApproval(record.id || record._id, 'reject', 'Rejected by Gym Admin');
                   }}
+                  onCancel={(e) => e?.stopPropagation?.()}
+                  okText="Reject"
+                  okButtonProps={{ danger: true }}
+                  cancelText="Cancel"
                 >
-                  Reject
-                </Button>
+                  <Button
+                    danger
+                    size="small"
+                    loading={reviewingEmpKey === `${record.id || record._id}:reject`}
+                    disabled={Boolean(reviewingEmpKey)}
+                    style={{
+                      borderRadius: 'var(--radius-base)',
+                      fontSize: 11,
+                      fontWeight: 600,
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Reject
+                  </Button>
+                </Popconfirm>
               </>
             ) : isPendingApproval && isManager ? (
               <>
@@ -2153,6 +2189,7 @@ export const EmployeeManagement = ({
               items={[
                 {
                   key: 'basic',
+                  forceRender: true,
                   label: (
                     <span style={{ fontWeight: 600, fontSize: 13 }}>
                       <UserOutlined /> Basic & Role
@@ -2881,6 +2918,7 @@ export const EmployeeManagement = ({
                   ? [
                     {
                       key: 'trainer_pricing',
+                      forceRender: true,
                       label: (
                         <span style={{ fontWeight: 600, fontSize: 13, color: '#722ed1' }}>
                           <DollarOutlined /> Membership Tier Rates

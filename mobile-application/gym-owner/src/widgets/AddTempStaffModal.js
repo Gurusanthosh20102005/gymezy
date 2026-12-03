@@ -357,9 +357,7 @@ export const AddTempStaffModal = ({ visible, initialEmployee = null, onClose, on
         role: role || 'Trainer',
         phone: `${countryCode || '+91'} ${phone.trim()}`.trim(),
         email: email.trim() || `${name.trim().toLowerCase().replace(/\s+/g, '')}@gymezy.com`,
-        avatar:
-          photoUri ||
-          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=150&auto=format&fit=crop',
+        avatar: photoUri || '',
         joinDate: todayFormatted,
         status: 'Active',
         attendance: 'Present',
