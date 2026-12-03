@@ -568,6 +568,7 @@ export const SubscriptionsManagement = () => {
             <Option value="all">All Status</Option>
             <Option value="Active">Active</Option>
             <Option value="Expiring Soon">Expiring Soon</Option>
+            <Option value="Inactive">Inactive</Option>
             <Option value="Cancelled">Cancelled</Option>
           </Select>
 

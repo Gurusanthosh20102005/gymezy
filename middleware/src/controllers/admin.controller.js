@@ -1465,6 +1465,26 @@ const formatBillingDate = (date) => {
   return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
+const computeNextBillingDate = (g) => {
+  const createdDate = g?.createdAt ? new Date(g.createdAt) : new Date();
+  const subPeriod = g?.subscriptionPeriod || 'Monthly';
+  const periodMonths =
+    subPeriod === 'Annual' ? 12 : subPeriod === 'Half Year' ? 6 : subPeriod === 'Quarterly' ? 3 : 1;
+  const nextBill = new Date(createdDate);
+  nextBill.setMonth(nextBill.getMonth() + periodMonths);
+  return { createdDate, subPeriod, nextBill };
+};
+
+const isSubscriptionExpiringWithin7Days = (g, now = new Date()) => {
+  const isOperationalActive = g?.status === 'Active' || !g?.status;
+  if (!isOperationalActive) return false;
+  if (['Cancelled', 'Inactive', 'Expired'].includes(g?.subscriptionStatus)) return false;
+  if (g?.subscriptionStatus === 'Expiring Soon') return true;
+  const { nextBill } = computeNextBillingDate(g);
+  const in7Days = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  return nextBill >= now && nextBill <= in7Days;
+};
+
 /**
  * GET /api/v1/admin/subscriptions
  * Super Admin SaaS Partner Gym Subscriptions & Governance Fleet
@@ -1566,18 +1586,25 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
       });
     } else if (activeStatus === 'Cancelled') {
       andConditions.push({
+        subscriptionStatus: 'Cancelled',
+      });
+    } else if (activeStatus === 'Inactive') {
+      andConditions.push({
         $or: [
-          { subscriptionStatus: 'Cancelled' },
-          { status: 'Inactive' },
+          { status: { $in: ['Inactive', 'Suspended'] } },
           { subscriptionStatus: 'Inactive' },
         ],
       });
     } else if (activeStatus === 'Expiring Soon') {
-      andConditions.push({
-        approvalStatus: 'Approved',
-        status: 'Active',
-        subscriptionStatus: { $nin: ['Cancelled', 'Inactive', 'Expired'] },
-      });
+      andConditions.push(
+        {
+          $or: [
+            { approvalStatus: 'Approved', status: 'Active' },
+            { status: 'Active', approvalStatus: { $nin: ['On Hold', 'Rejected', 'Pending Approval'] } },
+          ],
+        },
+        { subscriptionStatus: { $nin: ['Cancelled', 'Inactive', 'Expired'] } }
+      );
     } else {
       andConditions.push({ subscriptionStatus: activeStatus });
     }
@@ -1598,6 +1625,8 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
     subscriptionStatus: { $nin: ['Cancelled', 'Inactive', 'Expired'] },
   };
 
+  const now = new Date();
+
   // Global KPIs evaluated in parallel
   const [
     totalPartners,
@@ -1606,6 +1635,7 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
     appOnlyCount,
     gmsCount,
     listingCount,
+    activePartnerDocs,
     cancelledSubs,
   ] = await Promise.all([
     Gym.countDocuments(approvedFilter),
@@ -1614,18 +1644,25 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
     Gym.countDocuments({ ...activeSubsQuery, subscriptionType: 'App Only' }),
     Gym.countDocuments({ ...activeSubsQuery, subscriptionType: 'GMS' }),
     Gym.countDocuments({ ...activeSubsQuery, subscriptionType: 'Listing Only' }),
+    Gym.find(activeSubsQuery).select('createdAt subscriptionPeriod status subscriptionStatus').lean(),
     Gym.countDocuments({
-      $or: [
-        { subscriptionStatus: 'Cancelled' },
-        { status: 'Inactive' },
-        { approvalStatus: 'Rejected' },
+      $and: [
+        approvedFilter,
+        {
+          $or: [
+            { subscriptionStatus: 'Cancelled' },
+            { subscriptionStatus: 'Inactive' },
+            { status: { $in: ['Inactive', 'Suspended'] } },
+          ],
+        },
       ],
     }),
   ]);
 
+  const expiringSoonCount = activePartnerDocs.filter((g) => isSubscriptionExpiringWithin7Days(g, now)).length;
+
   const estimatedMRR =
     hybridCount * 4999 + appOnlyCount * 2999 + gmsCount * 1999 + listingCount * 999;
-  const expiringSoonCount = 0;
 
   const kpis = {
     totalPartners,
@@ -1658,27 +1695,24 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
       subStatus = 'Pending Approval';
     } else if (g.approvalStatus === 'Rejected' || g.status === 'Rejected') {
       subStatus = 'Rejected';
-    } else if (g.status === 'Inactive' || g.subscriptionStatus === 'Cancelled' || g.subscriptionStatus === 'Inactive') {
+    } else if (g.subscriptionStatus === 'Cancelled') {
       subStatus = 'Cancelled';
+    } else if (g.status === 'Inactive' || g.subscriptionStatus === 'Inactive') {
+      subStatus = 'Inactive';
+    } else if (isSubscriptionExpiringWithin7Days(g, now)) {
+      subStatus = 'Expiring Soon';
     } else if (g.approvalStatus === 'Approved') {
       subStatus = (g.status === 'Active' || !g.status) ? (g.subscriptionStatus || 'Active') : g.status;
     } else {
       subStatus = g.status || g.approvalStatus || 'Active';
     }
 
-    const createdDate = g.createdAt ? new Date(g.createdAt) : new Date();
+    const { createdDate, subPeriod, nextBill } = computeNextBillingDate(g);
 
     let billingAmt = '₹ 4,999.00 / Month';
     if (subType === 'App Only') billingAmt = '₹ 2,999.00 / Month';
     else if (subType === 'GMS') billingAmt = '₹ 1,999.00 / Month';
     else if (subType === 'Listing Only') billingAmt = '₹ 999.00 / Month';
-
-    const subPeriod = g.subscriptionPeriod || 'Monthly';
-    const periodMonths =
-      subPeriod === 'Annual' ? 12 : subPeriod === 'Half Year' ? 6 : subPeriod === 'Quarterly' ? 3 : 1;
-
-    const nextBill = new Date(createdDate);
-    nextBill.setMonth(nextBill.getMonth() + periodMonths);
 
     const displayLocation = g.area ? `${g.area}, ${g.city}` : (g.city || 'Chennai');
 
@@ -1717,31 +1751,43 @@ export const getAdminPartnerSubscriptions = asyncHandler(async (req, res) => {
   let totalCount = 0;
   let paginatedPartners = [];
 
-  if (searchTokens.length > 0) {
+  if (searchTokens.length > 0 || activeStatus === 'Expiring Soon') {
     const rawCandidates = await Gym.find(query)
       .select('-documents -galleryPhotos -auditHistory -images')
+      .sort({ createdAt: -1, partnerId: 1 })
       .lean();
 
-    const scored = rawCandidates
-      .map((g) => {
-        const transformed = transformPartnerSub(g);
-        const relevanceScore = scoreGymRelevance(g, searchTokens);
-        return {
-          ...transformed,
-          relevanceScore,
-        };
-      })
-      .filter((g) => g.relevanceScore > 0);
+    const filteredCandidates =
+      activeStatus === 'Expiring Soon'
+        ? rawCandidates.filter((g) => isSubscriptionExpiringWithin7Days(g, now))
+        : rawCandidates;
 
-    scored.sort((a, b) => {
-      if (b.relevanceScore !== a.relevanceScore) {
-        return b.relevanceScore - a.relevanceScore;
-      }
-      return b.gymId.localeCompare(a.gymId);
-    });
+    if (searchTokens.length > 0) {
+      const scored = filteredCandidates
+        .map((g) => {
+          const transformed = transformPartnerSub(g);
+          const relevanceScore = scoreGymRelevance(g, searchTokens);
+          return {
+            ...transformed,
+            relevanceScore,
+          };
+        })
+        .filter((g) => g.relevanceScore > 0);
 
-    totalCount = scored.length;
-    paginatedPartners = isFetchAll ? scored : scored.slice(skip, skip + limitNum);
+      scored.sort((a, b) => {
+        if (b.relevanceScore !== a.relevanceScore) {
+          return b.relevanceScore - a.relevanceScore;
+        }
+        return b.gymId.localeCompare(a.gymId);
+      });
+
+      totalCount = scored.length;
+      paginatedPartners = isFetchAll ? scored : scored.slice(skip, skip + limitNum);
+    } else {
+      totalCount = filteredCandidates.length;
+      const sliced = isFetchAll ? filteredCandidates : filteredCandidates.slice(skip, skip + limitNum);
+      paginatedPartners = sliced.map(transformPartnerSub);
+    }
   } else {
     const [count, rawGyms] = await Promise.all([
       Gym.countDocuments(query),

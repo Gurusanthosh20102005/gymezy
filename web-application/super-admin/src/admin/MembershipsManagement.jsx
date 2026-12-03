@@ -587,7 +587,7 @@ export const MembershipsManagement = () => {
         const end = new Date(record.endDate);
         const daysLeft = Math.ceil((end - new Date()) / (1000 * 60 * 60 * 24));
         const isExpired = daysLeft <= 0 || record.status === 'Expired';
-        const label = isExpired ? 'Expired' : `${daysLeft} days left`;
+        const label = isExpired ? '0 days left' : `${daysLeft} days left`;
         return (
           <Tooltip title={label}>
             <span
@@ -847,6 +847,22 @@ export const MembershipsManagement = () => {
               >
                 <Option value="Active">All Active</Option>
                 <Option value="Expiring Soon">Expiring Soon</Option>
+              </Select>
+            )}
+
+            {/* Switched / Cancelled / Both Filter inside Switched / Cancelled */}
+            {urlTab === 'switched_cancelled' && (
+              <Select
+                value={statusFilter}
+                onChange={(val) => {
+                  setStatusFilter(val);
+                  setCurrentPage(1);
+                }}
+                style={{ width: 180 }}
+              >
+                <Option value="Switched,Cancelled">Both (Switched & Cancelled)</Option>
+                <Option value="Switched">Switched</Option>
+                <Option value="Cancelled">Cancelled</Option>
               </Select>
             )}
 
