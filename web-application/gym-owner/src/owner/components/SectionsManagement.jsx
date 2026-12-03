@@ -33,6 +33,7 @@ import {
   TeamOutlined,
   EditOutlined,
   DeleteOutlined,
+  UserAddOutlined,
   ThunderboltOutlined,
   FireOutlined,
   HeartOutlined,
@@ -229,6 +230,60 @@ export const SectionsManagement = () => {
     if (!end) return '—';
     return end.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   }, [watchedStartDate, watchedDurationDays, watchedActiveDays, form, calculateScheduleEndDate]);
+
+  // Map Existing Customer Modal State
+  const [mapModalOpen, setMapModalOpen] = useState(false);
+  const [mapSection, setMapSection] = useState(null);
+  const [eligibleCustomers, setEligibleCustomers] = useState([]);
+  const [loadingEligible, setLoadingEligible] = useState(false);
+  const [selectedCustomerUserId, setSelectedCustomerUserId] = useState(null);
+  const [mapPaymentMethod, setMapPaymentMethod] = useState('Cash');
+  const [mapAmountPaid, setMapAmountPaid] = useState(0);
+  const [isMappingCustomer, setIsMappingCustomer] = useState(false);
+
+  const handleOpenMapCustomer = async (record) => {
+    setMapSection(record);
+    setSelectedCustomerUserId(null);
+    setMapPaymentMethod('Cash');
+    setMapAmountPaid(Number(record.cost ?? record.price ?? 0));
+    setMapModalOpen(true);
+    setLoadingEligible(true);
+    try {
+      const res = await apiClient.get(`/sections/${record._id}/eligible-customers`);
+      setEligibleCustomers(res.data?.data?.customers || []);
+    } catch (err) {
+      message.error(err?.response?.data?.message || 'Failed to load eligible gym customers.');
+      setEligibleCustomers([]);
+    } finally {
+      setLoadingEligible(false);
+    }
+  };
+
+  const handleConfirmMapCustomer = async () => {
+    if (!mapSection?._id || !selectedCustomerUserId) {
+      message.warning('Please select a customer to map.');
+      return;
+    }
+    setIsMappingCustomer(true);
+    try {
+      const res = await apiClient.post(`/sections/${mapSection._id}/map-customer`, {
+        userId: selectedCustomerUserId,
+        paymentMethod: mapPaymentMethod,
+        amountPaid: Number(mapAmountPaid) || 0,
+      });
+      if (res.data?.success) {
+        message.success('Customer mapped to group class successfully!');
+        setMapModalOpen(false);
+        await fetchSections();
+      } else {
+        message.error(res.data?.message || 'Failed to map customer.');
+      }
+    } catch (err) {
+      message.error(err?.response?.data?.message || err?.message || 'Failed to map customer.');
+    } finally {
+      setIsMappingCustomer(false);
+    }
+  };
 
   // Fetch sections from live API
   const fetchSections = useCallback(async () => {
@@ -806,6 +861,15 @@ export const SectionsManagement = () => {
               size="small"
               icon={<TeamOutlined style={{ color: '#003882' }} />}
               onClick={() => handleOpenRoster(record)}
+            />
+          </Tooltip>
+          <Tooltip title={(record.enrolledCount || 0) >= (record.maxCapacity || 25) ? 'Section Full' : 'Map Existing Customer'}>
+            <Button
+              type="text"
+              size="small"
+              disabled={(record.enrolledCount || 0) >= (record.maxCapacity || 25)}
+              icon={<UserAddOutlined style={{ color: '#10b981' }} />}
+              onClick={() => handleOpenMapCustomer(record)}
             />
           </Tooltip>
           <Tooltip title="Edit Section">
@@ -1515,6 +1579,64 @@ export const SectionsManagement = () => {
             ),
           }}
         />
+      </Modal>
+
+      {/* 5. Map Existing Member / Walk-in Customer Modal */}
+      <Modal
+        title={`Map Customer to ${mapSection?.title || 'Group Class'}`}
+        open={mapModalOpen}
+        onCancel={() => setMapModalOpen(false)}
+        onOk={handleConfirmMapCustomer}
+        okText="Confirm & Collect"
+        confirmLoading={isMappingCustomer}
+        destroyOnClose
+        width={520}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '8px 0' }}>
+          <div>
+            <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>
+              Select Walk-in Customer
+            </div>
+            <Select
+              showSearch
+              loading={loadingEligible}
+              placeholder="Search walk-in customer by name, phone, Customer ID, or Member ID..."
+              value={selectedCustomerUserId}
+              onChange={(val) => setSelectedCustomerUserId(val)}
+              optionFilterProp="label"
+              style={{ width: '100%' }}
+              options={eligibleCustomers.map((c) => ({
+                value: c.userId,
+                disabled: c.alreadyEnrolled,
+                label: `${c.name} (${c.phone || c.customerId})${c.alreadyEnrolled ? ' [Already Enrolled]' : ''}`,
+              }))}
+            />
+          </div>
+          <Row gutter={12}>
+            <Col span={12}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>Payment Mode</div>
+              <Select
+                value={mapPaymentMethod}
+                onChange={setMapPaymentMethod}
+                style={{ width: '100%' }}
+                options={[
+                  { value: 'Cash', label: 'Cash' },
+                  { value: 'UPI', label: 'UPI' },
+                ]}
+              />
+            </Col>
+            <Col span={12}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>Amount (₹)</div>
+              <InputNumber
+                min={0}
+                value={mapAmountPaid}
+                onChange={(val) => setMapAmountPaid(val ?? 0)}
+                style={{ width: '100%' }}
+                prefix="₹"
+              />
+            </Col>
+          </Row>
+        </div>
       </Modal>
     </div>
   );

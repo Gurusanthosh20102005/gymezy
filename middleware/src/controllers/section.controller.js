@@ -11,6 +11,8 @@ import {
 } from '../models/section.model.js';
 import { Employee } from '../models/employee.model.js';
 import { Booking } from '../models/booking.model.js';
+import { Membership } from '../models/membership.model.js';
+import Counter from '../models/counter.model.js';
 import { Gym } from '../models/gym.model.js';
 import { ApiError } from '../utils/apiError.js';
 import { ApiResponse } from '../utils/apiResponse.js';
@@ -719,4 +721,219 @@ export const deleteSection = asyncHandler(async (req, res) => {
   return res
     .status(200)
     .json(ApiResponse.success(null, 'Section deleted successfully.'));
+});
+
+/**
+ * @desc Get eligible Walk-in Customers (walk-in memberships & walk-in bookings) for mapping to a Section
+ * @route GET /api/v1/sections/:id/eligible-customers?search=...
+ * @access Gym Owner / Manager / Super Admin
+ */
+export const getEligibleCustomersForSection = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const search = String(req.query.search || '').trim().toLowerCase();
+
+  if (!mongoose.isValidObjectId(id)) {
+    throw ApiError.badRequest('Invalid section ID format.');
+  }
+
+  const section = await Section.findById(id).lean();
+  if (!section) {
+    throw ApiError.notFound('Section not found.');
+  }
+
+  const gymId = section.gymId;
+
+  const [memberships, walkInBookings, sectionBookings] = await Promise.all([
+    Membership.find({
+      gymId,
+      source: 'WALK_IN',
+      status: { $in: ['Active', 'Upcoming', 'Expiring Soon'] },
+    })
+      .populate('userId', 'fullName name phone email customerId avatar profilePicture')
+      .sort({ createdAt: -1 })
+      .lean(),
+    Booking.find({
+      gymId,
+      source: 'WALK_IN',
+    })
+      .populate('userId', 'fullName name phone email customerId avatar profilePicture')
+      .sort({ createdAt: -1 })
+      .lean(),
+    Booking.find({
+      sectionId: section._id,
+      status: { $in: ['Confirmed', 'Active', 'Upcoming'] },
+    })
+      .select('userId')
+      .lean(),
+  ]);
+
+  const enrolledUserIds = new Set(sectionBookings.map((b) => String(b.userId)));
+  const customerMap = new Map();
+
+  for (const m of memberships) {
+    const u = m.userId;
+    if (!u || !u._id) continue;
+    const uId = String(u._id);
+    if (!customerMap.has(uId)) {
+      customerMap.set(uId, {
+        userId: uId,
+        name: u.fullName || u.name || 'Walk-in Member',
+        phone: u.phone || '',
+        email: u.email || '',
+        customerId: u.customerId || uId.slice(-8),
+        membershipId: m.membershipId || null,
+        customerType: 'Walk-in Member',
+        planLabel: m.planName || m.membershipTier || 'Membership',
+        alreadyEnrolled: enrolledUserIds.has(uId),
+      });
+    }
+  }
+
+  for (const b of walkInBookings) {
+    const u = b.userId;
+    if (!u || !u._id) continue;
+    const uId = String(u._id);
+    if (!customerMap.has(uId)) {
+      customerMap.set(uId, {
+        userId: uId,
+        name: u.fullName || u.name || 'Walk-in Customer',
+        phone: u.phone || '',
+        email: u.email || '',
+        customerId: u.customerId || uId.slice(-8),
+        membershipId: null,
+        customerType: 'Walk-in Customer',
+        planLabel: b.title || 'Walk-in Pass',
+        alreadyEnrolled: enrolledUserIds.has(uId),
+      });
+    }
+  }
+
+  let customers = Array.from(customerMap.values());
+  if (search) {
+    customers = customers.filter(
+      (c) =>
+        c.name.toLowerCase().includes(search) ||
+        c.phone.toLowerCase().includes(search) ||
+        (c.customerId || '').toLowerCase().includes(search) ||
+        (c.membershipId || '').toLowerCase().includes(search)
+    );
+  }
+
+  return res.status(200).json(
+    ApiResponse.success(
+      {
+        sectionId: section._id,
+        maxCapacity: section.maxCapacity || 0,
+        enrolledCount: sectionBookings.length,
+        customers: customers.slice(0, 100),
+      },
+      'Eligible gym customers retrieved successfully.'
+    )
+  );
+});
+
+/**
+ * @desc Map an existing Gym Member or Walk-in Customer to a Group Class (Section)
+ * @route POST /api/v1/sections/:id/map-customer
+ * @access Gym Owner / Manager / Super Admin
+ */
+export const mapCustomerToSection = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { userId, paymentMethod = 'Cash', amountPaid, notes = '' } = req.body;
+
+  if (!mongoose.isValidObjectId(id)) {
+    throw ApiError.badRequest('Invalid section ID format.');
+  }
+  if (!userId || !mongoose.isValidObjectId(userId)) {
+    throw ApiError.badRequest('Valid customer userId is required.');
+  }
+  const normalizedMethod = ['Cash', 'UPI'].includes(paymentMethod) ? paymentMethod : null;
+  if (!normalizedMethod) {
+    throw ApiError.badRequest('Payment method must be Cash or UPI.');
+  }
+
+  const section = await Section.findById(id);
+  if (!section) {
+    throw ApiError.notFound('Section not found.');
+  }
+
+  const [hasWalkInMembership, hasWalkInBooking] = await Promise.all([
+    Membership.exists({ gymId: section.gymId, userId, source: 'WALK_IN' }),
+    Booking.exists({ gymId: section.gymId, userId, source: 'WALK_IN' }),
+  ]);
+  if (!hasWalkInMembership && !hasWalkInBooking) {
+    throw ApiError.badRequest('Only walk-in customers can be mapped to a group class.');
+  }
+
+  const activeCount = await Booking.countDocuments({
+    sectionId: section._id,
+    status: { $in: ['Confirmed', 'Active', 'Upcoming'] },
+  });
+  if (section.maxCapacity && activeCount >= section.maxCapacity) {
+    throw ApiError.badRequest(`This group class is already at full capacity (${activeCount}/${section.maxCapacity}).`);
+  }
+
+  const existingEnrollment = await Booking.findOne({
+    sectionId: section._id,
+    userId,
+    status: { $in: ['Confirmed', 'Active', 'Upcoming'] },
+  }).lean();
+  if (existingEnrollment) {
+    throw ApiError.badRequest('This customer is already enrolled in this group class.');
+  }
+
+  const counter = await Counter.findOneAndUpdate(
+    { _id: 'bookingId' },
+    { $inc: { seq: 1 } },
+    { new: true, upsert: true }
+  );
+  const bookingId = `BKG${String(counter.seq).padStart(4, '0')}`;
+  const otp = String(Math.floor(100000 + Math.random() * 900000));
+  const resolvedAmount = amountPaid !== undefined && amountPaid !== '' ? Math.max(0, Number(amountPaid) || 0) : Number(section.price || 0);
+
+  const booking = await Booking.create({
+    bookingId,
+    userId,
+    gymId: section.gymId,
+    sectionId: section._id,
+    trainerId: section.trainerId || null,
+    bookingType: 'GROUP_CLASS',
+    source: 'WALK_IN',
+    title: section.title,
+    category: section.category || 'general',
+    startDate: section.startDate || new Date(),
+    endDate: section.endDate || section.startDate || new Date(),
+    durationDays: section.durationDays || 1,
+    sessionsCount: section.durationDays || 1,
+    timeSlot: section.startTime && section.endTime ? `${section.startTime} - ${section.endTime}` : '',
+    entryOtp: otp,
+    qrCodeData: JSON.stringify({ bookingId, type: 'GROUP_CLASS', sectionId: section._id }),
+    status: 'Confirmed',
+    pricing: {
+      baseAmount: resolvedAmount,
+      totalAmount: resolvedAmount,
+      currency: 'INR',
+    },
+    payment: {
+      method: normalizedMethod,
+      status: 'Completed',
+      transactionId: `TXN_${Date.now()}`,
+      paidAt: new Date(),
+    },
+    walkInDetails: {
+      bookedBy: req.user?._id || null,
+      bookedByName: req.user?.fullName || req.user?.name || 'Gym Desk',
+      notes: String(notes || '').trim(),
+    },
+  });
+
+  section.enrolledCount = activeCount + 1;
+  await section.save();
+
+  return res.status(201).json(
+    ApiResponse.created(
+      { booking, enrolledCount: section.enrolledCount },
+      'Customer mapped to group class successfully.'
+    )
+  );
 });

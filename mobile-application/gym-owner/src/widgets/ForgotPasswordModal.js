@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import Icon from 'react-native-vector-icons/MaterialIcons';
 import { getCloudApiUrl } from '../config/envConfig';
 import { validateEmail, validatePassword, digitsOnly } from '../utils/validationUtils';
 
@@ -19,6 +20,8 @@ export const ForgotPasswordModal = ({ visible, onClose, isDark, showToast }) => 
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [touched, setTouched] = useState({});
@@ -209,18 +212,26 @@ export const ForgotPasswordModal = ({ visible, onClose, isDark, showToast }) => 
                   setTouched((prev) => ({ ...prev, newPassword: true }));
                   validateField('newPassword', newPassword);
                 }}
-                placeholder="New password (8-16 characters)"
+                placeholder="New password (min 12 characters)"
                 placeholderTextColor="#94A3B8"
-                secureTextEntry
+                secureTextEntry={!showNewPassword}
                 style={[
                   styles.input,
                   {
                     color: textColor,
                     borderColor: touched.newPassword && fieldErrors.newPassword ? '#EF4444' : border,
                     backgroundColor: inputBg,
+                    paddingRight: 44,
                   },
                 ]}
               />
+              <TouchableOpacity
+                onPress={() => setShowNewPassword((prev) => !prev)}
+                style={{ position: 'absolute', right: 12, top: 13 }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Icon name={showNewPassword ? 'visibility-off' : 'visibility'} size={20} color="#94A3B8" />
+              </TouchableOpacity>
               {touched.newPassword && !!fieldErrors.newPassword && (
                 <Text style={styles.fieldError}>{fieldErrors.newPassword}</Text>
               )}
@@ -236,22 +247,30 @@ export const ForgotPasswordModal = ({ visible, onClose, isDark, showToast }) => 
                 }}
                 placeholder="Confirm new password"
                 placeholderTextColor="#94A3B8"
-                secureTextEntry
+                secureTextEntry={!showConfirmPassword}
                 style={[
                   styles.input,
                   {
                     color: textColor,
                     borderColor: touched.confirmPassword && fieldErrors.confirmPassword ? '#EF4444' : border,
                     backgroundColor: inputBg,
+                    paddingRight: 44,
                   },
                 ]}
               />
+              <TouchableOpacity
+                onPress={() => setShowConfirmPassword((prev) => !prev)}
+                style={{ position: 'absolute', right: 12, top: 13 }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Icon name={showConfirmPassword ? 'visibility-off' : 'visibility'} size={20} color="#94A3B8" />
+              </TouchableOpacity>
               {touched.confirmPassword && !!fieldErrors.confirmPassword && (
                 <Text style={styles.fieldError}>{fieldErrors.confirmPassword}</Text>
               )}
               <View style={styles.actions}>
                 <TouchableOpacity onPress={() => { setStep(1); setErrorMsg(''); }} style={styles.cancelBtn}>
-                  <Text style={{ color: subColor, fontWeight: '600' }}>Back</Text>
+                  <Text style={{ color: subColor, fontWeight: '600' }}>Change Email</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={handleResetPassword} disabled={loading} style={styles.primaryBtn}>
                   {loading ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={styles.primaryText}>Reset Password</Text>}

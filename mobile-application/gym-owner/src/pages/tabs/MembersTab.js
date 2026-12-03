@@ -2319,6 +2319,15 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
 
                       <View style={styles.detailRow}>
                         <Text style={[styles.detailLabel, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+                          Source
+                        </Text>
+                        <Text style={[styles.detailVal, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                          {selectedMember.source === 'WALK_IN' ? 'Walk-in' : 'App'}
+                        </Text>
+                      </View>
+
+                      <View style={styles.detailRow}>
+                        <Text style={[styles.detailLabel, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                           Paid Amount
                         </Text>
                         <Text style={[styles.detailVal, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
@@ -2965,7 +2974,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                           <ActivityIndicator size="small" color="#FFFFFF" />
                         ) : (
                           <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>
-                            Cancel & Refund ₹{walkInRefundAmount || '0'}
+                            Cancel
                           </Text>
                         )}
                       </TouchableOpacity>

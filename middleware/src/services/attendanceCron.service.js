@@ -6,6 +6,7 @@ import MembershipSwitchRequest from '../models/membershipSwitchRequest.model.js'
 import Employee from '../models/employee.model.js';
 import User from '../models/user.model.js';
 import { sendPushNotification } from './firebase.service.js';
+import { notifyUser } from './notification.service.js';
 import Booking from '../models/booking.model.js';
 import { isBookingCompleted, evaluateBookingStatus } from './bookingProration.service.js';
 
@@ -249,17 +250,20 @@ export const sendPassExpiryAlerts = async () => {
       if (!user) continue;
 
       const isAlertEnabled = Boolean(user.preferences?.passExpiryAlerts);
-      if (!isAlertEnabled || !user.fcmTokens || user.fcmTokens.length === 0) continue;
+      if (!isAlertEnabled) continue;
 
       const daysLeft = Math.max(1, Math.ceil((new Date(mem.endDate) - now) / (1000 * 60 * 60 * 24)));
       const gymName = mem.gymName || 'your gym';
 
-      await sendPushNotification(user.fcmTokens, {
+      await notifyUser({
+        userId: user._id,
         title: 'Pass Expiry Alert ⚠️',
-        body: `Your pass at ${gymName} expires in ${daysLeft} day${daysLeft > 1 ? 's' : ''}. Renew now to stay active!`,
-        data: {
-          type: 'PASS_EXPIRY',
-          membershipId: String(mem._id),
+        message: `Your pass at ${gymName} expires in ${daysLeft} day${daysLeft > 1 ? 's' : ''}. Renew now to stay active!`,
+        type: 'MEMBERSHIP_EXPIRY_REMINDER',
+        metadata: {
+          membershipId: mem.membershipId || String(mem._id),
+          daysLeft,
+          targetScreen: 'MembershipDetails',
         },
       });
       sentCount++;

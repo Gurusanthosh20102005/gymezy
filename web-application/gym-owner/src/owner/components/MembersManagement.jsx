@@ -239,10 +239,26 @@ export const MembersManagement = ({
   // Modal States
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+  const [memberAttendanceLogs, setMemberAttendanceLogs] = useState([]);
   const [isExtendModalOpen, setIsExtendModalOpen] = useState(false);
   const [isDateRangeModalOpen, setIsDateRangeModalOpen] = useState(false);
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
   const [selectedMember, setSelectedMember] = useState(null);
+
+  useEffect(() => {
+    const mId = selectedMember?._id || selectedMember?.id;
+    if (!isViewModalOpen || !mId) {
+      setMemberAttendanceLogs([]);
+      return;
+    }
+    apiClient
+      .get(`/attendance/my-history?membershipId=${mId}`)
+      .then((res) => {
+        const list = res.data?.data?.logs || res.data?.data || [];
+        if (Array.isArray(list)) setMemberAttendanceLogs(list);
+      })
+      .catch(() => setMemberAttendanceLogs([]));
+  }, [isViewModalOpen, selectedMember]);
 
   // Walk-in Direct Cancellation States (No member approval needed)
   const [walkInCancelModalOpen, setWalkInCancelModalOpen] = useState(false);
@@ -4092,22 +4108,32 @@ export const MembersManagement = ({
                     <div style={{ fontSize: 12, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
                       Recent Attendance Activity
                     </div>
-                    {Array.isArray(selectedMember.attendanceHistory) && selectedMember.attendanceHistory.length > 0 ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        {selectedMember.attendanceHistory.slice(0, 5).map((item, idx) => (
-                          <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-                            <span>{item.area || item.method || 'Gym Check-in'}</span>
-                            <span style={{ color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                              {item.attendedAt ? new Date(item.attendedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b', textAlign: 'center', padding: '4px 0' }}>
-                        No past check-in sessions recorded yet.
-                      </div>
-                    )}
+                    {(() => {
+                      const historyList =
+                        memberAttendanceLogs.length > 0
+                          ? memberAttendanceLogs
+                          : Array.isArray(selectedMember.attendanceHistory)
+                          ? selectedMember.attendanceHistory
+                          : [];
+                      return historyList.length > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 180, overflowY: 'auto', paddingRight: 4 }}>
+                          {historyList.map((item, idx) => (
+                            <div key={item._id || idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
+                              <span>{item.area || item.method || 'Gym Check-in'}</span>
+                              <span style={{ color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                                {(item.attendedAt || item.checkInTime)
+                                  ? new Date(item.attendedAt || item.checkInTime).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+                                  : '—'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b', textAlign: 'center', padding: '4px 0' }}>
+                          No past check-in sessions recorded yet.
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Expiry Notice Banner */}

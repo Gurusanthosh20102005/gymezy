@@ -16,6 +16,7 @@ import { isBookingCompleted, evaluateBookingStatus, calculateBookingCancellation
 import { refundPaymentForReference } from '../services/razorpay.service.js';
 import { Invoice } from '../models/invoice.model.js';
 import { issueCreditNote } from '../services/gstInvoice.service.js';
+import { notifyUser } from '../services/notification.service.js';
 import { Banner } from '../models/banner.model.js';
 import { computeBannerDiscount } from '../services/bannerOffer.service.js';
 
@@ -551,6 +552,19 @@ export const createBooking = asyncHandler(async (req, res) => {
     .populate('sectionId', 'title category startTime endTime durationDays activeDays trainerId maxCapacity enrolledCount')
     .populate('trainerId', 'name specialty specialization avatar employeeId phone rating trainerPricing')
     .populate('userId', 'fullName name phone email customerId customerProfile');
+
+  if (newBooking.userId) {
+    await notifyUser({
+      userId: newBooking.userId,
+      title: 'Booking Confirmed',
+      message: `Your ${newBooking.type || 'session'} booking #${newBooking.bookingId} at ${populated?.gymId?.name || 'the gym'} is confirmed.`,
+      type: 'BOOKING_CONFIRMED',
+      metadata: {
+        bookingId: String(newBooking._id),
+        targetScreen: 'BookingDetails',
+      },
+    });
+  }
 
   const enriched = enrichBookingWithCustomSchedule(populated.toObject ? populated.toObject() : populated);
   return res.status(201).json(ApiResponse.created(enriched, 'Booking created successfully'));
@@ -1178,6 +1192,19 @@ export const reviewBookingCancellation = asyncHandler(async (req, res) => {
       await Section.updateOne({ _id: booking.sectionId }, { enrolledCount: remainingCount });
     }
 
+    if (booking.userId) {
+      await notifyUser({
+        userId: booking.userId,
+        title: 'Booking Cancellation Approved',
+        message: `Your booking #${booking.bookingId || ''} cancellation was approved. Refund of ₹${Number(booking.cancellation?.refundAmount || 0).toLocaleString('en-IN')} has been initiated.`,
+        type: 'BOOKING_CANCELLED',
+        metadata: {
+          bookingId: String(booking._id),
+          targetScreen: 'BookingDetails',
+        },
+      });
+    }
+
     return res.status(200).json(ApiResponse.success(
       booking,
       `Cancellation request accepted. Prorated refund of ₹${booking.cancellation.refundAmount} has been initiated to original payment method.`
@@ -1191,6 +1218,19 @@ export const reviewBookingCancellation = asyncHandler(async (req, res) => {
     booking.cancellation.rejectionReason = (rejectionReason || 'Rejected by gym owner').trim();
 
     await booking.save();
+
+    if (booking.userId) {
+      await notifyUser({
+        userId: booking.userId,
+        title: 'Booking Cancellation Declined',
+        message: `Your booking #${booking.bookingId || ''} cancellation request was declined. Reason: ${booking.cancellation.rejectionReason}`,
+        type: 'CANCELLATION_REJECTED',
+        metadata: {
+          bookingId: String(booking._id),
+          targetScreen: 'BookingDetails',
+        },
+      });
+    }
 
     return res.status(200).json(ApiResponse.success(
       booking,
@@ -1437,6 +1477,19 @@ export const reviewReschedule = asyncHandler(async (req, res) => {
     booking.markModified('customDates');
     await booking.save();
 
+    if (booking.userId) {
+      await notifyUser({
+        userId: booking.userId,
+        title: 'Reschedule Date Proposed',
+        message: `Your gym proposed a new session date for booking #${booking.bookingId || ''}. Tap to review and approve.`,
+        type: 'BOOKING_REMINDER',
+        metadata: {
+          bookingId: String(booking._id),
+          targetScreen: 'BookingDetails',
+        },
+      });
+    }
+
     const enriched = enrichBookingWithCustomSchedule(booking.toObject ? booking.toObject() : booking);
     return res.status(200).json(ApiResponse.success(enriched, 'Proposed date sent to member for approval.'));
   }
@@ -1446,6 +1499,19 @@ export const reviewReschedule = asyncHandler(async (req, res) => {
     targetSession.reason = ownerNotes || 'Declined by gym owner';
     booking.markModified('customDates');
     await booking.save();
+
+    if (booking.userId) {
+      await notifyUser({
+        userId: booking.userId,
+        title: 'Reschedule Request Declined',
+        message: `Your reschedule request for booking #${booking.bookingId || ''} was declined.`,
+        type: 'BOOKING_CANCELLED',
+        metadata: {
+          bookingId: String(booking._id),
+          targetScreen: 'BookingDetails',
+        },
+      });
+    }
 
     const enriched = enrichBookingWithCustomSchedule(booking.toObject ? booking.toObject() : booking);
     return res.status(200).json(ApiResponse.success(enriched, 'Reschedule request declined.'));

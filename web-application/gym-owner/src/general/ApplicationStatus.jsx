@@ -256,8 +256,10 @@ export const ApplicationStatus = () => {
       eveningClose: gym.openingHours?.eveningClose || '10:30 PM',
 
       singleSessionPrice: gym.singleSessionPrice || gym.pricingPlans?.singleSession || 199,
+      weeklyPrice: gym.pricingPlans?.weekly || 799,
       monthlyPrice: gym.pricingPlans?.monthly || 1999,
       quarterlyPrice: gym.pricingPlans?.quarterly || 4999,
+      halfYearlyPrice: gym.pricingPlans?.halfYearly || 8999,
       annualPrice: gym.pricingPlans?.annual || 14999,
 
       floorSpaceSqFt: gym.floorSpaceSqFt || 2000,
@@ -1662,6 +1664,12 @@ export const ApplicationStatus = () => {
                       </Col>
 
                       <Col xs={24} sm={12}>
+                        <Form.Item label="Weekly Pass Price (₹)" name="weeklyPrice">
+                          <InputNumber prefix="₹" style={{ width: '100%' }} />
+                        </Form.Item>
+                      </Col>
+
+                      <Col xs={24} sm={12}>
                         <Form.Item label="Monthly Membership Price (₹)" name="monthlyPrice">
                           <InputNumber prefix="₹" style={{ width: '100%' }} />
                         </Form.Item>
@@ -1669,6 +1677,12 @@ export const ApplicationStatus = () => {
 
                       <Col xs={24} sm={12}>
                         <Form.Item label="Quarterly Pass Price (₹)" name="quarterlyPrice">
+                          <InputNumber prefix="₹" style={{ width: '100%' }} />
+                        </Form.Item>
+                      </Col>
+
+                      <Col xs={24} sm={12}>
+                        <Form.Item label="Half Yearly Pass Price (₹)" name="halfYearlyPrice">
                           <InputNumber prefix="₹" style={{ width: '100%' }} />
                         </Form.Item>
                       </Col>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { validatePassword } from '../utils/validationUtils';
 import { Modal, Form, Input, Button, Alert, message } from 'antd';
 import { MailOutlined, LockOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { apiClient } from '../services/apiClient';
@@ -119,8 +120,12 @@ export const ForgotPasswordModal = ({ open, onClose }) => {
             name="newPassword"
             label="New Password (min 12 characters)"
             rules={[
-              { required: true, message: 'Enter your new password.' },
-              { min: 12, message: 'Password must be at least 12 characters long.' },
+              {
+                validator: (_, value) => {
+                  const err = validatePassword(value, { email });
+                  return err ? Promise.reject(new Error(err)) : Promise.resolve();
+                },
+              },
             ]}
           >
             <Input.Password
