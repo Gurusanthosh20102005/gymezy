@@ -639,6 +639,86 @@ class ApiService {
     return result.data;
   }
 
+  async searchAttendanceEmployees(params = {}) {
+    const query = new URLSearchParams(params).toString();
+    const endpoint = query ? `/attendance/employees/search?${query}` : '/attendance/employees/search';
+    const response = await this.executeFetch(endpoint, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Failed to search employees.');
+    }
+    return result.data;
+  }
+
+  async checkInEmployee(payload) {
+    const response = await this.executeFetch('/attendance/employees/check-in', {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Employee check-in failed.');
+    }
+    return result;
+  }
+
+  async checkOutEmployee(payload) {
+    const response = await this.executeFetch('/attendance/employees/check-out', {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Employee check-out failed.');
+    }
+    return result;
+  }
+
+  async getTodayEmployeeAttendance(params = {}) {
+    const query = new URLSearchParams(params).toString();
+    const endpoint = query ? `/attendance/employees/today?${query}` : '/attendance/employees/today';
+    const response = await this.executeFetch(endpoint, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Failed to load staff attendance.');
+    }
+    return result.data;
+  }
+
+  async getEligibleCustomersForSection(sectionId, search = '') {
+    const q = search ? `?search=${encodeURIComponent(search)}` : '';
+    const response = await this.executeFetch(`/sections/${sectionId}/eligible-customers${q}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Failed to load eligible customers.');
+    }
+    return result.data;
+  }
+
+  async mapCustomerToSection(sectionId, payload) {
+    const response = await this.executeFetch(`/sections/${sectionId}/map-customer`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Failed to map customer to group class.');
+    }
+    return result.data;
+  }
+
   async checkEmail(email) {
     const response = await this.executeFetch(`/auth/check-email?email=${encodeURIComponent(email)}`, {
       method: 'GET',

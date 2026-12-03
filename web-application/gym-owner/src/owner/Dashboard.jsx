@@ -632,8 +632,18 @@ export const Dashboard = () => {
                             justifyContent: 'center',
                           }}
                         />
-                        <div>
-                          <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 13 }}>
+                        <div style={{ minWidth: 0, maxWidth: 170 }}>
+                          <div
+                            title={text}
+                            style={{
+                              fontWeight: 600,
+                              color: 'var(--text-primary)',
+                              fontSize: 13,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
                             {text}
                           </div>
                           <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
@@ -811,7 +821,20 @@ export const Dashboard = () => {
                             justifyContent: 'center',
                           }}
                         />
-                        <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 13 }}>
+                        <span
+                          title={text}
+                          style={{
+                            fontWeight: 600,
+                            color: 'var(--text-primary)',
+                            fontSize: 13,
+                            minWidth: 0,
+                            maxWidth: 170,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            display: 'inline-block',
+                          }}
+                        >
                           {text}
                         </span>
                       </div>

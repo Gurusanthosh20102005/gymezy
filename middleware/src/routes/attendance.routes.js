@@ -7,6 +7,13 @@ import {
   triggerAttendanceCron,
   getMyAttendanceHistory,
 } from '../controllers/attendance.controller.js';
+import {
+  searchEmployeesForCheckIn,
+  checkInEmployee,
+  checkOutEmployee,
+  getTodayEmployeeAttendance,
+  getEmployeeAttendanceHistory,
+} from '../controllers/employeeAttendance.controller.js';
 import { optionalAuthenticate } from '../middlewares/auth.middleware.js';
 
 const router = Router();
@@ -28,6 +35,13 @@ router.get('/members', searchGymMembersForCheckIn);
 
 // Manually trigger auto-checkout cron
 router.post('/trigger-cron', triggerAttendanceCron);
+
+// Employee / Staff Check-In & Check-Out (search by ID, name, or phone — no OTP/QR)
+router.get('/employees/search', optionalAuthenticate, searchEmployeesForCheckIn);
+router.post('/employees/check-in', optionalAuthenticate, checkInEmployee);
+router.post('/employees/check-out', optionalAuthenticate, checkOutEmployee);
+router.get('/employees/today', optionalAuthenticate, getTodayEmployeeAttendance);
+router.get('/employees/:employeeId/history', optionalAuthenticate, getEmployeeAttendanceHistory);
 
 export default router;
 

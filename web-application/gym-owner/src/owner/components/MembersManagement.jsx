@@ -239,10 +239,26 @@ export const MembersManagement = ({
   // Modal States
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+  const [memberAttendanceLogs, setMemberAttendanceLogs] = useState([]);
   const [isExtendModalOpen, setIsExtendModalOpen] = useState(false);
   const [isDateRangeModalOpen, setIsDateRangeModalOpen] = useState(false);
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
   const [selectedMember, setSelectedMember] = useState(null);
+
+  useEffect(() => {
+    const mId = selectedMember?._id || selectedMember?.id;
+    if (!isViewModalOpen || !mId) {
+      setMemberAttendanceLogs([]);
+      return;
+    }
+    apiClient
+      .get(`/attendance/my-history?membershipId=${mId}`)
+      .then((res) => {
+        const list = res.data?.data?.logs || res.data?.data || [];
+        if (Array.isArray(list)) setMemberAttendanceLogs(list);
+      })
+      .catch(() => setMemberAttendanceLogs([]));
+  }, [isViewModalOpen, selectedMember]);
 
   // Walk-in Direct Cancellation States (No member approval needed)
   const [walkInCancelModalOpen, setWalkInCancelModalOpen] = useState(false);
@@ -344,8 +360,35 @@ export const MembersManagement = ({
               assignedTrainers: annualPlan.assignedTrainers || [],
             },
           ];
-          setGymPlans(built);
-          setSelectedPlanKey(built[0].key);
+
+          const standardTierIds = new Set(['monthly', 'quarterly', 'half_yearly', 'halfYearly', 'annual']);
+          const extraCustomPlans = custom
+            .filter((p) => p && (p.isCustom || !standardTierIds.has(p.tierId)))
+            .map((p, idx) => {
+              const paidM = Math.max(1, Number(p.paidMonths || p.months || 1));
+              const freeM = Math.max(0, Number(p.freeMonths || 0));
+              const totalM = paidM + freeM;
+              const dDays = Math.max(1, Number(p.durationDays) || parseInt(p.duration, 10) || totalM * 30);
+              const durationLabel = p.duration || `${dDays} Days`;
+              const planName = p.name || `Custom Plan ${idx + 1}`;
+              return {
+                key: p._id || p.id || `custom-${idx}`,
+                name: planName,
+                label: `${planName} (${durationLabel})`,
+                tier: p.tier || 'Custom',
+                durationDays: dDays,
+                price: Number(p.offerPrice ?? p.price ?? p.basePrice ?? 0),
+                features: Array.isArray(p.features) && p.features.length > 0
+                  ? p.features
+                  : ['Unlimited Gym Access', 'All Facilities', 'Floor Guidance'],
+                assignedTrainers: p.assignedTrainers || [],
+                isCustom: true,
+              };
+            });
+
+          const allPlans = [...built, ...extraCustomPlans];
+          setGymPlans(allPlans);
+          setSelectedPlanKey(allPlans[0].key);
         }
       })
       .catch((err) => console.warn('Failed to load gym pricing plans:', err?.message));
@@ -4065,22 +4108,32 @@ export const MembersManagement = ({
                     <div style={{ fontSize: 12, fontWeight: 700, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
                       Recent Attendance Activity
                     </div>
-                    {Array.isArray(selectedMember.attendanceHistory) && selectedMember.attendanceHistory.length > 0 ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        {selectedMember.attendanceHistory.slice(0, 5).map((item, idx) => (
-                          <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
-                            <span>{item.area || item.method || 'Gym Check-in'}</span>
-                            <span style={{ color: isDarkMode ? '#94a3b8' : '#64748b' }}>
-                              {item.attendedAt ? new Date(item.attendedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b', textAlign: 'center', padding: '4px 0' }}>
-                        No past check-in sessions recorded yet.
-                      </div>
-                    )}
+                    {(() => {
+                      const historyList =
+                        memberAttendanceLogs.length > 0
+                          ? memberAttendanceLogs
+                          : Array.isArray(selectedMember.attendanceHistory)
+                          ? selectedMember.attendanceHistory
+                          : [];
+                      return historyList.length > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 180, overflowY: 'auto', paddingRight: 4 }}>
+                          {historyList.map((item, idx) => (
+                            <div key={item._id || idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
+                              <span>{item.area || item.method || 'Gym Check-in'}</span>
+                              <span style={{ color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                                {(item.attendedAt || item.checkInTime)
+                                  ? new Date(item.attendedAt || item.checkInTime).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+                                  : '—'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b', textAlign: 'center', padding: '4px 0' }}>
+                          No past check-in sessions recorded yet.
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Expiry Notice Banner */}
@@ -4514,7 +4567,10 @@ export const MembersManagement = ({
                   <InfoCircleOutlined style={{ color: 'var(--color-primary)', fontSize: 13, marginRight: 8 }} />
                   <span>
                     {Array.isArray(selectedPlanObj?.features) && selectedPlanObj.features.length > 0
-                      ? selectedPlanObj.features.join('  •  ')
+                      ? selectedPlanObj.features
+                          .map((f) => String(f || '').replace(/^[•\-*\s]+/, '').trim())
+                          .filter(Boolean)
+                          .join('  •  ')
                       : 'Unlimited gym access  •  All gym facilities  •  Floor guidance'}
                   </span>
                 </div>
@@ -4866,12 +4922,25 @@ export const MembersManagement = ({
               }}
             >
               {/* Row 1: Member Name */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: isDarkMode ? '#cccccc' : '#475569', fontSize: 13.5, fontWeight: 500 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: isDarkMode ? '#cccccc' : '#475569', fontSize: 13.5, fontWeight: 500, flexShrink: 0 }}>
                   <UserOutlined style={{ color: isDarkMode ? '#888888' : '#64748b' }} />
                   <span>Member Name</span>
                 </div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#722ed1' }}>
+                <div
+                  title={addedMemberData.name}
+                  style={{
+                    fontSize: 14,
+                    fontWeight: 700,
+                    color: '#722ed1',
+                    minWidth: 0,
+                    maxWidth: '60%',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    textAlign: 'right',
+                  }}
+                >
                   {addedMemberData.name}
                 </div>
               </div>

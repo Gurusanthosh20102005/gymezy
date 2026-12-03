@@ -34,14 +34,28 @@ export const syncGymTrainersFromEmployees = async (gymIdentifier) => {
     }).lean();
 
     gym.trainers = approvedTrainers.map((emp) => {
-      const tierPricingList = Array.isArray(emp.tierPricing) && emp.tierPricing.length > 0
-        ? emp.tierPricing
-        : [
+      const hasExplicitTrainerPricing =
+        emp.trainerPricing &&
+        (emp.trainerPricing.monthly !== undefined ||
+          emp.trainerPricing.quarterly !== undefined ||
+          emp.trainerPricing.halfYearly !== undefined ||
+          emp.trainerPricing.annual !== undefined);
+
+      const tierPricingList = hasExplicitTrainerPricing
+        ? [
             { tier: 'Monthly', fee: Number(emp.trainerPricing?.monthly) || Number(emp.personalTrainingFee) || 0, durationDays: 30 },
             { tier: 'Quarterly', fee: Number(emp.trainerPricing?.quarterly) || 0, durationDays: 90 },
             { tier: 'Half-Yearly', fee: Number(emp.trainerPricing?.halfYearly) || 0, durationDays: 180 },
             { tier: 'Annual', fee: Number(emp.trainerPricing?.annual) || 0, durationDays: 365 },
-          ];
+          ]
+        : (Array.isArray(emp.tierPricing) && emp.tierPricing.length > 0
+            ? emp.tierPricing
+            : [
+                { tier: 'Monthly', fee: Number(emp.personalTrainingFee) || 0, durationDays: 30 },
+                { tier: 'Quarterly', fee: 0, durationDays: 90 },
+                { tier: 'Half-Yearly', fee: 0, durationDays: 180 },
+                { tier: 'Annual', fee: 0, durationDays: 365 },
+              ]);
 
       const monthlyFee = tierPricingList.find((t) => t.tier === 'Monthly')?.fee
         || Number(emp.trainerPricing?.monthly)
@@ -298,7 +312,7 @@ export const createEmployee = asyncHandler(async (req, res) => {
   const generatedEmpId = await generateSequentialEmpId(gymId, gymPartnerId, role);
 
   const isSuperAdmin = req.user?.role === USER_ROLES.SUPER_ADMIN;
-  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER || req.user?.accessType === 'Admin';
+  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
   const isPartTimeOrTemp = type === 'Part-Time' || type === 'Temporary';
 
   // Check if caller is a Manager with delegated staff permissions
@@ -741,6 +755,17 @@ export const updateEmployee = asyncHandler(async (req, res) => {
     updatedFieldsPayload.accessType = computeAccessTypeFromRole(req.body.role);
   }
 
+  // Keep tierPricing in sync whenever trainerPricing is updated
+  if (updatedFieldsPayload.trainerPricing && typeof updatedFieldsPayload.trainerPricing === 'object') {
+    const tp = updatedFieldsPayload.trainerPricing;
+    updatedFieldsPayload.tierPricing = [
+      { tier: 'Monthly', fee: Number(tp.monthly) || 0, durationDays: 30 },
+      { tier: 'Quarterly', fee: Number(tp.quarterly) || 0, durationDays: 90 },
+      { tier: 'Half-Yearly', fee: Number(tp.halfYearly) || 0, durationDays: 180 },
+      { tier: 'Annual', fee: Number(tp.annual) || 0, durationDays: 365 },
+    ];
+  }
+
   // Calculate detailed diff of changed fields
   const editedDiff = calculateFieldDiff(previousSnapshot, updatedFieldsPayload);
 
@@ -748,7 +773,7 @@ export const updateEmployee = asyncHandler(async (req, res) => {
     return res.status(200).json(ApiResponse.success(employee, 'No changes detected.'));
   }
 
-  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER || req.user?.accessType === 'Admin';
+  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
 
   // Check if caller is a Manager with delegated staff permissions
   let isManagerWithoutApproval = false;
@@ -918,7 +943,7 @@ export const reviewEmployeeApproval = asyncHandler(async (req, res) => {
   }
 
   const isSuperAdmin = req.user?.role === USER_ROLES.SUPER_ADMIN;
-  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER || req.user?.accessType === 'Admin';
+  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
 
   if (!isSuperAdmin && !isGymOwner) {
     throw ApiError.forbidden('Only Gym Admin or Super Admin can review staff approvals.');
@@ -1011,7 +1036,7 @@ export const deleteEmployee = asyncHandler(async (req, res) => {
     return res.status(200).json(ApiResponse.success(null, 'Employee deleted permanently.'));
   }
 
-  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER || req.user?.accessType === 'Admin';
+  const isGymOwner = req.user?.role === USER_ROLES.GYM_OWNER && !req.user?.isManager;
   let callerEmployee = null;
   let isManagerWithoutApproval = false;
   if (!isGymOwner) {

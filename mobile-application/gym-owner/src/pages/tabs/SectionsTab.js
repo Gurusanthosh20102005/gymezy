@@ -53,6 +53,58 @@ export const SectionsTab = ({ topInset, navigation }) => {
   const [editingSection, setEditingSection] = useState(null);
   const [showFilterModal, setShowFilterModal] = useState(false);
 
+  // Map Customer Modal States
+  const [showMapCustomerModal, setShowMapCustomerModal] = useState(false);
+  const [mapTargetSection, setMapTargetSection] = useState(null);
+  const [eligibleCustomers, setEligibleCustomers] = useState([]);
+  const [loadingEligible, setLoadingEligible] = useState(false);
+  const [mapSearchQuery, setMapSearchQuery] = useState('');
+  const [selectedMapUserId, setSelectedMapUserId] = useState(null);
+  const [mapPaymentMethod, setMapPaymentMethod] = useState('Cash');
+  const [mapAmountPaid, setMapAmountPaid] = useState('0');
+  const [isMappingCustomer, setIsMappingCustomer] = useState(false);
+
+  const openMapCustomerModal = async (section) => {
+    setMapTargetSection(section);
+    setMapSearchQuery('');
+    setSelectedMapUserId(null);
+    setMapPaymentMethod('Cash');
+    setMapAmountPaid(String(section?.cost ?? section?.price ?? 0));
+    setShowMapCustomerModal(true);
+    setLoadingEligible(true);
+    try {
+      const data = await apiService.getEligibleCustomersForSection(section._id);
+      setEligibleCustomers(Array.isArray(data?.customers) ? data.customers : []);
+    } catch (err) {
+      showToast({ message: err?.message || 'Failed to load eligible customers.', isError: true });
+      setEligibleCustomers([]);
+    } finally {
+      setLoadingEligible(false);
+    }
+  };
+
+  const handleConfirmMapCustomer = async () => {
+    if (!mapTargetSection?._id || !selectedMapUserId) {
+      showToast({ message: 'Please select a customer first.', isError: true });
+      return;
+    }
+    setIsMappingCustomer(true);
+    try {
+      await apiService.mapCustomerToSection(mapTargetSection._id, {
+        userId: selectedMapUserId,
+        paymentMethod: mapPaymentMethod,
+        amountPaid: Number(mapAmountPaid) || 0,
+      });
+      showToast({ message: 'Customer mapped to group class!', isSuccess: true });
+      setShowMapCustomerModal(false);
+      fetchSectionsList();
+    } catch (err) {
+      showToast({ message: err?.message || 'Failed to map customer.', isError: true });
+    } finally {
+      setIsMappingCustomer(false);
+    }
+  };
+
   // Roster Modal State
   const [showRosterModal, setShowRosterModal] = useState(false);
   const [selectedSectionRoster, setSelectedSectionRoster] = useState(null);
@@ -542,6 +594,21 @@ export const SectionsTab = ({ topInset, navigation }) => {
 
                   <View style={styles.iconActionsWrap}>
                     <TouchableOpacity
+                      style={[
+                        styles.actionIconBtn,
+                        {
+                          backgroundColor: isDark ? '#1E293B' : '#ECFDF5',
+                          opacity: enrolledCount >= maxCap ? 0.45 : 1,
+                        },
+                      ]}
+                      disabled={enrolledCount >= maxCap}
+                      onPress={() => openMapCustomerModal(section)}
+                      activeOpacity={0.7}
+                    >
+                      <MaterialIcons name="person-add" size={16} color="#10B981" />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
                       style={[styles.actionIconBtn, { backgroundColor: isDark ? '#1E293B' : '#F8FAFC' }]}
                       onPress={() => {
                         setEditingSection(section);
@@ -656,6 +723,162 @@ export const SectionsTab = ({ topInset, navigation }) => {
           setSelectedSectionRoster(null);
         }}
       />
+
+      {/* Map Existing Member / Walk-in Customer Modal */}
+      <Modal
+        visible={showMapCustomerModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowMapCustomerModal(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }}>
+          <View
+            style={{
+              backgroundColor: cardBg,
+              borderTopLeftRadius: 20,
+              borderTopRightRadius: 20,
+              padding: 18,
+              paddingBottom: modalSheetBottomPadding,
+              maxHeight: '85%',
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ fontSize: 16, fontWeight: '700', color: textCol }}>
+                Map Customer to {mapTargetSection?.title || 'Group Class'}
+              </Text>
+              <TouchableOpacity onPress={() => setShowMapCustomerModal(false)}>
+                <MaterialIcons name="close" size={22} color={subTextCol} />
+              </TouchableOpacity>
+            </View>
+
+            <View
+              style={[
+                styles.searchBox,
+                {
+                  backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
+                  borderColor: borderCol,
+                  marginBottom: 10,
+                },
+              ]}
+            >
+              <MaterialIcons name="search" size={18} color={subTextCol} />
+              <TextInput
+                placeholder="Search walk-in customer..."
+                placeholderTextColor={subTextCol}
+                value={mapSearchQuery}
+                onChangeText={setMapSearchQuery}
+                style={[styles.searchInput, { color: textCol }]}
+              />
+            </View>
+
+            <ScrollView style={{ maxHeight: 220, marginBottom: 12 }} keyboardShouldPersistTaps="handled">
+              {loadingEligible ? (
+                <ActivityIndicator size="small" color={AppColors.primaryColor} style={{ marginVertical: 20 }} />
+              ) : (
+                eligibleCustomers
+                  .filter((c) => {
+                    const q = mapSearchQuery.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      c.name?.toLowerCase().includes(q) ||
+                      c.phone?.toLowerCase().includes(q) ||
+                      c.customerId?.toLowerCase().includes(q) ||
+                      c.membershipId?.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((c) => {
+                    const isSelected = selectedMapUserId === c.userId;
+                    return (
+                      <TouchableOpacity
+                        key={c.userId}
+                        disabled={c.alreadyEnrolled}
+                        onPress={() => setSelectedMapUserId(c.userId)}
+                        style={{
+                          padding: 10,
+                          borderRadius: 10,
+                          borderWidth: 1,
+                          marginBottom: 8,
+                          opacity: c.alreadyEnrolled ? 0.5 : 1,
+                          borderColor: isSelected ? AppColors.primaryColor : borderCol,
+                          backgroundColor: isSelected
+                            ? isDark
+                              ? 'rgba(0, 56, 130, 0.25)'
+                              : '#EFF6FF'
+                            : 'transparent',
+                        }}
+                      >
+                        <Text style={{ fontWeight: '700', fontSize: 13.5, color: textCol }}>
+                          {c.name} {c.alreadyEnrolled ? '(Already Enrolled)' : ''}
+                        </Text>
+                        <Text style={{ fontSize: 12, color: subTextCol, marginTop: 2 }}>
+                          {c.phone || c.customerId}{c.planLabel ? ` • ${c.planLabel}` : ''}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })
+              )}
+            </ScrollView>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
+              {['Cash', 'UPI'].map((mode) => {
+                const active = mapPaymentMethod === mode;
+                return (
+                  <TouchableOpacity
+                    key={mode}
+                    onPress={() => setMapPaymentMethod(mode)}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 10,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      alignItems: 'center',
+                      backgroundColor: active ? AppColors.primaryColor : 'transparent',
+                      borderColor: active ? AppColors.primaryColor : borderCol,
+                    }}
+                  >
+                    <Text style={{ fontWeight: '700', color: active ? '#FFFFFF' : textCol }}>{mode}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <TextInput
+              placeholder="Amount (₹)"
+              placeholderTextColor={subTextCol}
+              keyboardType="numeric"
+              value={mapAmountPaid}
+              onChangeText={setMapAmountPaid}
+              style={{
+                borderWidth: 1,
+                borderColor: borderCol,
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                height: 42,
+                color: textCol,
+                marginBottom: 14,
+                fontWeight: '700',
+              }}
+            />
+
+            <TouchableOpacity
+              disabled={isMappingCustomer || !selectedMapUserId}
+              onPress={handleConfirmMapCustomer}
+              style={{
+                height: 44,
+                borderRadius: 12,
+                backgroundColor: AppColors.primaryColor,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: isMappingCustomer || !selectedMapUserId ? 0.6 : 1,
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>
+                {isMappingCustomer ? 'Mapping...' : 'Confirm & Collect'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* Filter Bottom Sheet Modal */}
       <Modal

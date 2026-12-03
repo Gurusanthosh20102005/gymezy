@@ -75,6 +75,70 @@ export const CheckInScreen = ({ navigation, route }) => {
 
   const debouncedSearch = useDebounce(searchQuery, 300);
 
+  // Staff / Employee Check-In State
+  const [searchTarget, setSearchTarget] = useState('members');
+  const [empSearchQuery, setEmpSearchQuery] = useState('');
+  const [liveEmployees, setLiveEmployees] = useState([]);
+  const [isLoadingEmployees, setIsLoadingEmployees] = useState(false);
+  const [employeeLogs, setEmployeeLogs] = useState([]);
+  const [empActionLoadingId, setEmpActionLoadingId] = useState(null);
+  const debouncedEmpSearch = useDebounce(empSearchQuery, 300);
+
+  const fetchStaffAttendanceData = useCallback(async () => {
+    const gymId = gym?.id || gym?._id || gym?.partnerId;
+    if (!gymId) return;
+    try {
+      setIsLoadingEmployees(true);
+      const [emps, todayData] = await Promise.all([
+        apiService.searchAttendanceEmployees({ gymId, query: debouncedEmpSearch.trim() }),
+        apiService.getTodayEmployeeAttendance({ gymId }),
+      ]);
+      if (Array.isArray(emps)) setLiveEmployees(emps);
+      if (Array.isArray(todayData?.logs)) setEmployeeLogs(todayData.logs);
+    } catch (err) {
+      console.log('Error fetching staff check-in data:', err.message);
+    } finally {
+      setIsLoadingEmployees(false);
+    }
+  }, [gym?.id, gym?._id, gym?.partnerId, debouncedEmpSearch]);
+
+  useEffect(() => {
+    if (searchTarget === 'employees') {
+      fetchStaffAttendanceData();
+    }
+  }, [searchTarget, fetchStaffAttendanceData]);
+
+  const handleStaffCheckIn = async (emp) => {
+    const gymId = gym?.id || gym?._id || gym?.partnerId;
+    if (!gymId || !emp?._id) return;
+    try {
+      setEmpActionLoadingId(emp._id);
+      const res = await apiService.checkInEmployee({ gymId, employeeId: emp._id });
+      showToast({ message: res?.message || `${emp.name} checked in.`, isSuccess: true });
+      await fetchStaffAttendanceData();
+    } catch (err) {
+      showToast({ message: err.message || 'Staff check-in failed.', isSuccess: false });
+    } finally {
+      setEmpActionLoadingId(null);
+    }
+  };
+
+  const handleStaffCheckOut = async ({ employeeId, attendanceId, name }) => {
+    const gymId = gym?.id || gym?._id || gym?.partnerId;
+    if (!gymId) return;
+    const key = attendanceId || employeeId;
+    try {
+      setEmpActionLoadingId(key);
+      const res = await apiService.checkOutEmployee({ gymId, employeeId, attendanceId });
+      showToast({ message: res?.message || `${name || 'Staff'} checked out.`, isSuccess: true });
+      await fetchStaffAttendanceData();
+    } catch (err) {
+      showToast({ message: err.message || 'Staff check-out failed.', isSuccess: false });
+    } finally {
+      setEmpActionLoadingId(null);
+    }
+  };
+
   // Fetch live members for check-in (Server search from middleware)
   useEffect(() => {
     const gymId = gym?.id || gym?._id || gym?.partnerId;
@@ -711,6 +775,187 @@ export const CheckInScreen = ({ navigation, route }) => {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+        {/* Members | Staff Toggle */}
+        <View
+          style={{
+            flexDirection: 'row',
+            backgroundColor: isDark ? AppColors.darkCard : '#F1F5F9',
+            borderRadius: 12,
+            padding: 4,
+            marginBottom: 14,
+            borderWidth: 1,
+            borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+          }}
+        >
+          {[
+            { key: 'members', label: 'Members' },
+            { key: 'employees', label: 'Staff / Employees' },
+          ].map((tab) => {
+            const active = searchTarget === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                onPress={() => setSearchTarget(tab.key)}
+                style={{
+                  flex: 1,
+                  paddingVertical: 10,
+                  borderRadius: 9,
+                  alignItems: 'center',
+                  backgroundColor: active ? AppColors.primaryColor : 'transparent',
+                }}
+                activeOpacity={0.85}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '700', color: active ? '#FFFFFF' : isDark ? '#CBD5E1' : '#475569' }}>
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {searchTarget === 'employees' ? (
+          <View>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+                borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                borderWidth: 1,
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                height: 46,
+                marginBottom: 14,
+              }}
+            >
+              <MaterialIcons name="search" size={20} color="#94A3B8" style={{ marginRight: 8 }} />
+              <TextInput
+                placeholder="Search by Employee ID, Name, or Phone..."
+                placeholderTextColor="#94A3B8"
+                value={empSearchQuery}
+                onChangeText={setEmpSearchQuery}
+                style={{ flex: 1, fontSize: 14, color: isDark ? '#FFFFFF' : '#0F172A' }}
+              />
+              {empSearchQuery.length > 0 && (
+                <TouchableOpacity onPress={() => setEmpSearchQuery('')}>
+                  <MaterialIcons name="close" size={18} color="#94A3B8" />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {isLoadingEmployees ? (
+              <ActivityIndicator size="small" color={AppColors.primaryColor} style={{ marginVertical: 20 }} />
+            ) : liveEmployees.length === 0 ? (
+              <Text style={{ textAlign: 'center', color: '#94A3B8', marginVertical: 20 }}>
+                No matching employees found.
+              </Text>
+            ) : (
+              liveEmployees.map((emp) => (
+                <View
+                  key={emp._id}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+                    borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                    borderWidth: 1,
+                    borderRadius: 12,
+                    padding: 12,
+                    marginBottom: 10,
+                    gap: 10,
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 14.5, fontWeight: '700', color: isDark ? '#FFFFFF' : '#0F172A' }} numberOfLines={1}>
+                      {emp.name} ({emp.employeeId || 'STAFF'})
+                    </Text>
+                    <Text style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', marginTop: 2 }}>
+                      {emp.role} • {emp.phone || 'No phone'}
+                    </Text>
+                  </View>
+                  {emp.isCheckedIn ? (
+                    <TouchableOpacity
+                      onPress={() =>
+                        handleStaffCheckOut({
+                          employeeId: emp._id,
+                          attendanceId: emp.activeAttendanceId,
+                          name: emp.name,
+                        })
+                      }
+                      disabled={empActionLoadingId === emp.activeAttendanceId || empActionLoadingId === emp._id}
+                      style={{
+                        backgroundColor: '#EF4444',
+                        paddingHorizontal: 14,
+                        paddingVertical: 8,
+                        borderRadius: 8,
+                      }}
+                    >
+                      <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>Check Out</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      onPress={() => handleStaffCheckIn(emp)}
+                      disabled={empActionLoadingId === emp._id}
+                      style={{
+                        backgroundColor: AppColors.primaryColor,
+                        paddingHorizontal: 14,
+                        paddingVertical: 8,
+                        borderRadius: 8,
+                      }}
+                    >
+                      <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>Check In</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              ))
+            )}
+
+            {employeeLogs.length > 0 && (
+              <View style={{ marginTop: 16 }}>
+                <Text style={{ fontSize: 14, fontWeight: '800', color: isDark ? '#FFFFFF' : '#0F172A', marginBottom: 10 }}>
+                  Today's Staff Log ({employeeLogs.length})
+                </Text>
+                {employeeLogs.map((log) => (
+                  <View
+                    key={log._id}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+                      borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
+                      borderWidth: 1,
+                      borderRadius: 12,
+                      padding: 12,
+                      marginBottom: 8,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 13.5, fontWeight: '700', color: isDark ? '#FFFFFF' : '#0F172A' }}>
+                        {log.employeeName} ({log.employeeCode || 'STAFF'})
+                      </Text>
+                      <Text style={{ fontSize: 12, color: isDark ? '#94A3B8' : '#64748B', marginTop: 2 }}>
+                        {log.role} • {log.status === 'Checked-In' ? 'On Shift' : log.durationStr}
+                      </Text>
+                    </View>
+                    {log.status === 'Checked-In' ? (
+                      <TouchableOpacity
+                        onPress={() => handleStaffCheckOut({ attendanceId: log._id, name: log.employeeName })}
+                        style={{ backgroundColor: '#EF4444', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>Check Out</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#16A34A' }}>Completed</Text>
+                    )}
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        ) : (
+        <>
         {/* Fast 6-Digit Entry OTP Verification Card */}
         <View
           style={{
@@ -866,6 +1111,8 @@ export const CheckInScreen = ({ navigation, route }) => {
               })
             )}
           </View>
+        )}
+        </>
         )}
       </ScrollView>
     </View>

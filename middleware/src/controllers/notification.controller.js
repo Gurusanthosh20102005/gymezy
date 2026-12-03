@@ -2,6 +2,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import { ApiError } from '../utils/apiError.js';
 import User from '../models/user.model.js';
+import Notification from '../models/notification.model.js';
 import { sendPushNotification } from '../services/firebase.service.js';
 
 /**
@@ -90,6 +91,86 @@ export const sendTestNotification = asyncHandler(async (req, res) => {
     ApiResponse.success(
       result,
       `Push notification dispatched to ${result.successCount} active device(s).`
+    )
+  );
+});
+
+/**
+ * GET /api/v1/notifications
+ * List paginated in-app notifications and unread count for the authenticated user
+ */
+export const getUserNotifications = asyncHandler(async (req, res) => {
+  const userId = req.user?.userId;
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
+  const skip = (page - 1) * limit;
+
+  const [notifications, total, unreadCount] = await Promise.all([
+    Notification.find({ userId })
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Notification.countDocuments({ userId }),
+    Notification.countDocuments({ userId, isRead: false }),
+  ]);
+
+  return res.status(200).json(
+    ApiResponse.success(
+      {
+        notifications,
+        unreadCount,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+        },
+      },
+      'Notifications retrieved successfully.'
+    )
+  );
+});
+
+/**
+ * PATCH /api/v1/notifications/:id/read
+ * Mark a single notification as read for the authenticated user
+ */
+export const markNotificationAsRead = asyncHandler(async (req, res) => {
+  const userId = req.user?.userId;
+  const { id } = req.params;
+
+  const notification = await Notification.findOneAndUpdate(
+    { _id: id, userId },
+    { $set: { isRead: true, readAt: new Date() } },
+    { new: true }
+  );
+
+  if (!notification) {
+    throw ApiError.notFound('Notification not found.');
+  }
+
+  return res.status(200).json(
+    ApiResponse.success(notification, 'Notification marked as read.')
+  );
+});
+
+/**
+ * PATCH /api/v1/notifications/read-all
+ * Mark all unread notifications as read for the authenticated user
+ */
+export const markAllNotificationsAsRead = asyncHandler(async (req, res) => {
+  const userId = req.user?.userId;
+
+  const result = await Notification.updateMany(
+    { userId, isRead: false },
+    { $set: { isRead: true, readAt: new Date() } }
+  );
+
+  return res.status(200).json(
+    ApiResponse.success(
+      { modifiedCount: result.modifiedCount || 0 },
+      'All notifications marked as read.'
     )
   );
 });

@@ -7,6 +7,8 @@ import {
   updateSection,
   toggleSectionStatus,
   deleteSection,
+  getEligibleCustomersForSection,
+  mapCustomerToSection,
 } from '../controllers/section.controller.js';
 import { authenticate, optionalAuthenticate } from '../middlewares/auth.middleware.js';
 import { authorizeRoles } from '../middlewares/role.middleware.js';
@@ -53,6 +55,21 @@ router.delete(
   authenticate,
   authorizeRoles(USER_ROLES.GYM_OWNER, USER_ROLES.SUPER_ADMIN),
   deleteSection
+);
+
+// Map existing gym member / walk-in customer to a section (Owner, Manager, Super Admin)
+router.get(
+  '/:id/eligible-customers',
+  authenticate,
+  authorizeRoles(USER_ROLES.GYM_OWNER, USER_ROLES.SUPER_ADMIN, USER_ROLES.MANAGER),
+  getEligibleCustomersForSection
+);
+
+router.post(
+  '/:id/map-customer',
+  authenticate,
+  authorizeRoles(USER_ROLES.GYM_OWNER, USER_ROLES.SUPER_ADMIN, USER_ROLES.MANAGER),
+  mapCustomerToSection
 );
 
 export default router;

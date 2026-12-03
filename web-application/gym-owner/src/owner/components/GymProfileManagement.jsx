@@ -639,6 +639,8 @@ export const GymProfileManagement = () => {
   };
 
   const [pendingRequests, setPendingRequests] = useState([]);
+  const [pendingManagerEdits, setPendingManagerEdits] = useState(null);
+  const [reviewingRequestKey, setReviewingRequestKey] = useState(null);
   const [auditHistory, setAuditHistory] = useState([]);
 
   // Modal States
@@ -919,13 +921,54 @@ export const GymProfileManagement = () => {
     }
 
     // Audit History and Pending Requests
-    if (Array.isArray(data.auditHistory)) {
-      setAuditHistory(data.auditHistory);
-      const pendingLogs = data.auditHistory.filter(
-        (log) => log.approvalStatus === 'Pending Approval' || log.approvalStatus === 'Pending Admin Review'
-      );
-      setPendingRequests(pendingLogs);
-    } else if (data.pendingChanges) {
+    const pendingLogs = Array.isArray(data.auditHistory)
+      ? data.auditHistory.filter(
+          (log) =>
+            log.approvalStatus === 'Pending Approval' ||
+            log.approvalStatus === 'Pending Admin Review' ||
+            log.approvalStatus === 'Pending Gym Admin Approval'
+        )
+      : [];
+    setAuditHistory(Array.isArray(data.auditHistory) ? data.auditHistory : []);
+
+    const mgrList = Array.isArray(data.pendingManagerEditsList)
+      ? data.pendingManagerEditsList.filter(
+          (item) =>
+            item &&
+            item.status === 'PENDING_ADMIN_APPROVAL' &&
+            item.edits &&
+            Object.keys(item.edits).length > 0
+        )
+      : [];
+
+    const mgrEdit = data.pendingManagerEdits;
+    const hasPendingMgrEdit =
+      mgrList.length === 0 &&
+      mgrEdit &&
+      mgrEdit.status === 'PENDING_ADMIN_APPROVAL' &&
+      mgrEdit.edits &&
+      Object.keys(mgrEdit.edits).length > 0;
+    setPendingManagerEdits(mgrList[0] || (hasPendingMgrEdit ? mgrEdit : null));
+
+    const mappedMgrRequests = (mgrList.length > 0 ? mgrList : hasPendingMgrEdit ? [mgrEdit] : []).map((item, idx) => {
+      const editKeys = Object.keys(item.edits || {}).filter((k) => k !== 'updatedAt');
+      return {
+        id: item.requestId || `REQ-MGR-EDIT-${idx}`,
+        requestId: item.requestId || null,
+        isManagerEdit: true,
+        edits: item.edits || {},
+        field: editKeys.length > 0 ? `Updated: ${editKeys.join(', ')}` : 'Profile Modifications',
+        changedBy: item.submittedByName || 'Gym Manager',
+        requestedOn: item.submittedAt
+          ? new Date(item.submittedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+          : 'Recent',
+        approvalStatus: 'Pending Admin Review',
+      };
+    });
+
+    if (mappedMgrRequests.length > 0 || pendingLogs.length > 0) {
+      setPendingRequests([...mappedMgrRequests, ...pendingLogs]);
+    } else if (data.pendingChanges && Object.keys(data.pendingChanges).length > 0) {
       setPendingRequests([
         {
           id: 'REQ-LIVE',
@@ -936,7 +979,6 @@ export const GymProfileManagement = () => {
       ]);
     } else {
       setPendingRequests([]);
-      setAuditHistory([]);
     }
   }, [dispatch]);
 
@@ -1421,6 +1463,28 @@ export const GymProfileManagement = () => {
     }
   };
 
+  const handleReviewManagerEdits = async (action, requestId = null, cardId = null) => {
+    if (!targetGymId) return;
+    setReviewingRequestKey(`${cardId || requestId || 'default'}:${action}`);
+    try {
+      const res = await apiClient.post(`/gyms/${targetGymId}/manager-edits/review`, { action, requestId });
+      if (res.data?.success) {
+        message.success(
+          action === 'APPROVE'
+            ? 'Manager profile changes approved and applied!'
+            : 'Manager profile changes rejected.'
+        );
+        await fetchGymProfile();
+      } else {
+        message.error(res.data?.message || 'Failed to review manager changes.');
+      }
+    } catch (err) {
+      message.error(err?.response?.data?.message || err?.message || 'Failed to review manager changes.');
+    } finally {
+      setReviewingRequestKey(null);
+    }
+  };
+
   // Delete Pricing Tier
   const handleDeletePlan = async (planId) => {
     const updatedPlans = pricingPlans.filter((p) => p.id !== planId);
@@ -1749,6 +1813,20 @@ export const GymProfileManagement = () => {
         </div>
       ) : (
         <>
+          {pendingRequests.length > 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              message={`${pendingRequests.length} Pending Profile Change Request${pendingRequests.length > 1 ? 's' : ''}`}
+              description="A Manager has submitted gym profile/media updates awaiting your Admin approval."
+              action={
+                <Button size="small" type="primary" onClick={() => setIsPendingRequestsOpen(true)}>
+                  View Requests
+                </Button>
+              }
+              style={{ marginBottom: 16, borderRadius: 'var(--radius-base)' }}
+            />
+          )}
           {/* ========================================================================= */}
           {/* TAB 1: BASIC INFORMATION (HERO + PROFILE COMPLETION + ABOUT + STATS) */}
           {/* ========================================================================= */}
@@ -4428,47 +4506,311 @@ export const GymProfileManagement = () => {
         title="Pending Admin Approval Requests"
         open={isPendingRequestsOpen}
         onCancel={() => setIsPendingRequestsOpen(false)}
-        width={600}
+        width={680}
         footer={[
           <Button key="close" type="primary" onClick={() => setIsPendingRequestsOpen(false)}>
             Close
           </Button>,
         ]}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 0' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '10px 0' }}>
           {pendingRequests.length > 0 ? (
-            pendingRequests.map((req, idx) => (
-              <div
-                key={req.id || idx}
-                style={{
-                  padding: '12px 14px',
-                  borderRadius: 'var(--radius-base)',
-                  border: `1px solid ${isDarkMode ? '#222222' : '#e2e8f0'}`,
-                  backgroundColor: isDarkMode ? '#141414' : '#f8fafc',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 12,
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 13, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
-                    {req.field || req.changeType || 'Profile Update'}
+            pendingRequests.map((req, idx) => {
+              const editEntries =
+                req.isManagerEdit && (req.edits || pendingManagerEdits?.edits)
+                  ? Object.entries(req.edits || pendingManagerEdits.edits).filter(([k]) => k !== 'updatedAt')
+                  : [];
+
+              const resolveImgSrc = (val) => {
+                if (!val) return null;
+                if (typeof val === 'string' && (val.startsWith('data:image') || val.startsWith('http'))) return val;
+                if (typeof val === 'object' && typeof val.fileData === 'string') return val.fileData;
+                if (typeof val === 'object' && typeof val.url === 'string') return val.url;
+                return null;
+              };
+
+              return (
+                <div
+                  key={req.id || idx}
+                  style={{
+                    padding: '14px 16px',
+                    borderRadius: 'var(--radius-base)',
+                    border: `1px solid ${isDarkMode ? '#222222' : '#e2e8f0'}`,
+                    backgroundColor: isDarkMode ? '#141414' : '#f8fafc',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 12,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 13.5, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+                        {req.field || req.changeType || 'Profile Update'}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: isDarkMode ? '#888888' : '#64748b', marginTop: 2 }}>
+                        Requested by {req.changedBy || 'Partner'} • {req.requestedOn || (req.changedAt ? new Date(req.changedAt).toLocaleDateString('en-GB') : 'Recent')}
+                      </div>
+                      {req.adminRemarks && (
+                        <div style={{ fontSize: 11.5, color: '#fa8c16', marginTop: 4 }}>
+                          Admin Notes: {req.adminRemarks}
+                        </div>
+                      )}
+                    </div>
+                    <Space wrap>
+                      <Tag color="warning" style={{ fontWeight: 600, whiteSpace: 'nowrap', margin: 0 }}>
+                        {req.approvalStatus || 'Pending Admin Review'}
+                      </Tag>
+                      {req.isManagerEdit && !isManager && (
+                        <>
+                          <Button
+                            size="small"
+                            danger
+                            loading={reviewingRequestKey === `${req.id || req.requestId || 'default'}:REJECT`}
+                            disabled={Boolean(reviewingRequestKey)}
+                            onClick={() => handleReviewManagerEdits('REJECT', req.requestId, req.id)}
+                          >
+                            Reject
+                          </Button>
+                          <Button
+                            size="small"
+                            type="primary"
+                            loading={reviewingRequestKey === `${req.id || req.requestId || 'default'}:APPROVE`}
+                            disabled={Boolean(reviewingRequestKey)}
+                            onClick={() => handleReviewManagerEdits('APPROVE', req.requestId, req.id)}
+                          >
+                            Approve &amp; Apply
+                          </Button>
+                        </>
+                      )}
+                    </Space>
                   </div>
-                  <div style={{ fontSize: 11, color: isDarkMode ? '#888888' : '#64748b', marginTop: 2 }}>
-                    Requested by {req.changedBy || 'Partner'} • {req.requestedOn || (req.changedAt ? new Date(req.changedAt).toLocaleDateString('en-GB') : 'Recent')}
-                  </div>
-                  {req.adminRemarks && (
-                    <div style={{ fontSize: 11.5, color: '#fa8c16', marginTop: 4 }}>
-                      Admin Notes: {req.adminRemarks}
+
+                  {editEntries.length > 0 && (
+                    <div
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        backgroundColor: isDarkMode ? '#0f172a' : '#ffffff',
+                        border: `1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'}`,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                        maxHeight: 320,
+                        overflowY: 'auto',
+                      }}
+                    >
+                      {editEntries.map(([fieldKey, fieldVal]) => {
+                        const singleImg = resolveImgSrc(fieldVal);
+                        const arrayImgs = Array.isArray(fieldVal)
+                          ? fieldVal.map(resolveImgSrc).filter(Boolean)
+                          : [];
+
+                        return (
+                          <div key={fieldKey}>
+                            <div
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                textTransform: 'uppercase',
+                                color: isDarkMode ? '#94a3b8' : '#64748b',
+                                marginBottom: 4,
+                              }}
+                            >
+                              {fieldKey}
+                            </div>
+                            {singleImg ? (
+                              <img
+                                src={singleImg}
+                                alt={fieldKey}
+                                style={{
+                                  maxWidth: '100%',
+                                  maxHeight: 180,
+                                  borderRadius: 8,
+                                  objectFit: 'cover',
+                                  border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
+                                }}
+                              />
+                            ) : arrayImgs.length > 0 ? (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                                {arrayImgs.map((src, i) => (
+                                  <img
+                                    key={i}
+                                    src={src}
+                                    alt={`${fieldKey}-${i}`}
+                                    style={{
+                                      width: 110,
+                                      height: 82,
+                                      borderRadius: 8,
+                                      objectFit: 'cover',
+                                      border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
+                                    }}
+                                  />
+                                ))}
+                              </div>
+                            ) : Array.isArray(fieldVal) ? (
+                              fieldVal.length === 0 ? (
+                                <span style={{ fontSize: 12, color: '#94a3b8' }}>None</span>
+                              ) : typeof fieldVal[0] !== 'object' ? (
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                  {fieldVal.map((item, i) => (
+                                    <Tag key={i} style={{ margin: 0 }}>{String(item)}</Tag>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                  {fieldVal.map((item, i) => (
+                                    <div
+                                      key={i}
+                                      style={{
+                                        padding: '8px 10px',
+                                        borderRadius: 6,
+                                        backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
+                                        border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
+                                        display: 'grid',
+                                        gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                                        gap: 6,
+                                        fontSize: 12,
+                                      }}
+                                    >
+                                      {Object.entries(item || {})
+                                        .filter(([k]) => !['_id', 'id'].includes(k))
+                                        .map(([k, v]) => (
+                                          <div key={k}>
+                                            <span style={{ color: '#94a3b8', textTransform: 'capitalize' }}>
+                                              {k.replace(/([A-Z])/g, ' $1').trim()}:
+                                            </span>{' '}
+                                            <strong style={{ color: isDarkMode ? '#e2e8f0' : '#0f172a' }}>
+                                              {typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '—')}
+                                            </strong>
+                                          </div>
+                                        ))}
+                                    </div>
+                                  ))}
+                                </div>
+                              )
+                            ) : typeof fieldVal === 'object' && fieldVal !== null ? (
+                              <div
+                                style={{
+                                  display: 'grid',
+                                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                                  gap: '6px 14px',
+                                  fontSize: 12.5,
+                                }}
+                              >
+                                {Object.entries(fieldVal)
+                                  .filter(([k, v]) => !['_id', 'id'].includes(k) && v !== undefined && v !== '')
+                                  .map(([k, v]) => (
+                                    <div
+                                      key={k}
+                                      style={{
+                                        gridColumn: Array.isArray(v) || (typeof v === 'string' && v.length > 24) ? '1 / -1' : undefined,
+                                        display: 'flex',
+                                        flexDirection: Array.isArray(v) ? 'column' : 'row',
+                                        justifyContent: 'space-between',
+                                        gap: 4,
+                                        padding: '4px 0',
+                                        borderBottom: `1px dashed ${isDarkMode ? '#1e293b' : '#f1f5f9'}`,
+                                      }}
+                                    >
+                                      <span style={{ color: isDarkMode ? '#94a3b8' : '#64748b', textTransform: 'capitalize' }}>
+                                        {k.replace(/([A-Z])/g, ' $1').trim()}
+                                      </span>
+                                      {Array.isArray(v) ? (
+                                        v.length === 0 ? (
+                                          <span style={{ fontSize: 12, color: '#94a3b8' }}>None</span>
+                                        ) : (
+                                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+                                            {v.map((sub, si) => {
+                                              if (sub && typeof sub === 'object' && sub.day) {
+                                                const mShift = sub.morningShift?.open && sub.morningShift?.close
+                                                  ? `${sub.morningShift.open} - ${sub.morningShift.close}`
+                                                  : null;
+                                                const eShift = sub.eveningShift?.open && sub.eveningShift?.close
+                                                  ? `${sub.eveningShift.open} - ${sub.eveningShift.close}`
+                                                  : null;
+                                                const timingText = !sub.isOpen
+                                                  ? 'Closed'
+                                                  : sub.mode === 'SPLIT_SHIFT' && (mShift || eShift)
+                                                  ? [mShift ? `Morning: ${mShift}` : null, eShift ? `Evening: ${eShift}` : null].filter(Boolean).join(' | ')
+                                                  : `${sub.openTime || '—'} - ${sub.closeTime || '—'}`;
+                                                return (
+                                                  <div
+                                                    key={si}
+                                                    style={{
+                                                      fontSize: 12,
+                                                      padding: '5px 10px',
+                                                      borderRadius: 6,
+                                                      backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
+                                                      display: 'flex',
+                                                      justifyContent: 'space-between',
+                                                      gap: 8,
+                                                    }}
+                                                  >
+                                                    <strong style={{ color: isDarkMode ? '#e2e8f0' : '#0f172a' }}>{sub.day}</strong>
+                                                    <span style={{ color: isDarkMode ? '#cbd5e1' : '#334155' }}>{timingText}</span>
+                                                  </div>
+                                                );
+                                              }
+                                              const formatSubVal = (sv) => {
+                                                if (typeof sv === 'boolean') return sv ? 'Yes' : 'No';
+                                                if (sv && typeof sv === 'object') {
+                                                  if (sv.open && sv.close) return `${sv.open} - ${sv.close}`;
+                                                  return Object.entries(sv)
+                                                    .filter(([ik]) => !['_id', 'id'].includes(ik))
+                                                    .map(([ik, iv]) => `${ik}: ${iv}`)
+                                                    .join(', ');
+                                                }
+                                                return String(sv ?? '—');
+                                              };
+                                              return (
+                                                <div
+                                                  key={si}
+                                                  style={{
+                                                    fontSize: 11.5,
+                                                    padding: '4px 8px',
+                                                    borderRadius: 6,
+                                                    backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
+                                                  }}
+                                                >
+                                                  {typeof sub === 'object' && sub !== null
+                                                    ? Object.entries(sub)
+                                                        .filter(([sk]) => !['_id', 'id', 'rowIndex'].includes(sk))
+                                                        .map(([sk, sv]) => `${sk}: ${formatSubVal(sv)}`)
+                                                        .join(' • ')
+                                                    : String(sub)}
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+                                        )
+                                      ) : (
+                                        <strong style={{ color: isDarkMode ? '#e2e8f0' : '#0f172a', textAlign: 'right' }}>
+                                          {typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '—')}
+                                        </strong>
+                                      )}
+                                    </div>
+                                  ))}
+                              </div>
+                            ) : (
+                              <div
+                                style={{
+                                  fontSize: 12.5,
+                                  color: isDarkMode ? '#e2e8f0' : '#0f172a',
+                                  whiteSpace: 'pre-wrap',
+                                  wordBreak: 'break-word',
+                                }}
+                              >
+                                {typeof fieldVal === 'boolean' ? (fieldVal ? 'Yes' : 'No') : String(fieldVal ?? '—')}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
-                <Tag color="warning" style={{ fontWeight: 600, whiteSpace: 'nowrap', margin: 0 }}>
-                  {req.approvalStatus || 'Pending Admin Review'}
-                </Tag>
-              </div>
-            ))
+              );
+            })
           ) : (
             <Empty description="No pending approval requests. All changes are in sync." style={{ margin: '20px 0' }} />
           )}

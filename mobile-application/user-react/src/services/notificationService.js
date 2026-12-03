@@ -119,6 +119,50 @@ class NotificationService {
   }
 
   /**
+   * Fetch paginated in-app notifications + unreadCount
+   */
+  async getNotifications({ page = 1, limit = 20 } = {}) {
+    const res = await apiService.get(`/notifications?page=${page}&limit=${limit}`);
+    return res?.data?.data || res?.data || { notifications: [], unreadCount: 0, pagination: {} };
+  }
+
+  /**
+   * Mark a single notification as read
+   */
+  async markAsRead(notificationId) {
+    if (!notificationId) return null;
+    const res = await apiService.patch(`/notifications/${notificationId}/read`);
+    this.notifyListeners({ type: 'READ', notificationId });
+    return res?.data?.data || res?.data;
+  }
+
+  /**
+   * Mark all notifications as read
+   */
+  async markAllAsRead() {
+    const res = await apiService.patch('/notifications/read-all');
+    this.notifyListeners({ type: 'READ_ALL' });
+    return res?.data?.data || res?.data;
+  }
+
+  subscribe(listener) {
+    if (!this._listeners) this._listeners = new Set();
+    this._listeners.add(listener);
+    return () => this._listeners.delete(listener);
+  }
+
+  notifyListeners(event) {
+    if (!this._listeners) return;
+    this._listeners.forEach((cb) => {
+      try {
+        cb(event);
+      } catch {
+        // ignore listener errors
+      }
+    });
+  }
+
+  /**
    * Handle incoming push notification payload
    * @param {{ notification: { title: string, body: string }, data?: Record<string, string> }} remoteMessage
    */
@@ -127,6 +171,7 @@ class NotificationService {
 
     const { notification, data } = remoteMessage;
     console.log('🔔 Received Push Notification:', notification?.title, notification?.body, data);
+    this.notifyListeners({ type: 'PUSH_RECEIVED', notification, data });
   }
 }
 

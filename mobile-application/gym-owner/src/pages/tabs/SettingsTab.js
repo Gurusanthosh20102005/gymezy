@@ -505,7 +505,35 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
       const data = await apiService.getGym(targetGymId);
       if (data) {
         setGymData(data);
-        if (Array.isArray(data.auditHistory)) {
+        const mgrList = Array.isArray(data.pendingManagerEditsList)
+          ? data.pendingManagerEditsList.filter(
+              (item) =>
+                item &&
+                item.status === 'PENDING_ADMIN_APPROVAL' &&
+                item.edits &&
+                Object.keys(item.edits).length > 0
+            )
+          : [];
+        const mgrEdit = data.pendingManagerEdits;
+        const hasPendingMgrEdit =
+          mgrList.length === 0 &&
+          mgrEdit &&
+          mgrEdit.status === 'PENDING_ADMIN_APPROVAL' &&
+          mgrEdit.edits &&
+          Object.keys(mgrEdit.edits).length > 0;
+        if (mgrList.length > 0 || hasPendingMgrEdit) {
+          const items = mgrList.length > 0 ? mgrList : [mgrEdit];
+          setPendingRequests(
+            items.map((item, idx) => {
+              const editKeys = Object.keys(item.edits || {});
+              return {
+                id: item.requestId || `REQ-MGR-EDIT-${idx}`,
+                field: editKeys.length > 0 ? `Updated: ${editKeys.join(', ')}` : 'Profile Edits',
+                approvalStatus: 'Pending Approval',
+              };
+            })
+          );
+        } else if (Array.isArray(data.auditHistory)) {
           setAuditHistory(data.auditHistory);
           const pending = data.auditHistory.filter(
             (l) => l.approvalStatus === 'Pending Approval' || l.approvalStatus === 'Pending Admin Review'
@@ -1505,20 +1533,9 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
 
             <View style={styles.idStatusRow}>
               {isManager && (
-                <View
-                  style={[
-                    styles.partnerIdTag,
-                    {
-                      backgroundColor: isDark ? 'rgba(59, 130, 246, 0.18)' : '#EFF6FF',
-                      borderWidth: 1,
-                      borderColor: isDark ? 'rgba(59, 130, 246, 0.35)' : '#BFDBFE',
-                    },
-                  ]}
-                >
-                  <Text style={[styles.partnerIdText, { color: isDark ? '#93C5FD' : '#2563EB' }]}>
-                    Manager Role • {user?.fullName || user?.name || 'Manager'}
-                  </Text>
-                </View>
+                <Text style={[styles.partnerIdText, { color: isDark ? '#93C5FD' : '#2563EB', marginRight: 6 }]}>
+                  Manager • {user?.fullName || user?.name || 'Manager'}
+                </Text>
               )}
               <View
                 style={[
@@ -3286,7 +3303,11 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
 
                 <View style={styles.trainerCenterInfo}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Text style={[styles.trainerCardName, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                    <Text
+                      style={[styles.trainerCardName, { color: isDark ? '#FFFFFF' : '#0F172A', flexShrink: 1 }]}
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                    >
                       {emp.name}
                     </Text>
                     {isSelf && (
