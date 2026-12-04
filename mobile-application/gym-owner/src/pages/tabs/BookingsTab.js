@@ -63,6 +63,8 @@ export const BookingsTab = ({ topInset, navigation }) => {
   const [showAddWalkInModal, setShowAddWalkInModal] = useState(false);
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [reviewLoadingId, setReviewLoadingId] = useState(null);
+  const [selectedBooking, setSelectedBooking] = useState(null);
+  const [actionLoadingId, setActionLoadingId] = useState(null);
 
   // Pagination State (Infinite Scroll)
   const [page, setPage] = useState(1);
@@ -198,11 +200,59 @@ export const BookingsTab = ({ topInset, navigation }) => {
   }, [isLoading, isLoadingMore, isRefreshing, page, totalPages]);
 
   // 1-Tap Check-in Action
-  const handleCheckInBooking = (bookingKey) => {
-    setBookings((prev) =>
-      prev.map((b) => (b.key === bookingKey ? { ...b, status: 'Checked-in' } : b))
+  const handleCheckInBooking = async (bookingOrKey) => {
+    const bookingId =
+      typeof bookingOrKey === 'string'
+        ? bookingOrKey
+        : bookingOrKey?.key || bookingOrKey?._id || bookingOrKey?.id;
+    if (!bookingId) return;
+
+    try {
+      setActionLoadingId(bookingId);
+      await apiService.checkInBooking(bookingId);
+      showToast({ message: 'Booking checked-in successfully!', isSuccess: true });
+      setSelectedBooking((prev) =>
+        prev && (prev.key === bookingId || prev._id === bookingId)
+          ? { ...prev, status: 'Checked-in' }
+          : prev
+      );
+      await fetchBookings();
+    } catch (err) {
+      showToast({ message: err.message || 'Failed to check-in booking.', isSuccess: false });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  // Cancel Booking Action
+  const handleCancelBooking = (booking) => {
+    const bookingId = booking?.key || booking?._id || booking?.id;
+    if (!bookingId) return;
+
+    Alert.alert(
+      'Cancel Booking',
+      `Are you sure you want to cancel ${booking.customerName || 'this'}'s booking (#${booking.bookingId || ''})?`,
+      [
+        { text: 'Keep Booking', style: 'cancel' },
+        {
+          text: 'Cancel Booking',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setActionLoadingId(bookingId);
+              await apiService.cancelBooking(bookingId, { reason: 'Cancelled by gym owner' });
+              showToast({ message: 'Booking cancelled successfully.', isSuccess: true });
+              setSelectedBooking(null);
+              await fetchBookings();
+            } catch (err) {
+              showToast({ message: err.message || 'Failed to cancel booking.', isSuccess: false });
+            } finally {
+              setActionLoadingId(null);
+            }
+          },
+        },
+      ]
     );
-    showToast({ message: 'Day pass verified and checked-in successfully!', isSuccess: true });
   };
 
   // 1-Tap Call & WhatsApp
@@ -523,8 +573,10 @@ export const BookingsTab = ({ topInset, navigation }) => {
                 : '#64748B';
 
               return (
-                <View
+                <TouchableOpacity
                   key={b.key}
+                  activeOpacity={0.85}
+                  onPress={() => setSelectedBooking(b)}
                   style={[
                     styles.bookingCard,
                     {
@@ -707,18 +759,56 @@ export const BookingsTab = ({ topInset, navigation }) => {
                           <Text style={[styles.verifyCheckinBtnText, { color: '#EF4444' }]}>Reject</Text>
                         </TouchableOpacity>
                       </View>
-                    ) : (isCheckedIn || b.status === 'Checked-in') ? (
-                      <View style={styles.verifiedPassBadge}>
-                        <MaterialIcons
-                          name="check-circle"
-                          size={14}
-                          color={AppColors.secondaryColor}
-                        />
-                        <Text style={styles.verifiedPassText}>Access Granted</Text>
+                    ) : (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        {(isCheckedIn || b.status === 'Checked-in') && (
+                          <View style={styles.verifiedPassBadge}>
+                            <MaterialIcons
+                              name="check-circle"
+                              size={14}
+                              color={AppColors.secondaryColor}
+                            />
+                            <Text style={styles.verifiedPassText}>Access Granted</Text>
+                          </View>
+                        )}
+                        {!isCheckedIn &&
+                          !['Completed', 'Cancelled', 'Cancellation_Requested'].includes(b.status) && (
+                            <TouchableOpacity
+                              onPress={() => handleCheckInBooking(b)}
+                              disabled={actionLoadingId === (b.key || b._id)}
+                              style={styles.verifyCheckinBtn}
+                            >
+                              {actionLoadingId === (b.key || b._id) ? (
+                                <ActivityIndicator size="small" color="#FFFFFF" />
+                              ) : (
+                                <>
+                                  <MaterialIcons name="check" size={14} color="#FFFFFF" />
+                                  <Text style={styles.verifyCheckinBtnText}>Check-in</Text>
+                                </>
+                              )}
+                            </TouchableOpacity>
+                          )}
+                        {!['Completed', 'Cancelled', 'Cancellation_Requested'].includes(b.status) && (
+                          <TouchableOpacity
+                            onPress={() => handleCancelBooking(b)}
+                            disabled={actionLoadingId === (b.key || b._id)}
+                            style={{
+                              paddingHorizontal: 10,
+                              paddingVertical: 6,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              borderColor: '#EF4444',
+                            }}
+                          >
+                            <Text style={{ color: '#EF4444', fontSize: 12, fontWeight: '700' }}>
+                              Cancel
+                            </Text>
+                          </TouchableOpacity>
+                        )}
                       </View>
-                    ) : null}
+                    )}
                   </View>
-                </View>
+                </TouchableOpacity>
               );
             })}
           </View>
@@ -742,6 +832,196 @@ export const BookingsTab = ({ topInset, navigation }) => {
           fetchBookings();
         }}
       />
+
+      {/* Booking Details Modal */}
+      <Modal
+        visible={!!selectedBooking}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedBooking(null)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            justifyContent: 'flex-end',
+          }}
+        >
+          <View
+            style={{
+              backgroundColor: isDark ? AppColors.darkCard : '#FFFFFF',
+              borderTopLeftRadius: 20,
+              borderTopRightRadius: 20,
+              padding: 20,
+              paddingBottom: Math.max(insets.bottom, 20),
+              maxHeight: '85%',
+            }}
+          >
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 16,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 18,
+                  fontWeight: '700',
+                  color: isDark ? '#FFFFFF' : '#0F172A',
+                }}
+              >
+                Booking Details
+              </Text>
+              <TouchableOpacity onPress={() => setSelectedBooking(null)}>
+                <MaterialIcons name="close" size={22} color={isDark ? '#94A3B8' : '#64748B'} />
+              </TouchableOpacity>
+            </View>
+
+            {selectedBooking && (
+              <ScrollView showsVerticalScrollIndicator={false}>
+                <View style={{ gap: 12 }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{
+                          fontSize: 16,
+                          fontWeight: '700',
+                          color: isDark ? '#FFFFFF' : '#0F172A',
+                        }}
+                      >
+                        {selectedBooking.customerName}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          color: isDark ? '#94A3B8' : '#64748B',
+                          marginTop: 2,
+                        }}
+                      >
+                        #{selectedBooking.bookingId} ·{' '}
+                        {selectedBooking.source === 'WALK_IN' ? 'Walk-in' : 'App'}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 4,
+                        borderRadius: 12,
+                        backgroundColor:
+                          selectedBooking.status === 'Checked-in' ||
+                          selectedBooking.status === 'Active'
+                            ? 'rgba(16, 185, 129, 0.14)'
+                            : 'rgba(148, 163, 184, 0.16)',
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: '700',
+                          color:
+                            selectedBooking.status === 'Checked-in' ||
+                            selectedBooking.status === 'Active'
+                              ? AppColors.secondaryColor
+                              : isDark
+                              ? '#E2E8F0'
+                              : '#334155',
+                        }}
+                      >
+                        {selectedBooking.status}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View
+                    style={{
+                      padding: 12,
+                      borderRadius: 12,
+                      backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC',
+                      gap: 8,
+                    }}
+                  >
+                    <Text style={{ fontSize: 13, color: isDark ? '#CBD5E1' : '#334155' }}>
+                      <Text style={{ fontWeight: '700' }}>Type: </Text>
+                      {selectedBooking.type}
+                    </Text>
+                    <Text style={{ fontSize: 13, color: isDark ? '#CBD5E1' : '#334155' }}>
+                      <Text style={{ fontWeight: '700' }}>Date & Time: </Text>
+                      {selectedBooking.date} · {selectedBooking.time}
+                    </Text>
+                    {!!selectedBooking.phone && (
+                      <Text style={{ fontSize: 13, color: isDark ? '#CBD5E1' : '#334155' }}>
+                        <Text style={{ fontWeight: '700' }}>Phone: </Text>
+                        {selectedBooking.phone}
+                      </Text>
+                    )}
+                    {!!selectedBooking.trainerName && (
+                      <Text style={{ fontSize: 13, color: isDark ? '#CBD5E1' : '#334155' }}>
+                        <Text style={{ fontWeight: '700' }}>Coach: </Text>
+                        {selectedBooking.trainerName}
+                      </Text>
+                    )}
+                    <Text style={{ fontSize: 13, color: isDark ? '#CBD5E1' : '#334155' }}>
+                      <Text style={{ fontWeight: '700' }}>Amount: </Text>
+                      ₹{selectedBooking.amount || 0} ({selectedBooking.paymentMethod || 'N/A'})
+                    </Text>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                    {!['Checked-in', 'Attended', 'Completed', 'Cancelled', 'Cancellation_Requested'].includes(
+                      selectedBooking.status
+                    ) && (
+                      <TouchableOpacity
+                        onPress={() => handleCheckInBooking(selectedBooking)}
+                        disabled={actionLoadingId === (selectedBooking.key || selectedBooking._id)}
+                        style={{
+                          flex: 1,
+                          backgroundColor: '#003882',
+                          paddingVertical: 12,
+                          borderRadius: 10,
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>
+                          Mark Checked-in
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+
+                    {!['Completed', 'Cancelled', 'Cancellation_Requested'].includes(
+                      selectedBooking.status
+                    ) && (
+                      <TouchableOpacity
+                        onPress={() => handleCancelBooking(selectedBooking)}
+                        disabled={actionLoadingId === (selectedBooking.key || selectedBooking._id)}
+                        style={{
+                          flex: 1,
+                          borderWidth: 1,
+                          borderColor: '#EF4444',
+                          paddingVertical: 12,
+                          borderRadius: 10,
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ color: '#EF4444', fontWeight: '700', fontSize: 14 }}>
+                          Cancel Booking
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
 
       {/* Header Three-Dot Menu Modal */}
       <Modal

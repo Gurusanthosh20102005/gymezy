@@ -643,7 +643,7 @@ export const EmployeeManagement = ({
     setEditWorkingDays(
       Array.isArray(record.schedule?.workingDays) && record.schedule.workingDays.length > 0
         ? record.schedule.workingDays
-        : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+        : (record.type === 'Temporary' ? [] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
     );
     setEditActiveTab('personal');
 
@@ -680,7 +680,7 @@ export const EmployeeManagement = ({
       email: record.email || '',
       role: record.role || 'Trainer',
       accessType: record.accessType || 'Employee',
-      gender: record.gender || 'Male',
+      gender: record.gender && record.gender !== 'All' ? record.gender : 'Male',
       type: record.type || 'Full-Time',
       status: record.status || 'Active',
       joinDate: record.joinDate || '',
@@ -691,8 +691,11 @@ export const EmployeeManagement = ({
       prevExp: record.previousExp || record.prevExp || '1-2 Years',
       workingTimeStart: record.schedule?.workingTimeStart || '06:00 AM',
       workingTimeEnd: record.schedule?.workingTimeEnd || '02:00 PM',
-      payType: record.compensation?.payType || 'Monthly',
-      payAmount: record.compensation?.payAmount || record.salary || 25000,
+      contractStartDate: record.schedule?.startDate ? String(record.schedule.startDate).slice(0, 10) : '',
+      contractEndDate: record.schedule?.endDate ? String(record.schedule.endDate).slice(0, 10) : '',
+      payType: record.compensation?.payType === 'Per Session' ? 'Session' : (record.compensation?.payType || 'Monthly'),
+      payAmount: record.compensation?.payAmount ?? record.salary ?? 25000,
+      payFreq: record.compensation?.payFreq || (record.compensation?.payType === 'Monthly' ? 'Monthly' : 'Weekly'),
       trainerMonthly: record.trainerPricing?.monthly ?? (typeof record.personalTrainingFee === 'number' ? record.personalTrainingFee : (record.personalTrainingFee?.monthly ?? 0)),
       trainerQuarterly: record.trainerPricing?.quarterly ?? (record.personalTrainingFee?.quarterly ?? 0),
       trainerHalfYearly: record.trainerPricing?.halfYearly ?? (record.personalTrainingFee?.halfYearly ?? 0),
@@ -818,9 +821,10 @@ export const EmployeeManagement = ({
         payAmount: values.payAmount !== undefined && values.payAmount !== null && values.payAmount !== ''
           ? Number(values.payAmount)
           : (Number(selectedEmployee.compensation?.payAmount) || 0),
-        payFreq: (values.payType || selectedEmployee.compensation?.payType) === 'Monthly'
-          ? 'Monthly'
-          : (selectedEmployee.compensation?.payFreq || 'Monthly'),
+        payFreq:
+          values.payFreq ||
+          selectedEmployee.compensation?.payFreq ||
+          ((values.payType || selectedEmployee.compensation?.payType) === 'Monthly' ? 'Monthly' : 'Weekly'),
       },
       trainerPricing: {
         monthly: values.trainerMonthly !== undefined && values.trainerMonthly !== null && values.trainerMonthly !== ''
@@ -2774,7 +2778,7 @@ export const EmployeeManagement = ({
                       </div>
 
                       <Row gutter={16}>
-                        <Col xs={24} sm={12}>
+                        <Col xs={24} sm={8}>
                           <Form.Item
                             label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Compensation Model</span>}
                             name="payType"
@@ -2783,14 +2787,16 @@ export const EmployeeManagement = ({
                             <Select
                               options={[
                                 { value: 'Monthly', label: 'Monthly Salary' },
-                                { value: 'Hourly', label: 'Hourly Rate' },
-                                { value: 'Per Session', label: 'Per Session' },
+                                { value: 'Hourly', label: 'Per Hour (Hourly Rate)' },
+                                { value: 'Session', label: 'Per Session' },
+                                { value: 'Daily', label: 'Daily Pay' },
+                                { value: 'Weekly', label: 'Weekly Pay' },
                                 { value: 'Commission', label: 'Commission' },
                               ]}
                             />
                           </Form.Item>
                         </Col>
-                        <Col xs={24} sm={12}>
+                        <Col xs={24} sm={8}>
                           <Form.Item
                             label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Salary / Pay (₹)</span>}
                             name="payAmount"
@@ -2805,7 +2811,55 @@ export const EmployeeManagement = ({
                             />
                           </Form.Item>
                         </Col>
+                        <Col xs={24} sm={8}>
+                          <Form.Item
+                            label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Payment Frequency</span>}
+                            name="payFreq"
+                            style={{ marginBottom: 14 }}
+                          >
+                            <Select
+                              options={[
+                                { value: 'Daily', label: 'Daily' },
+                                { value: 'Weekly', label: 'Weekly' },
+                                { value: 'Monthly', label: 'Monthly' },
+                                { value: 'Per Session', label: 'Per Session' },
+                                { value: 'Per Hour', label: 'Per Hour' },
+                              ]}
+                            />
+                          </Form.Item>
+                        </Col>
                       </Row>
+
+                      {detailEmpType === 'Temporary' && (
+                        <Row gutter={16}>
+                          <Col xs={24} sm={12}>
+                            <Form.Item
+                              label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Engagement Start Date</span>}
+                              name="contractStartDate"
+                              style={{ marginBottom: 14 }}
+                            >
+                              <Input type="date" style={{ height: 38, borderRadius: 'var(--radius-base)' }} />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} sm={12}>
+                            <Form.Item
+                              label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Engagement End Date</span>}
+                              name="contractEndDate"
+                              style={{ marginBottom: 14 }}
+                            >
+                              <Input type="date" style={{ height: 38, borderRadius: 'var(--radius-base)' }} />
+                            </Form.Item>
+                          </Col>
+                        </Row>
+                      )}
+
+                      <Form.Item
+                        label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Internal Admin Notes</span>}
+                        name="notes"
+                        style={{ marginBottom: 10 }}
+                      >
+                        <TextArea rows={2} placeholder="Optional internal notes about shift, performance, or agreements" />
+                      </Form.Item>
                     </div>
                   ),
                 },
@@ -2911,124 +2965,6 @@ export const EmployeeManagement = ({
                       ),
                     },
                   ]
-                  : []),
-                ...((selectedEmployee?.type === 'Part-Time' || selectedEmployee?.type === 'Temporary')
-                  ? [
-                      {
-                        key: 'schedule_pay',
-                  label: (
-                    <span style={{ fontWeight: 600, fontSize: 13 }}>
-                      <ClockCircleOutlined /> Schedule & Compensation
-                    </span>
-                  ),
-                  children: (
-                    <div style={{ paddingTop: 8 }}>
-                      <Row gutter={16}>
-                        <Col xs={24} sm={12}>
-                          <Form.Item
-                            label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift Start Time</span>}
-                            name="workingTimeStart"
-                            initialValue="06:00 AM"
-                            rules={[{ required: true, message: 'Select shift start time' }]}
-                            style={{ marginBottom: 14 }}
-                          >
-                            <StringTimePicker placeholder="Select start time" style={{ height: 40 }} />
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} sm={12}>
-                          <Form.Item
-                            label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Shift End Time</span>}
-                            name="workingTimeEnd"
-                            initialValue="02:00 PM"
-                            dependencies={['workingTimeStart']}
-                            rules={[
-                              { required: true, message: 'Select shift end time' },
-                              ({ getFieldValue }) => ({
-                                validator(_, value) {
-                                  const startMins = parseTimeStringToMinutes(getFieldValue('workingTimeStart'));
-                                  const endMins = parseTimeStringToMinutes(value);
-                                  if (!value || startMins < 0 || endMins > startMins) {
-                                    return Promise.resolve();
-                                  }
-                                  return Promise.reject(new Error('Shift End Time must be after Shift Start Time'));
-                                },
-                              }),
-                            ]}
-                            style={{ marginBottom: 14 }}
-                          >
-                            <StringTimePicker placeholder="Select end time" style={{ height: 40 }} />
-                          </Form.Item>
-                        </Col>
-                      </Row>
-
-                      {/* Working Days Selector */}
-                      <div style={{ marginBottom: 16 }}>
-                        <div style={{ fontSize: 12.5, fontWeight: 600, color: isDarkMode ? '#cccccc' : '#334155', marginBottom: 8 }}>
-                          Assigned Working Days
-                        </div>
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => {
-                            const isSelected = editWorkingDays.includes(day);
-                            return (
-                              <button
-                                key={day}
-                                type="button"
-                                onClick={() => {
-                                  if (isSelected) {
-                                    setEditWorkingDays(editWorkingDays.filter((d) => d !== day));
-                                  } else {
-                                    setEditWorkingDays([...editWorkingDays, day]);
-                                  }
-                                }}
-                                style={{
-                                  padding: '6px 14px',
-                                  borderRadius: 8,
-                                  border: `1.5px solid ${isSelected ? '#722ed1' : isDarkMode ? '#333' : '#d0d7de'}`,
-                                  backgroundColor: isSelected ? '#722ed1' : isDarkMode ? '#1e1e1e' : '#ffffff',
-                                  color: isSelected ? '#ffffff' : isDarkMode ? '#cccccc' : '#334155',
-                                  fontWeight: 700,
-                                  fontSize: 12,
-                                  cursor: 'pointer',
-                                  transition: 'all 0.15s ease',
-                                }}
-                              >
-                                {day}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <Row gutter={16}>
-                        <Col xs={24} sm={12}>
-                          <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Compensation Model</span>} name="payType" initialValue="Monthly" style={{ marginBottom: 14 }}>
-                            <Select style={{ height: 40 }}>
-                              <Option value="Monthly">Monthly Fixed Salary</Option>
-                              {isTrainerRole(detailRole) && <Option value="Session">Per Session / Personal Training</Option>}
-                              <Option value="Hourly">Hourly Rate</Option>
-                              <Option value="Daily">Daily Pay</Option>
-                            </Select>
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} sm={12}>
-                          <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Salary / Pay Amount (₹)</span>} name="payAmount" initialValue={25000} style={{ marginBottom: 14 }}>
-                            <InputNumber
-                              prefix="₹"
-                              formatter={formatAmountWithCommas}
-                              parser={parseAmountWithoutCommas}
-                              style={{ width: '100%', height: 40, borderRadius: 'var(--radius-base)' }}
-                            />
-                          </Form.Item>
-                        </Col>
-                      </Row>
-
-                      <Form.Item label={<span style={{ fontWeight: 600, fontSize: 12.5 }}>Internal Admin Notes</span>} name="notes" style={{ marginBottom: 10 }}>
-                        <TextArea rows={2} placeholder="Optional internal notes about shift, performance, or agreements" />
-                      </Form.Item>
-                    </div>
-                  ),
-                },
-                    ]
                   : []),
                 {
                   key: 'emergency_docs',

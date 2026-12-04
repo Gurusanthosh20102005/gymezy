@@ -713,7 +713,6 @@ export const ProfileScreen = ({ navigation, onNavigateToExplore, onNavigateToBoo
     if (Object.keys(validationErrors).length > 0) {
       setEditFieldErrors(validationErrors);
       const firstError = Object.values(validationErrors)[0];
-      setEditProfileError(firstError);
       showToast({ message: firstError, isError: true });
       return;
     }
@@ -1292,8 +1291,8 @@ export const ProfileScreen = ({ navigation, onNavigateToExplore, onNavigateToBoo
         </TouchableOpacity>
 
 
-        {/* 6. Section: Preferences & Security */}
-        <Text style={[styles.sectionHeading, { color: textColor }]}>Preferences & Security</Text>
+        {/* 6. Section: Preferences */}
+        <Text style={[styles.sectionHeading, { color: textColor }]}>Preferences</Text>
 
         <View style={[styles.preferencesCard, { backgroundColor: cardColor, borderColor: borderColor }]}>
           {/* Theme Mode Selector: System / Light / Dark */}
@@ -1388,9 +1387,9 @@ export const ProfileScreen = ({ navigation, onNavigateToExplore, onNavigateToBoo
             />
           </View>
 
+          {/* Switch 3: Biometric Login (temporarily hidden)
           <View style={[styles.switchDivider, { backgroundColor: borderColor }]} />
 
-          {/* Switch 3: Biometric Login */}
           <View style={styles.switchTile}>
             <MaterialIcons name="fingerprint" size={22} color="#003882" style={{ marginRight: 12 }} />
             <View style={styles.switchContent}>
@@ -1404,6 +1403,7 @@ export const ProfileScreen = ({ navigation, onNavigateToExplore, onNavigateToBoo
               thumbColor={biometricLogin ? '#003882' : '#F4F3F4'}
             />
           </View>
+          */}
         </View>
 
         {/* 7. Section: Support & About */}
@@ -2724,6 +2724,8 @@ const styles = StyleSheet.create({
     borderRadius: 36,
     borderWidth: 2.5,
     overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   avatarImage: {
     width: '100%',

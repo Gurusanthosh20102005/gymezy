@@ -256,7 +256,7 @@ export const createMembership = async (req, res, next) => {
       const couponRes = await validateAndComputeCoupon({
         code: req.body.couponCode,
         gymId: gym._id,
-        userId,
+        userId: resolvedUserId,
         targetType: 'MEMBERSHIP',
         baseAmount: resolvedPlan.basePrice,
         bannerDiscountAmount: discountAmount,
@@ -391,7 +391,7 @@ export const createMembership = async (req, res, next) => {
       await redeemCouponAtomically({
         couponId: appliedCoupon.couponId,
         gymId: gym._id,
-        userId,
+        userId: resolvedUserId,
         orderType: 'MEMBERSHIP',
         referenceId: membership._id,
         code: appliedCoupon.couponCode,
@@ -750,6 +750,18 @@ export const getGymMemberships = async (req, res, next) => {
 
     const refundByRefId = new Map();
     const refundByPayId = new Map();
+    const activeCancelByMembershipId = new Map();
+    if (refIds.length > 0) {
+      const activeCancels = await MembershipCancellation.find({
+        membershipId: { $in: refIds },
+        status: { $in: ['PENDING_GYM_APPROVAL', 'PENDING_MEMBER_APPROVAL'] },
+      })
+        .select('membershipId status requestId')
+        .lean();
+      for (const c of activeCancels) {
+        activeCancelByMembershipId.set(String(c.membershipId), c);
+      }
+    }
     if (refIds.length > 0 || payIds.length > 0) {
       const orClauses = [];
       if (refIds.length > 0) orClauses.push({ referenceId: { $in: refIds } });
@@ -813,11 +825,17 @@ export const getGymMemberships = async (req, res, next) => {
             .map((a) => new Date(a.checkInTime).toISOString().slice(0, 10))
         ).size;
 
+        const pendingCancel = activeCancelByMembershipId.get(String(m._id)) || null;
+
         return {
           ...m,
           payment: paymentObj,
           refundedAmount: Number(refundedAmount.toFixed(2)),
           attendedSessionsCount: memAtt.length,
+          pendingCancellation: pendingCancel
+            ? { requestId: pendingCancel.requestId, status: pendingCancel.status }
+            : null,
+          cancellationNegotiationStatus: pendingCancel?.status || null,
           streak: uniqueDays > 0 ? `${uniqueDays} Day${uniqueDays === 1 ? '' : 's'}` : '0 Days',
           attendanceHistory: memAtt.slice(0, 5).map((a) => ({
             area: a.area || 'General Workout',
