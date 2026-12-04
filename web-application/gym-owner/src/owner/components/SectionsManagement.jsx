@@ -409,7 +409,7 @@ export const SectionsManagement = () => {
               opacity: isAvail ? 1 : 0.55,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, overflow: 'hidden' }}>
               <Avatar
                 size="small"
                 src={hasValidProfilePic(t.avatar) ? t.avatar : undefined}
@@ -423,15 +423,31 @@ export const SectionsManagement = () => {
                   justifyContent: 'center',
                 }}
               />
-              <span style={{ fontWeight: 600 }}>{t.name}</span>
-              <span style={{ color: '#94a3b8', fontSize: 12 }}>
+              <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {t.name}
+              </span>
+              <span style={{ color: '#94a3b8', fontSize: 12, flexShrink: 0 }}>
                 ({t.specialty || t.role || 'Coach'}{t.employeeId ? ` • ${t.employeeId}` : ''})
               </span>
             </div>
             {!isAvail ? (
-              <Tag color="error" style={{ fontSize: 11, borderRadius: 10, margin: 0, whiteSpace: 'nowrap' }}>
-                {t.reason || 'Unavailable'}
-              </Tag>
+              <Tooltip title={t.reason || 'Unavailable'}>
+                <Tag
+                  color="error"
+                  style={{
+                    fontSize: 11,
+                    borderRadius: 10,
+                    margin: 0,
+                    maxWidth: '48%',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  {t.reason || 'Unavailable'}
+                </Tag>
+              </Tooltip>
             ) : (
               <Tag color="success" style={{ fontSize: 11, borderRadius: 10, margin: 0 }}>
                 Available
@@ -617,7 +633,17 @@ export const SectionsManagement = () => {
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Tag color={catColor} style={{ fontWeight: 700, fontSize: 11, margin: 0, textTransform: 'uppercase' }}>
+              <Tag
+                style={{
+                  fontWeight: 600,
+                  fontSize: 10.5,
+                  margin: 0,
+                  textTransform: 'uppercase',
+                  backgroundColor: 'transparent',
+                  border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
+                  color: isDarkMode ? '#cbd5e1' : '#475569',
+                }}
+              >
                 {record.category || 'Class'}
               </Tag>
               <Text strong style={{ fontSize: 14, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
@@ -681,14 +707,11 @@ export const SectionsManagement = () => {
         const formatted = `₹${Number(cost || 0).toLocaleString('en-IN')}`;
         return (
           <Tooltip title={formatted}>
-            <Tag
-              color="green"
+            <span
               style={{
                 fontSize: 13,
                 fontWeight: 700,
-                borderRadius: 'var(--radius-base)',
-                padding: '2px 8px',
-                margin: 0,
+                color: isDarkMode ? '#f8fafc' : '#0f172a',
                 maxWidth: '100%',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -698,7 +721,7 @@ export const SectionsManagement = () => {
               }}
             >
               {formatted}
-            </Tag>
+            </span>
           </Tooltip>
         );
       },
@@ -743,9 +766,9 @@ export const SectionsManagement = () => {
                 {dateStr} → <Text strong style={{ color: '#003882' }}>{endDateStr}</Text>
               </Text>
             </div>
-            <Tag color="blue" style={{ width: 'fit-content', fontSize: 10, margin: 0, borderRadius: 4 }}>
+            <span style={{ fontSize: 11, color: isDarkMode ? '#94a3b8' : '#64748b', fontWeight: 500 }}>
               {record.durationDays || 20} Days Batch
-            </Tag>
+            </span>
           </div>
         );
       },
@@ -1045,6 +1068,9 @@ export const SectionsManagement = () => {
           dataSource={filteredSections}
           loading={isLoading}
           pagination={{
+            placement: ['bottomEnd'],
+            position: ['bottomRight'],
+            style: { display: 'flex', justifyContent: 'flex-end', width: '100%' },
             pageSize: 10,
             pageSizeOptions: ['10', '20', '50', '100'],
             showSizeChanger: true,
@@ -1455,10 +1481,10 @@ export const SectionsManagement = () => {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
+            gridTemplateColumns: 'repeat(2, 1fr)',
             gap: 12,
-            marginBottom: 20,
-            marginTop: 10,
+            marginBottom: 16,
+            marginTop: 8,
           }}
         >
           <div
@@ -1471,7 +1497,7 @@ export const SectionsManagement = () => {
           >
             <Text type="secondary" style={{ fontSize: 12 }}>Total Enrolled</Text>
             <div style={{ fontSize: 20, fontWeight: 700, color: '#003882', marginTop: 2 }}>
-              {rosterSummary?.enrolledCount || 0} / {rosterSummary?.maxCapacity || selectedSectionRoster?.maxCapacity || 25}
+              {(rosterSummary?.enrolledCount || rosterEnrollments.length)} / {rosterSummary?.maxCapacity || selectedSectionRoster?.maxCapacity || 25}
             </div>
           </div>
 
@@ -1485,54 +1511,52 @@ export const SectionsManagement = () => {
           >
             <Text type="secondary" style={{ fontSize: 12 }}>Available Slots</Text>
             <div style={{ fontSize: 20, fontWeight: 700, color: '#00BF62', marginTop: 2 }}>
-              {rosterSummary?.availableSlots ?? Math.max(0, (selectedSectionRoster?.maxCapacity || 25) - (selectedSectionRoster?.enrolledCount || 0))}
-            </div>
-          </div>
-
-          <div
-            style={{
-              padding: '12px 16px',
-              borderRadius: 'var(--radius-base)',
-              backgroundColor: isDarkMode ? '#161b22' : '#f8fafc',
-              border: `1px solid ${isDarkMode ? '#30363d' : '#e2e8f0'}`,
-            }}
-          >
-            <Text type="secondary" style={{ fontSize: 12 }}>Active Bookings</Text>
-            <div style={{ fontSize: 20, fontWeight: 700, color: '#6366f1', marginTop: 2 }}>
-              {rosterSummary?.activeCount || rosterEnrollments.filter((b) => b.status === 'Upcoming' || b.status === 'Active').length}
+              {Math.max(0, (rosterSummary?.maxCapacity || selectedSectionRoster?.maxCapacity || 25) - (rosterSummary?.enrolledCount || rosterEnrollments.length))}
             </div>
           </div>
         </div>
 
         {/* Members Roster Table */}
         <Table
+          size="small"
           loading={isRosterLoading}
           dataSource={rosterEnrollments}
           rowKey={(r) => r._id || r.bookingId}
-          pagination={{ pageSize: 6 }}
+          pagination={{ pageSize: 6, hideOnSinglePage: true }}
+          scroll={{ x: 'max-content' }}
           columns={[
             {
               title: 'Member',
               key: 'member',
+              width: 240,
               render: (_, record) => {
                 const u = record.userId;
                 return (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, maxWidth: 230 }}>
                     <Avatar
                       src={hasValidProfilePic(u?.avatar || u?.profilePicture) ? (u?.avatar || u?.profilePicture) : undefined}
                       icon={<UserOutlined style={{ fontSize: 16 }} />}
                       size={32}
                       style={{
-                        backgroundColor: isDarkMode ? '#1e1b4b' : '#ede9fe',
-                        color: '#6366f1',
+                        backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                        color: isDarkMode ? '#94a3b8' : '#475569',
                         flexShrink: 0,
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
                     />
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{u?.fullName || u?.name || 'Member'}</div>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div
+                        style={{
+                          fontWeight: 600,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {u?.fullName || u?.name || 'Member'}
+                      </div>
                       <Text type="secondary" style={{ fontSize: 11 }}>
                         {u?.phone || u?.email || record.customerId || '—'}
                       </Text>
@@ -1545,7 +1569,11 @@ export const SectionsManagement = () => {
               title: 'Booking ID',
               dataIndex: 'bookingId',
               key: 'bookingId',
-              render: (id) => <Tag color="blue">{id}</Tag>,
+              render: (id) => (
+                <span style={{ fontWeight: 600, fontSize: 12.5, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
+                  {id}
+                </span>
+              ),
             },
             {
               title: 'Enrolled Date',

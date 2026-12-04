@@ -321,7 +321,13 @@ export const QrCheckIn = () => {
     if (!gymId) return;
     try {
       setIsLoadingLogs(true);
-      const res = await apiClient.get(`/attendance/today?gymId=${gymId}`);
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
+      const end = new Date();
+      end.setHours(23, 59, 59, 999);
+      const res = await apiClient.get(
+        `/attendance/today?gymId=${gymId}&start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`
+      );
       if (res.data?.success && res.data?.data) {
         setLogs(res.data.data.logs || []);
         if (typeof res.data.data.summary?.currentlyInside === 'number') {
@@ -1070,59 +1076,78 @@ export const QrCheckIn = () => {
                       }}
                       style={{ borderRadius: 'var(--radius-base)' }}
                     />
-                    <div
-                      style={{
-                        maxHeight: 290,
-                        overflowY: 'auto',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 10,
-                        paddingRight: 4,
+                    <Table
+                      size="small"
+                      pagination={false}
+                      loading={isSearchingEmployees}
+                      dataSource={searchableEmployees}
+                      rowKey="_id"
+                      scroll={{ y: 280 }}
+                      locale={{
+                        emptyText: `No employees found${empSearchQuery ? ` matching "${empSearchQuery}"` : ''}`,
                       }}
-                    >
-                      {isSearchingEmployees ? (
-                        <div style={{ textAlign: 'center', padding: 24, color: isDarkMode ? '#888888' : '#64748b' }}>
-                          Searching employees...
-                        </div>
-                      ) : searchableEmployees.length > 0 ? (
-                        searchableEmployees.map((emp) => (
-                          <div
-                            key={emp._id}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 12,
-                              padding: '10px 14px',
-                              borderRadius: 'var(--radius-base)',
-                              border: `1px solid ${isDarkMode ? '#262626' : '#e2e8f0'}`,
-                              backgroundColor: isDarkMode ? '#141414' : '#ffffff',
-                            }}
-                          >
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                <span style={{ fontWeight: 700, fontSize: 13.5, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
-                                  {emp.name}
-                                </span>
-                                {emp.employeeId && (
-                                  <Tag color="purple" style={{ margin: 0, fontSize: 11, fontWeight: 700 }}>
-                                    {emp.employeeId}
-                                  </Tag>
-                                )}
-                                <Tag color="blue" style={{ margin: 0, fontSize: 11 }}>
-                                  {emp.role}
-                                </Tag>
-                                {emp.isCheckedIn && (
-                                  <Tag color="success" style={{ margin: 0, fontSize: 11, fontWeight: 700 }}>
-                                    ON SHIFT
-                                  </Tag>
-                                )}
+                      columns={[
+                        {
+                          title: 'Employee',
+                          dataIndex: 'name',
+                          key: 'name',
+                          render: (name, emp) => (
+                            <div>
+                              <div style={{ fontWeight: 600, fontSize: 13, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                                {name}
                               </div>
-                              <div style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b', marginTop: 2 }}>
-                                {emp.phone || 'No phone'} {emp.shift ? `• ${emp.shift}` : ''}
-                              </div>
+                              {emp.employeeId && (
+                                <div style={{ fontSize: 11, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                                  {emp.employeeId}
+                                </div>
+                              )}
                             </div>
-                            {emp.isCheckedIn ? (
+                          ),
+                        },
+                        {
+                          title: 'Role',
+                          dataIndex: 'role',
+                          key: 'role',
+                          render: (role) => (
+                            <span style={{ fontSize: 12.5, color: isDarkMode ? '#cbd5e1' : '#334155' }}>
+                              {role}
+                            </span>
+                          ),
+                        },
+                        {
+                          title: 'Phone & Shift',
+                          key: 'phoneShift',
+                          render: (_, emp) => (
+                            <div style={{ fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                              <div>{emp.phone || '—'}</div>
+                              {emp.shift && <div style={{ fontSize: 11 }}>{emp.shift}</div>}
+                            </div>
+                          ),
+                        },
+                        {
+                          title: 'Status',
+                          key: 'status',
+                          render: (_, emp) => (
+                            <Tag
+                              style={{
+                                margin: 0,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                backgroundColor: 'transparent',
+                                border: `1px solid ${emp.isCheckedIn ? '#10b981' : (isDarkMode ? '#334155' : '#e2e8f0')}`,
+                                color: emp.isCheckedIn ? '#10b981' : (isDarkMode ? '#94a3b8' : '#64748b'),
+                              }}
+                            >
+                              {emp.isCheckedIn ? 'ON SHIFT' : 'Off Shift'}
+                            </Tag>
+                          ),
+                        },
+                        {
+                          title: 'Action',
+                          key: 'action',
+                          align: 'right',
+                          render: (_, emp) =>
+                            emp.isCheckedIn ? (
                               <Button
                                 danger
                                 size="small"
@@ -1148,20 +1173,10 @@ export const QrCheckIn = () => {
                               >
                                 Check In
                               </Button>
-                            )}
-                          </div>
-                        ))
-                      ) : (
-                        <Empty
-                          image={Empty.PRESENTED_IMAGE_SIMPLE}
-                          description={
-                            <span style={{ fontSize: 12.5, color: isDarkMode ? '#888888' : '#94a3b8' }}>
-                              No employees found{empSearchQuery ? ` matching "${empSearchQuery}"` : ''}
-                            </span>
-                          }
-                        />
-                      )}
-                    </div>
+                            ),
+                        },
+                      ]}
+                    />
                   </>
                 ) : (
                   <>

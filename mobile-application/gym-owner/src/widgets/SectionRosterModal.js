@@ -116,13 +116,6 @@ export const SectionRosterModal = ({ visible, onClose, section }) => {
                 {availSlots}
               </Text>
             </View>
-
-            <View style={[styles.statBox, { backgroundColor: cardBg, borderColor: borderCol }]}>
-              <Text style={[styles.statLabel, { color: subCol }]}>Active</Text>
-              <Text style={[styles.statValue, { color: '#6366F1' }]}>
-                {activeCnt}
-              </Text>
-            </View>
           </View>
 
           {/* Members List */}

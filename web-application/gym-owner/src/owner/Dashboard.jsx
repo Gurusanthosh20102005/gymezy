@@ -253,15 +253,15 @@ export const Dashboard = () => {
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: 16,
-          marginBottom: 24,
+          gap: 12,
+          marginBottom: 14,
         }}
       >
         <div>
-          <Title level={2} style={{ margin: 0, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
+          <Title level={3} style={{ margin: 0, color: isDarkMode ? '#ffffff' : '#0f172a' }}>
             Overview
           </Title>
-          <Text style={{ color: isDarkMode ? '#888888' : '#64748b', fontSize: 14 }}>
+          <Text style={{ color: isDarkMode ? '#888888' : '#64748b', fontSize: 13 }}>
             Here's what's happening at your gym today.
           </Text>
         </div>
@@ -292,7 +292,7 @@ export const Dashboard = () => {
       </div>
 
       {/* 6 OVERVIEW METRIC CARDS GRID */}
-      <Row gutter={[20, 20]} style={{ marginBottom: 28 }}>
+      <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         {/* 1-3. Financial & Revenue Metrics (Restricted to Gym Owner / Admin Only) */}
         {!isManager && (
           <>
@@ -303,36 +303,30 @@ export const Dashboard = () => {
                   backgroundColor: 'var(--bg-surface-elevated)',
                   borderColor: 'var(--border-color)',
                   borderRadius: 'var(--radius-base)',
-                  boxShadow: isDarkMode ? 'none' : '0 1px 4px rgba(0,0,0,0.03)',
+                  boxShadow: 'none',
                 }}
-                styles={{ body: { padding: '20px 24px' } }}
+                styles={{ body: { padding: '14px 16px' } }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                  <div
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <span
                     style={{
-                      width: 52,
-                      height: 52,
-                      borderRadius: '50%',
-                      backgroundColor: 'var(--color-success-bg)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: 'var(--color-success)',
-                      fontSize: 22,
+                      color: isDarkMode ? '#94a3b8' : '#475569',
+                      fontSize: 18,
                       fontWeight: 700,
                       flexShrink: 0,
+                      lineHeight: 1,
                     }}
                   >
                     ₹
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}>
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 500 }}>
                       Total Revenue
                     </div>
-                    <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>
+                    <div style={{ fontSize: 21, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>
                       ₹{Number(dashboardStats?.metrics?.totalRevenue ?? 0).toLocaleString('en-IN')}
                     </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                       {selectedDate === 'This Month' ? 'Monthly GMV' : `${selectedDate} GMV`}
                     </div>
                   </div>
@@ -347,35 +341,20 @@ export const Dashboard = () => {
                   backgroundColor: 'var(--bg-surface-elevated)',
                   borderColor: 'var(--border-color)',
                   borderRadius: 'var(--radius-base)',
-                  boxShadow: isDarkMode ? 'none' : '0 1px 4px rgba(0,0,0,0.03)',
+                  boxShadow: 'none',
                 }}
-                styles={{ body: { padding: '20px 24px' } }}
+                styles={{ body: { padding: '14px 16px' } }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                  <div
-                    style={{
-                      width: 52,
-                      height: 52,
-                      borderRadius: '50%',
-                      backgroundColor: 'var(--color-info-bg)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: 'var(--color-info)',
-                      fontSize: 20,
-                      flexShrink: 0,
-                    }}
-                  >
-                    <UserAddOutlined />
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <UserAddOutlined style={{ color: isDarkMode ? '#94a3b8' : '#475569', fontSize: 18, flexShrink: 0 }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 500 }}>
                       Membership Plans
                     </div>
-                    <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>
+                    <div style={{ fontSize: 21, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>
                       ₹{Number(dashboardStats?.metrics?.memberRevenue ?? 0).toLocaleString('en-IN')}
                     </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                       Active Plan Subscriptions
                     </div>
                   </div>
@@ -390,35 +369,20 @@ export const Dashboard = () => {
                   backgroundColor: 'var(--bg-surface-elevated)',
                   borderColor: 'var(--border-color)',
                   borderRadius: 'var(--radius-base)',
-                  boxShadow: isDarkMode ? 'none' : '0 1px 4px rgba(0,0,0,0.03)',
+                  boxShadow: 'none',
                 }}
-                styles={{ body: { padding: '20px 24px' } }}
+                styles={{ body: { padding: '14px 16px' } }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                  <div
-                    style={{
-                      width: 52,
-                      height: 52,
-                      borderRadius: '50%',
-                      backgroundColor: 'var(--color-purple-bg)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: 'var(--color-purple)',
-                      fontSize: 20,
-                      flexShrink: 0,
-                    }}
-                  >
-                    <MobileOutlined />
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <MobileOutlined style={{ color: isDarkMode ? '#94a3b8' : '#475569', fontSize: 18, flexShrink: 0 }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 500 }}>
                       Session Bookings
                     </div>
-                    <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>
+                    <div style={{ fontSize: 21, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>
                       ₹{Number(dashboardStats?.metrics?.appBookingRevenue ?? 0).toLocaleString('en-IN')}
                     </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                       Day Passes & Group Classes
                     </div>
                   </div>
@@ -435,35 +399,20 @@ export const Dashboard = () => {
               backgroundColor: 'var(--bg-surface-elevated)',
               borderColor: 'var(--border-color)',
               borderRadius: 'var(--radius-base)',
-              boxShadow: isDarkMode ? 'none' : '0 1px 4px rgba(0,0,0,0.03)',
+              boxShadow: 'none',
             }}
-            styles={{ body: { padding: '20px 24px' } }}
+            styles={{ body: { padding: '14px 16px' } }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              <div
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: '50%',
-                  backgroundColor: 'var(--color-purple-bg)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: 'var(--color-purple)',
-                  fontSize: 20,
-                  flexShrink: 0,
-                }}
-              >
-                <MobileOutlined />
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <MobileOutlined style={{ color: isDarkMode ? '#94a3b8' : '#475569', fontSize: 18, flexShrink: 0 }} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 500 }}>
                   App Count
                 </div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>
+                <div style={{ fontSize: 21, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>
                   {dashboardStats?.metrics?.appCount ?? 0}
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                   Active App Passes & Bookings
                 </div>
               </div>
@@ -471,42 +420,27 @@ export const Dashboard = () => {
           </Card>
         </Col>
 
-        {/* 5. Total Active Users (Moved to center) */}
+        {/* 5. Total Active Users */}
         <Col xs={24} sm={12} lg={8}>
           <Card
             style={{
               backgroundColor: 'var(--bg-surface-elevated)',
               borderColor: 'var(--border-color)',
               borderRadius: 'var(--radius-base)',
-              boxShadow: isDarkMode ? 'none' : '0 1px 4px rgba(0,0,0,0.03)',
+              boxShadow: 'none',
             }}
-            styles={{ body: { padding: '20px 24px' } }}
+            styles={{ body: { padding: '14px 16px' } }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              <div
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: '50%',
-                  backgroundColor: 'var(--color-warning-bg)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: 'var(--color-warning)',
-                  fontSize: 20,
-                  flexShrink: 0,
-                }}
-              >
-                <TeamOutlined />
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <TeamOutlined style={{ color: isDarkMode ? '#94a3b8' : '#475569', fontSize: 18, flexShrink: 0 }} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 500 }}>
                   Total Active Users
                 </div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>
+                <div style={{ fontSize: 21, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>
                   {dashboardStats?.metrics?.totalActiveUsers ?? 0}
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                   Active Registered Customers
                 </div>
               </div>
@@ -514,42 +448,27 @@ export const Dashboard = () => {
           </Card>
         </Col>
 
-        {/* 6. Walk-in Count (Replaced Completed Sessions) */}
+        {/* 6. Walk-in Count */}
         <Col xs={24} sm={12} lg={8}>
           <Card
             style={{
               backgroundColor: 'var(--bg-surface-elevated)',
               borderColor: 'var(--border-color)',
               borderRadius: 'var(--radius-base)',
-              boxShadow: isDarkMode ? 'none' : '0 1px 4px rgba(0,0,0,0.03)',
+              boxShadow: 'none',
             }}
-            styles={{ body: { padding: '20px 24px' } }}
+            styles={{ body: { padding: '14px 16px' } }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              <div
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: '50%',
-                  backgroundColor: 'var(--color-success-bg)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: 'var(--color-success)',
-                  fontSize: 20,
-                  flexShrink: 0,
-                }}
-              >
-                <UsergroupAddOutlined />
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <UsergroupAddOutlined style={{ color: isDarkMode ? '#94a3b8' : '#475569', fontSize: 18, flexShrink: 0 }} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 500 }}>
                   Walk-in Count
                 </div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>
+                <div style={{ fontSize: 21, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>
                   {dashboardStats?.metrics?.walkInCount ?? 0}
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                   Counter & Desk Walk-ins
                 </div>
               </div>
@@ -559,44 +478,32 @@ export const Dashboard = () => {
       </Row>
 
       {/* RECENT BOOKINGS & MEMBERSHIP STATUS */}
-      <Row gutter={[20, 20]} style={{ marginBottom: 28 }}>
+      <Row gutter={[14, 14]} style={{ marginBottom: 16 }}>
         {/* Card 1: Recent Bookings */}
-        <Col xs={24} lg={12}>
+        <Col xs={24} lg={12} style={{ display: 'flex' }}>
           <Card
             style={{
+              width: '100%',
+              height: '100%',
               backgroundColor: 'var(--bg-surface-elevated)',
               borderColor: 'var(--border-color)',
               borderRadius: 'var(--radius-base)',
-              boxShadow: isDarkMode ? 'none' : '0 1px 4px rgba(0,0,0,0.03)',
+              boxShadow: 'none',
             }}
-            styles={{ body: { padding: '20px 24px' } }}
+            styles={{ body: { padding: '14px 16px', height: '100%', display: 'flex', flexDirection: 'column' } }}
           >
             {/* Card Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: 'var(--radius-base)',
-                    backgroundColor: 'var(--color-purple-bg)',
-                    color: 'var(--color-purple)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 16,
-                  }}
-                >
-                  <CalendarOutlined />
-                </div>
-                <span style={{ fontSize: 16, fontWeight: 650, color: 'var(--text-primary)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <CalendarOutlined style={{ color: isDarkMode ? '#94a3b8' : '#475569', fontSize: 16 }} />
+                <span style={{ fontSize: 15, fontWeight: 650, color: 'var(--text-primary)' }}>
                   Recent Bookings
                 </span>
               </div>
               <Button
                 type="link"
                 onClick={() => navigate('/owner/bookings')}
-                style={{ color: 'var(--color-primary)', fontWeight: 600, padding: 0 }}
+                style={{ color: 'var(--color-primary)', fontWeight: 600, padding: 0, fontSize: 13 }}
               >
                 View All
               </Button>
@@ -605,7 +512,7 @@ export const Dashboard = () => {
             {/* Table */}
             <Table
               pagination={false}
-              size="middle"
+              size="small"
               scroll={{ x: 'max-content' }}
               loading={loadingStats}
               dataSource={(dashboardStats?.recentBookings || bookings || []).slice(0, 4)}
@@ -672,9 +579,9 @@ export const Dashboard = () => {
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                       <Tag
                         style={{
-                          backgroundColor: type === 'App Booking' ? 'var(--color-purple-bg)' : 'var(--color-success-bg)',
+                          backgroundColor: 'transparent',
                           color: type === 'App Booking' ? 'var(--color-purple)' : 'var(--color-success)',
-                          border: 'none',
+                          border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
                           borderRadius: 6,
                           fontWeight: 600,
                           fontSize: 11,
@@ -685,8 +592,10 @@ export const Dashboard = () => {
                         {type}
                       </Tag>
                       <Tag
-                        color={record.source === 'WALK_IN' ? 'purple' : 'blue'}
                         style={{
+                          backgroundColor: 'transparent',
+                          color: isDarkMode ? '#cbd5e1' : '#475569',
+                          border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
                           fontWeight: 700,
                           fontSize: 10,
                           borderRadius: 4,
@@ -729,7 +638,7 @@ export const Dashboard = () => {
             />
 
             {/* Footer Link */}
-            <div style={{ marginTop: 16 }}>
+            <div style={{ marginTop: 'auto', paddingTop: 12 }}>
               <Button
                 type="link"
                 onClick={() => navigate('/owner/bookings')}
@@ -750,35 +659,23 @@ export const Dashboard = () => {
         </Col>
 
         {/* Card 2: Membership Status */}
-        <Col xs={24} lg={12}>
+        <Col xs={24} lg={12} style={{ display: 'flex' }}>
           <Card
             style={{
+              width: '100%',
+              height: '100%',
               backgroundColor: 'var(--bg-surface-elevated)',
               borderColor: 'var(--border-color)',
               borderRadius: 'var(--radius-base)',
-              boxShadow: isDarkMode ? 'none' : '0 1px 4px rgba(0,0,0,0.03)',
+              boxShadow: 'none',
             }}
-            styles={{ body: { padding: '20px 24px' } }}
+            styles={{ body: { padding: '14px 16px', height: '100%', display: 'flex', flexDirection: 'column' } }}
           >
             {/* Card Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: 'var(--radius-base)',
-                    backgroundColor: 'var(--color-info-bg)',
-                    color: 'var(--color-info)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 16,
-                  }}
-                >
-                  <UsergroupAddOutlined />
-                </div>
-                <span style={{ fontSize: 16, fontWeight: 650, color: 'var(--text-primary)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <UsergroupAddOutlined style={{ color: isDarkMode ? '#94a3b8' : '#475569', fontSize: 16 }} />
+                <span style={{ fontSize: 15, fontWeight: 650, color: 'var(--text-primary)' }}>
                   Membership Status
                 </span>
               </div>
@@ -851,8 +748,10 @@ export const Dashboard = () => {
                         {plan}
                       </span>
                       <Tag
-                        color={record.source === 'WALK_IN' ? 'purple' : 'blue'}
                         style={{
+                          backgroundColor: 'transparent',
+                          color: isDarkMode ? '#cbd5e1' : '#475569',
+                          border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
                           fontWeight: 700,
                           fontSize: 10,
                           borderRadius: 4,
@@ -892,9 +791,9 @@ export const Dashboard = () => {
                     return (
                       <Tag
                         style={{
-                          backgroundColor: bg,
+                          backgroundColor: 'transparent',
                           color: color,
-                          border: 'none',
+                          border: `1px solid ${isDarkMode ? '#334155' : '#e2e8f0'}`,
                           borderRadius: 6,
                           fontWeight: 600,
                           fontSize: 11,
@@ -903,30 +802,6 @@ export const Dashboard = () => {
                       >
                         {status}
                       </Tag>
-                    );
-                  },
-                },
-                {
-                  title: 'Action',
-                  key: 'action',
-                  render: (_, record) => {
-                    const isExpiring = record.status === 'Expiring Soon';
-                    return (
-                      <Button
-                        size="small"
-                        type={isExpiring ? 'primary' : 'default'}
-                        onClick={() => navigate('/owner/members')}
-                        style={{
-                          borderRadius: 'var(--radius-base)',
-                          fontSize: 11,
-                          fontWeight: 600,
-                          backgroundColor: isExpiring ? 'var(--color-primary)' : 'transparent',
-                          borderColor: isExpiring ? 'var(--color-primary)' : 'var(--border-color)',
-                          color: isExpiring ? '#ffffff' : 'var(--color-primary)',
-                        }}
-                      >
-                        {record.status === 'Active' ? 'View' : 'Extend'}
-                      </Button>
                     );
                   },
                 },

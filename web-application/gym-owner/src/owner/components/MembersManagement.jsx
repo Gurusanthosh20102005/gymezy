@@ -1455,23 +1455,6 @@ export const MembersManagement = ({
         );
       },
     },
-    {
-      title: 'Action',
-      key: 'action',
-      width: 72,
-      align: 'center',
-      fixed: 'right',
-      render: (_, record) => (
-        <Dropdown menu={{ items: getActionMenuItems(record) }} trigger={['click']}>
-          <Button
-            type="text"
-            size="small"
-            style={{ width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
-            icon={<MoreOutlined style={{ fontSize: 16, color: isDarkMode ? '#888888' : '#64748b' }} />}
-          />
-        </Dropdown>
-      ),
-    },
   ];
 
   // Filter Cancellation Requests
@@ -2366,9 +2349,7 @@ export const MembersManagement = ({
             <Option value="ALL">All Status</Option>
             <Option value="Active">Active</Option>
             <Option value="Expiring Soon">Expiring Soon</Option>
-            <Option value="Switched">Switched</Option>
             <Option value="Expired">Expired</Option>
-            <Option value="Cancelled">Cancelled</Option>
           </Select>
 
           <Select

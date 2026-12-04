@@ -30,7 +30,7 @@ import { getGymMembershipPlans } from '../../utils/planUtils';
 import { DatePickerField, toIsoDate } from '../../widgets/DatePickerField';
 
 
-const MEMBER_FILTER_TABS = ['All', 'Active', 'Expiring Soon', 'Expired', 'Cancelled'];
+const MEMBER_FILTER_TABS = ['All', 'Active', 'Expiring Soon', 'Expired'];
 const SWITCH_FILTER_TABS = ['All', 'Pending Review', 'Sent to Admin', 'Approved', 'Rejected'];
 const BOOKING_FILTER_TABS = ['All', 'Upcoming', 'Checked-in', 'Completed'];
 const CANCEL_FILTER_TABS = ['All', 'Pending Gym Approval', 'Quoted Refund', 'Approved', 'Rejected'];
@@ -570,8 +570,7 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
       setShowWalkInCancelModal(false);
       setWalkInCancelMember(null);
 
-      // Switch filter to 'Cancelled' so the cancelled member is immediately displayed in the Cancelled tab
-      setMemberFilter('Cancelled');
+      setMemberFilter('All');
       fetchSupportData();
 
       // Explicit Pop-up confirmation alert

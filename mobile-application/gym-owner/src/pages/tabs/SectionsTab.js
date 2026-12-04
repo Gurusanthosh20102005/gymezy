@@ -28,13 +28,16 @@ import {
 } from '../../widgets/CreateSectionModal';
 import { SectionRosterModal } from '../../widgets/SectionRosterModal';
 import { SkeletonSectionCard } from '../../widgets/Skeleton';
+import { useToast } from '../../widgets/CustomScaffoldMessage';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export const SectionsTab = ({ topInset, navigation }) => {
   const { isDark } = useTheme();
   const insets = useSafeAreaInsets();
+  const modalSheetBottomPadding = Math.max(insets?.bottom || 0, 16) + 12;
   const { gym, user } = useAuth();
+  const { showToast } = useToast();
 
   const targetGymId = gym?._id || gym?.id || user?.gymId;
 
@@ -755,8 +758,13 @@ export const SectionsTab = ({ topInset, navigation }) => {
               style={[
                 styles.searchBox,
                 {
+                  flexDirection: 'row',
+                  alignItems: 'center',
                   backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
                   borderColor: borderCol,
+                  borderWidth: 1,
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
                   marginBottom: 10,
                 },
               ]}
@@ -767,7 +775,7 @@ export const SectionsTab = ({ topInset, navigation }) => {
                 placeholderTextColor={subTextCol}
                 value={mapSearchQuery}
                 onChangeText={setMapSearchQuery}
-                style={[styles.searchInput, { color: textCol }]}
+                style={[styles.searchInput, { flex: 1, minHeight: 40, fontSize: 14, color: textCol, marginLeft: 8 }]}
               />
             </View>
 
@@ -777,13 +785,14 @@ export const SectionsTab = ({ topInset, navigation }) => {
               ) : (
                 eligibleCustomers
                   .filter((c) => {
+                    if (c.customerType === 'App Member') return false;
                     const q = mapSearchQuery.trim().toLowerCase();
                     if (!q) return true;
                     return (
-                      c.name?.toLowerCase().includes(q) ||
-                      c.phone?.toLowerCase().includes(q) ||
-                      c.customerId?.toLowerCase().includes(q) ||
-                      c.membershipId?.toLowerCase().includes(q)
+                      String(c.name || '').toLowerCase().includes(q) ||
+                      String(c.phone || '').toLowerCase().includes(q) ||
+                      String(c.customerId || '').toLowerCase().includes(q) ||
+                      String(c.membershipId || '').toLowerCase().includes(q)
                     );
                   })
                   .map((c) => {

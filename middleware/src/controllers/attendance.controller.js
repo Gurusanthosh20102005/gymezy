@@ -622,7 +622,7 @@ export const checkOutMember = async (req, res, next) => {
  */
 export const getTodayAttendance = async (req, res, next) => {
   try {
-    const { gymId, date } = req.query;
+    const { gymId, date, start, end } = req.query;
     if (!gymId) {
       throw ApiError.badRequest('Gym ID is required.');
     }
@@ -630,11 +630,11 @@ export const getTodayAttendance = async (req, res, next) => {
     const gym = await resolveGym(gymId);
 
     const targetDate = date ? new Date(date) : new Date();
-    const startOfDay = new Date(targetDate);
-    startOfDay.setHours(0, 0, 0, 0);
+    const startOfDay = start ? new Date(start) : new Date(targetDate);
+    if (!start) startOfDay.setHours(0, 0, 0, 0);
 
-    const endOfDay = new Date(targetDate);
-    endOfDay.setHours(23, 59, 59, 999);
+    const endOfDay = end ? new Date(end) : new Date(targetDate);
+    if (!end) endOfDay.setHours(23, 59, 59, 999);
 
     const logs = await Attendance.find({
       gymId: gym._id,

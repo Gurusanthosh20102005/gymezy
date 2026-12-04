@@ -908,9 +908,10 @@ export const mapCustomerToSection = asyncHandler(async (req, res) => {
     timeSlot: section.startTime && section.endTime ? `${section.startTime} - ${section.endTime}` : '',
     entryOtp: otp,
     qrCodeData: JSON.stringify({ bookingId, type: 'GROUP_CLASS', sectionId: section._id }),
-    status: 'Confirmed',
+    status: 'Upcoming',
     pricing: {
       baseAmount: resolvedAmount,
+      subtotal: resolvedAmount,
       totalAmount: resolvedAmount,
       currency: 'INR',
     },
