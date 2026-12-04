@@ -38,7 +38,7 @@ function generateRandomCode(prefix = 'GYM') {
 }
 
 export const GenerateCouponModal = ({ visible, onClose, gymId, gymName = 'GYM' }) => {
-  const { isDark, colors } = useTheme();
+  const { isDark } = useTheme();
   const { showToast } = useToast();
 
   const [activeView, setActiveView] = useState('CREATE'); // 'CREATE' | 'LIST'
@@ -140,9 +140,9 @@ export const GenerateCouponModal = ({ visible, onClose, gymId, gymName = 'GYM' }
 
   const bg = isDark ? AppColors.darkCard : '#FFFFFF';
   const inputBg = isDark ? AppColors.darkSurface : '#F8FAFC';
-  const textColor = colors.text;
-  const subColor = colors.subtitle;
-  const borderColor = colors.border;
+  const textColor = isDark ? '#FFFFFF' : '#0F172A';
+  const subColor = isDark ? 'rgba(255,255,255,0.6)' : '#64748B';
+  const borderColor = isDark ? AppColors.darkBorder : '#E2E8F0';
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
