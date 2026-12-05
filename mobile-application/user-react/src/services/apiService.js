@@ -2,8 +2,8 @@ import { NativeModules } from 'react-native';
 import { getCloudApiUrl, ACTIVE_ENV, ENV_TARGETS } from '../config/envConfig';
 
 const BACKEND_PORT = 5001;
-const CURRENT_MAC_IP = '192.168.0.5';
-const LOCAL_WIFI_IP = '192.168.0.5';
+const CURRENT_MAC_IP = '192.168.0.4';
+const LOCAL_WIFI_IP = '192.168.0.4';
 
 const getMetroHost = () => {
   try {
@@ -728,6 +728,46 @@ class ApiService {
     const json = await response.json();
     if (!response.ok || !json.success) {
       throw new Error(json.message || 'Failed to fetch cancellation quote.');
+    }
+    return json.data;
+  }
+
+  /**
+   * Fetch platform checkout convenience fee & GST config
+   */
+  async getCheckoutFeeConfig() {
+    try {
+      const response = await this.executeFetch('/payments/checkout-fee-config', {
+        method: 'GET',
+        headers: this.getHeaders(),
+      });
+      const json = await response.json();
+      if (response.ok && json?.success && json?.data) {
+        return json.data;
+      }
+    } catch {
+      // Fallback to default fee config
+    }
+    return {
+      convenienceFeePercent: 2,
+      convenienceFeeMinInr: 0,
+      convenienceFeeFlatInr: 0,
+      gstRatePercent: 18,
+    };
+  }
+
+  /**
+   * Modify / Reschedule an active Booking date & time slot
+   */
+  async modifyBooking(bookingId, { startDate, timeSlot } = {}) {
+    const response = await this.executeFetch(`/bookings/${bookingId}/modify`, {
+      method: 'PATCH',
+      headers: this.getHeaders(),
+      body: JSON.stringify({ startDate, timeSlot }),
+    });
+    const json = await response.json();
+    if (!response.ok || !json.success) {
+      throw new Error(json.message || 'Failed to modify booking.');
     }
     return json.data;
   }

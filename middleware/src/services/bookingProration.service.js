@@ -83,6 +83,9 @@ export function evaluateBookingStatus(booking, referenceDate = new Date()) {
   if (booking.status === 'Completed') {
     return 'Completed';
   }
+  if (booking.status === 'Checked-in' || booking.status === 'Attended') {
+    return 'Checked-in';
+  }
 
   const now = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
 
@@ -157,6 +160,21 @@ export function calculateBookingCancellationQuote(booking, referenceDate = new D
       totalDays,
       consumedDays: 0,
       remainingDays: totalDays,
+      totalAmount,
+      deductedAmount: 0,
+      refundAmount: totalAmount,
+      requiresGymApproval: false,
+      policyNotice: '100% full refund will be reversed to your original payment method in 5-7 business days.',
+    };
+  }
+
+  // Case 1b: Single-day session prior to check-in on the session day -> allow full cancellation
+  if (totalDays === 1 && !['Checked-in', 'Attended', 'Completed'].includes(booking.status)) {
+    return {
+      canCancel: true,
+      totalDays: 1,
+      consumedDays: 0,
+      remainingDays: 1,
       totalAmount,
       deductedAmount: 0,
       refundAmount: totalAmount,

@@ -5,6 +5,8 @@ import {
   getBookingById,
   getBookingCancellationQuote,
   cancelBooking,
+  modifyBooking,
+  checkInBooking,
   reviewBookingCancellation,
   getSectionEnrollments,
   requestReschedule,
@@ -42,6 +44,12 @@ router.get('/:id/cancellation-quote', optionalAuthenticate, getBookingCancellati
 
 // Get single booking details
 router.get('/:id', optionalAuthenticate, getBookingById);
+
+// Mark booking as checked-in (Gym Owner / Staff)
+router.patch('/:id/check-in', optionalAuthenticate, checkInBooking);
+
+// Modify booking date / time slot (Member before check-in)
+router.patch('/:id/modify', optionalAuthenticate, modifyBooking);
 
 // Cancel booking (Pre-start or In-progress request)
 router.patch('/:id/cancel', optionalAuthenticate, cancelBooking);

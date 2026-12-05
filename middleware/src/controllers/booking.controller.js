@@ -435,7 +435,7 @@ export const createBooking = asyncHandler(async (req, res) => {
       gymId: gym._id,
       userId: resolvedUser,
       targetType: section ? 'GROUP_CLASS' : 'GYM_SESSION',
-      baseAmount: baseOnly,
+      baseAmount: subtotalVal,
       bannerDiscountAmount: bannerDiscountVal,
     });
     if (couponRes.applied) {
@@ -867,7 +867,10 @@ export const createWalkInBooking = asyncHandler(async (req, res) => {
     throw ApiError.badRequest('Customer phone number is required for walk-in booking.');
   }
 
-  const targetName = name || customerName || 'Walk-in Visitor';
+  const targetName = (name || customerName || 'Walk-in Visitor').trim();
+  if (/\p{Extended_Pictographic}/u.test(targetName) || !/^[\p{L}\p{M}][\p{L}\p{M}\p{Zs}.'’-]*$/u.test(targetName)) {
+    throw ApiError.badRequest('Customer name must use letters, spaces, dots, apostrophes, or hyphens only (no emojis).');
+  }
 
   // Resolve Gym
   const isObjectId = mongoose.Types.ObjectId.isValid(gymId);
@@ -996,6 +999,97 @@ export const getBookingCancellationQuote = asyncHandler(async (req, res) => {
 
   const quote = calculateBookingCancellationQuote(booking, new Date());
   return res.status(200).json(ApiResponse.success(quote, 'Cancellation quote calculated successfully'));
+});
+
+/**
+ * Mark Booking as Checked-in (Gym Owner / Staff)
+ * PATCH /api/v1/bookings/:id/check-in
+ */
+export const checkInBooking = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const booking = await Booking.findOne(buildBookingLookupQuery(id));
+  if (!booking) {
+    throw ApiError.notFound('Booking not found.');
+  }
+  if (booking.status === 'Cancelled') {
+    throw ApiError.badRequest('Cannot check in a cancelled booking.');
+  }
+  if (booking.status === 'Completed' || isBookingCompleted(booking, new Date())) {
+    throw ApiError.badRequest('Cannot check in because the booking period has already completed.');
+  }
+  if (booking.status === 'Cancellation_Requested') {
+    throw ApiError.badRequest('Cannot check in a booking with a pending cancellation request.');
+  }
+
+  booking.status = 'Checked-in';
+  await booking.save();
+
+  const populated = await Booking.findById(booking._id)
+    .populate('gymId', 'name partnerId address images imageUrl logo contactPhone location')
+    .populate('sectionId', 'title category startTime endTime durationDays activeDays trainerId maxCapacity enrolledCount')
+    .populate('trainerId', 'name specialty specialization avatar employeeId phone rating trainerPricing')
+    .populate('userId', 'fullName name phone email customerId customerProfile');
+
+  return res.status(200).json(
+    ApiResponse.success(
+      enrichBookingWithCustomSchedule(populated?.toObject ? populated.toObject() : populated || booking),
+      'Booking marked as Checked-in successfully.'
+    )
+  );
+});
+
+/**
+ * Modify / Reschedule Booking Date & Time Slot (Member before check-in)
+ * PATCH /api/v1/bookings/:id/modify
+ */
+export const modifyBooking = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { startDate, timeSlot } = req.body || {};
+
+  const booking = await Booking.findOne(buildBookingLookupQuery(id, req.user?._id));
+  if (!booking) {
+    throw ApiError.notFound('Booking not found.');
+  }
+
+  if (['Checked-in', 'Attended', 'Completed', 'Cancelled', 'Cancellation_Requested'].includes(booking.status)) {
+    throw ApiError.badRequest(`Cannot modify a booking that is already ${booking.status}.`);
+  }
+  const hasAttendedSession =
+    Array.isArray(booking.customDates) && booking.customDates.some((cd) => cd?.status === 'Attended');
+  if (hasAttendedSession) {
+    throw ApiError.badRequest('Cannot modify a booking after checking in on a session date.');
+  }
+
+  if (startDate) {
+    const parsedStart = new Date(startDate);
+    if (Number.isNaN(parsedStart.getTime())) {
+      throw ApiError.badRequest('Invalid booking start date.');
+    }
+    const duration = Math.max(1, Number(booking.durationDays || booking.sessionsCount || 1));
+    const parsedEnd = new Date(parsedStart);
+    parsedEnd.setDate(parsedEnd.getDate() + (duration - 1));
+    booking.startDate = parsedStart;
+    booking.endDate = parsedEnd;
+  }
+
+  if (timeSlot !== undefined && timeSlot !== null && String(timeSlot).trim()) {
+    booking.timeSlot = String(timeSlot).trim();
+  }
+
+  await booking.save();
+
+  const populated = await Booking.findById(booking._id)
+    .populate('gymId', 'name partnerId address images imageUrl logo contactPhone location')
+    .populate('sectionId', 'title category startTime endTime durationDays activeDays trainerId maxCapacity enrolledCount')
+    .populate('trainerId', 'name specialty specialization avatar employeeId phone rating trainerPricing')
+    .populate('userId', 'fullName name phone email customerId customerProfile');
+
+  return res.status(200).json(
+    ApiResponse.success(
+      enrichBookingWithCustomSchedule(populated?.toObject ? populated.toObject() : populated || booking),
+      'Booking modified successfully.'
+    )
+  );
 });
 
 /**

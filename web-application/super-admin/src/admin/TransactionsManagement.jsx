@@ -41,6 +41,7 @@ import {
 import { useTheme } from '../theme/ThemeContext';
 import { useDebounce } from '../hooks/useDebounce';
 import { transactionService } from '../services/transactionService';
+import { apiClient } from '../services/apiClient';
 import { ExportModal } from '../general/components/ExportModal';
 import { downloadCSV, getDefaultExportFileName } from '../utils/exportHelper';
 
@@ -144,10 +145,10 @@ export const TransactionsManagement = () => {
     try {
       const [settRes, gymRes] = await Promise.all([
         apiClient.get('/admin/payout-settlements'),
-        apiClient.get('/admin/gym-options').catch(() => ({ data: { data: [] } })),
+        apiClient.get('/admin/gyms/options').catch(() => ({ data: { data: [] } })),
       ]);
       setSettlementsList(settRes.data?.data?.items || []);
-      const gyms = gymRes.data?.data?.gyms || gymRes.data?.data || [];
+      const gyms = gymRes.data?.data?.gyms || gymRes.data?.data?.options || gymRes.data?.data || [];
       setGymsForSettlement(Array.isArray(gyms) ? gyms : []);
     } catch {
       message.error('Failed to load ECO partner settlements');

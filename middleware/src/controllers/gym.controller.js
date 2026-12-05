@@ -2100,6 +2100,21 @@ export const updateGym = asyncHandler(async (req, res) => {
   const currentSnapshot = gym.toObject();
 
   if (shouldDirectApply) {
+    // If the Gym Owner is updating their email, sync it to their User login record
+    if (isGymOwner && updates.email && gym.ownerId && String(gym.ownerId) === String(req.user?._id)) {
+      const normalizedEmail = String(updates.email).trim().toLowerCase();
+      if (normalizedEmail) {
+        const existingOtherUser = await User.findOne({
+          email: normalizedEmail,
+          _id: { $ne: gym.ownerId },
+        }).lean();
+        if (existingOtherUser) {
+          throw ApiError.conflict('This email is already associated with another account.');
+        }
+        await User.findByIdAndUpdate(gym.ownerId, { email: normalizedEmail });
+      }
+    }
+
     // Direct edit: apply changes immediately and preserve Approved status
     await applyChangesToGymDocument(gym, updates);
     gym.pendingChanges = null;

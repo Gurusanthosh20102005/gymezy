@@ -614,7 +614,7 @@ export const DigitalQrPassCard = ({
 
           <View style={styles.metaCol}>
             <Text style={[styles.metaLabel, { color: colors.subtitle }]}>CUSTOMER ID</Text>
-            <Text style={[styles.metaValue, { color: colors.text }]}>{customerId}</Text>
+            <Text style={[styles.metaValue, { color: colors.text }]}>{customerId || '—'}</Text>
           </View>
         </View>
       </View>

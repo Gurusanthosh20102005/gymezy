@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import crypto from 'node:crypto';
 
 export const BOOKING_TYPES = ['SECTION', 'GROUP_CLASS', 'GYM_SESSION'];
-export const BOOKING_STATUS = ['Upcoming', 'Active', 'Completed', 'Cancelled', 'Cancellation_Requested'];
+export const BOOKING_STATUS = ['Upcoming', 'Active', 'Checked-in', 'Attended', 'Completed', 'Cancelled', 'Cancellation_Requested'];
 export const BOOKING_CANCELLATION_STATUS = ['PENDING_GYM_APPROVAL', 'APPROVED', 'REJECTED', 'DIRECT_CANCELLED'];
 export const BOOKING_SOURCES = ['APP', 'WALK_IN'];
 export const PAYMENT_METHODS = ['Razorpay', 'UPI', 'Card', 'Net Banking', 'Cash', 'Wallet', 'Online', 'GPay', 'POS', 'COD'];

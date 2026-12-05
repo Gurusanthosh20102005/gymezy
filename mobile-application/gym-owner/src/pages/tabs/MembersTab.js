@@ -44,6 +44,13 @@ const mapMembership = (m) => {
     ? new Date(m.endDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
     : '';
   const daysRemaining = Math.max(0, Math.ceil((new Date(m.endDate) - Date.now()) / (1000 * 60 * 60 * 24)));
+  const hasPendingCancellation = Boolean(m.cancellationNegotiationStatus || m.pendingCancellation);
+  const resolvedStatus =
+    m.status === 'Cancelled'
+      ? 'Cancelled'
+      : hasPendingCancellation
+      ? 'Cancellation Requested'
+      : (m.status || 'Active');
   return {
     id: m._id,
     key: m._id,
@@ -66,8 +73,13 @@ const mapMembership = (m) => {
     startDate: startStr,
     expiryDate: endStr,
     rawEndDate: m.endDate || null,
-    daysLeft: m.status === 'Cancelled' ? 'Cancelled' : `${daysRemaining} days left`,
-    status: m.status || 'Active',
+    daysLeft:
+      resolvedStatus === 'Cancelled'
+        ? 'Cancelled'
+        : hasPendingCancellation
+        ? 'Cancel Pending'
+        : `${daysRemaining} days left`,
+    status: resolvedStatus,
     paymentType: m.payment?.method || 'Online',
     amount: `₹${Number(m.pricing?.totalAmount || 0).toLocaleString('en-IN')}`,
     rawAmount: Number(m.pricing?.totalAmount || 0),
@@ -509,10 +521,14 @@ export const MembersTab = ({ topInset, navigation, activeMode: controlledMode, o
                 await apiService.requestCancellation(
                   member.id,
                   'Member requested cancellation directly via Gym Console'
-                ).catch((e) => console.warn('Backend cancellation fallback:', e.message));
+                );
               }
             } catch (err) {
-              console.warn('Cancellation api error:', err);
+              Alert.alert(
+                'Cancellation Failed',
+                err?.message || 'Unable to send cancellation request. Please try again.'
+              );
+              return;
             }
 
             setMembers((prev) =>
