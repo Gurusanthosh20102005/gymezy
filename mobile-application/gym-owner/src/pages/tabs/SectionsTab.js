@@ -19,6 +19,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppColors } from '../../theme/appTheme';
+import { useToast } from '../../widgets/CustomScaffoldMessage';
 import { useAuth } from '../../context/AuthContext';
 import { apiService } from '../../services/apiService';
 import {
@@ -34,6 +35,8 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 export const SectionsTab = ({ topInset, navigation }) => {
   const { isDark } = useTheme();
   const insets = useSafeAreaInsets();
+  const modalSheetBottomPadding = insets?.bottom > 0 ? insets.bottom + 16 : 24;
+  const { showToast } = useToast();
   const { gym, user } = useAuth();
 
   const targetGymId = gym?._id || gym?.id || user?.gymId;
@@ -930,7 +933,10 @@ export const SectionsTab = ({ topInset, navigation }) => {
                       color={isTabActive ? '#FFFFFF' : subTextCol}
                       style={{ marginRight: 5 }}
                     />
-                    <Text style={[styles.lifecycleTabText, { color: isTabActive ? '#FFFFFF' : textCol }]}>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.lifecycleTabText, { color: isTabActive ? '#FFFFFF' : textCol }]}
+                    >
                       {tab.label} ({tab.count})
                     </Text>
                   </TouchableOpacity>
@@ -1150,7 +1156,6 @@ const styles = StyleSheet.create({
   lifecycleSegmentRow: {
     flexDirection: 'row',
     gap: 8,
-    marginHorizontal: 16,
     marginBottom: 12,
   },
   lifecycleTabBtn: {
@@ -1159,11 +1164,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 9,
+    paddingHorizontal: 6,
     borderRadius: 12,
     borderWidth: 1,
   },
   lifecycleTabText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
   },
   lifecycleBadge: {

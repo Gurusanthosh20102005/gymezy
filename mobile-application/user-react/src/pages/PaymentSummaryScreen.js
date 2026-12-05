@@ -17,6 +17,11 @@ import { useBookingRepository, mapBackendBookingToClient } from '../data/Booking
 import { apiService } from '../services/apiService';
 import { paymentService } from '../services/paymentService';
 import { ApplyCouponCard } from '../widgets/ApplyCouponCard';
+import {
+  calculateCheckoutFeeBreakdown,
+  formatInr,
+  DEFAULT_CHECKOUT_FEE_CONFIG,
+} from '../utils/checkoutFeeUtils';
 
 export const PaymentSummaryScreen = ({ route, navigation }) => {
   const insets = useSafeAreaInsets();
@@ -39,12 +44,25 @@ export const PaymentSummaryScreen = ({ route, navigation }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [bookingErrorMessage, setBookingErrorMessage] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [feeConfig, setFeeConfig] = useState(DEFAULT_CHECKOUT_FEE_CONFIG);
+
+  useEffect(() => {
+    let mounted = true;
+    apiService.getCheckoutFeeConfig().then((cfg) => {
+      if (mounted && cfg) setFeeConfig(cfg);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const hasBannerOffer = Boolean(route.params?.bannerId && Number(discount || 0) > 0);
   const effectiveDiscount = hasBannerOffer
     ? Number(discount || 0)
     : Number(appliedCoupon?.discountAmount || discount || 0);
   const totalAmount = Math.max(1, subtotal - effectiveDiscount);
+  const feeBreakdown = calculateCheckoutFeeBreakdown(totalAmount, feeConfig);
+  const finalPayableAmount = feeBreakdown.totalPayableInr || totalAmount;
 
   const primaryNavy = isDark ? '#93C5FD' : '#003882';
   const cardColor = isDark ? '#1E1E1E' : '#FFFFFF';
@@ -211,11 +229,33 @@ export const PaymentSummaryScreen = ({ route, navigation }) => {
             </View>
           )}
 
+          {feeBreakdown.convenienceFeeInr > 0 && (
+            <View style={[styles.priceRow, { marginTop: 8 }]}>
+              <Text style={[styles.priceLabel, { color: subtitleColor }]}>
+                Platform Convenience Fee
+              </Text>
+              <Text style={[styles.priceValue, { color: textColor }]}>
+                ₹{formatInr(feeBreakdown.convenienceFeeInr)}
+              </Text>
+            </View>
+          )}
+
+          {feeBreakdown.convenienceFeeGstInr > 0 && (
+            <View style={[styles.priceRow, { marginTop: 8 }]}>
+              <Text style={[styles.priceLabel, { color: subtitleColor }]}>
+                GST on Convenience Fee (18%)
+              </Text>
+              <Text style={[styles.priceValue, { color: textColor }]}>
+                ₹{formatInr(feeBreakdown.convenienceFeeGstInr)}
+              </Text>
+            </View>
+          )}
+
           <View style={[styles.divider, { backgroundColor: borderColor }]} />
 
           <View style={styles.priceRow}>
             <Text style={[styles.totalLabel, { color: textColor }]}>Total Amount</Text>
-            <Text style={[styles.totalValue, { color: textColor }]}>₹{Math.round(totalAmount)}</Text>
+            <Text style={[styles.totalValue, { color: textColor }]}>₹{formatInr(finalPayableAmount)}</Text>
           </View>
         </View>
 
@@ -279,7 +319,7 @@ export const PaymentSummaryScreen = ({ route, navigation }) => {
             <>
               <MaterialIcons name="lock-outline" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
               <Text style={styles.payBtnText}>
-                {`Pay ₹${Math.round(totalAmount)}`}
+                {`Pay ₹${formatInr(finalPayableAmount)}`}
               </Text>
             </>
           )}

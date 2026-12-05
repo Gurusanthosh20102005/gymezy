@@ -519,6 +519,13 @@ export const MembersManagement = ({
             ? new Date(m.endDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
             : '';
           const daysRemaining = Math.max(0, Math.ceil((new Date(m.endDate) - new Date()) / (1000 * 60 * 60 * 24)));
+          const hasPendingCancellation = Boolean(m.cancellationNegotiationStatus || m.pendingCancellation);
+          const resolvedStatus =
+            m.status === 'Cancelled'
+              ? 'Cancelled'
+              : hasPendingCancellation
+              ? 'Cancellation Requested'
+              : m.status;
           return {
             key: m._id,
             memberId: m.membershipId,
@@ -534,8 +541,13 @@ export const MembersManagement = ({
             startDate: startStr,
             expiryDate: endStr,
             rawEndDate: m.endDate || null,
-            daysLeft: `${daysRemaining} days left`,
-            status: m.status,
+            daysLeft:
+              resolvedStatus === 'Cancelled'
+                ? 'Cancelled'
+                : hasPendingCancellation
+                ? 'Cancel Pending'
+                : `${daysRemaining} days left`,
+            status: resolvedStatus,
             source: m.source || (m.walkInDetails?.bookedBy || m.walkInDetails?.bookedByName ? 'WALK_IN' : 'APP'),
             isWalkIn: m.source === 'WALK_IN' || (m.source !== 'APP' && Boolean(m.walkInDetails?.bookedBy || (m.walkInDetails?.bookedByName && String(m.walkInDetails.bookedByName).trim() !== ''))),
             paymentType: m.payment?.method || 'Online',
@@ -929,7 +941,8 @@ export const MembersManagement = ({
             reason: 'Member requested cancellation directly via Gym Console',
           });
         } catch (e) {
-          console.warn('Backend cancellation negotiation request error:', e);
+          message.error(e?.response?.data?.message || e.message || 'Failed to send cancellation request.');
+          return;
         }
 
         setMembersList((prev) =>
@@ -1096,7 +1109,7 @@ export const MembersManagement = ({
       icon: <DownloadOutlined />,
       onClick: () => message.success(`Invoice for ${record.memberId} downloaded.`),
     },
-    ...(!isManagerUser
+    ...(!isManagerUser && !['Cancelled', 'Switched', 'Expired', 'Cancellation Requested'].includes(record.status)
       ? [
           { type: 'divider' },
           {
@@ -4226,6 +4239,80 @@ export const MembersManagement = ({
                   Extend Membership
                 </Button>
               )}
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* WALK-IN DIRECT CANCELLATION MODAL */}
+      <Modal
+        title="Cancel Walk-in Membership"
+        open={walkInCancelModalOpen}
+        onCancel={() => {
+          if (!isSubmittingWalkInCancel) {
+            setWalkInCancelModalOpen(false);
+            setMemberToCancelWalkIn(null);
+          }
+        }}
+        footer={null}
+        destroyOnClose
+        centered
+      >
+        {memberToCancelWalkIn && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 8 }}>
+            <div
+              style={{
+                padding: 12,
+                borderRadius: 8,
+                backgroundColor: isDarkMode ? '#1f2937' : '#f8fafc',
+                border: `1px solid ${isDarkMode ? '#374151' : '#e2e8f0'}`,
+              }}
+            >
+              <div style={{ fontWeight: 700, fontSize: 14 }}>{memberToCancelWalkIn.name}</div>
+              <div style={{ fontSize: 12.5, color: isDarkMode ? '#94a3b8' : '#64748b', marginTop: 2 }}>
+                Member ID: {memberToCancelWalkIn.memberId} • Paid: {memberToCancelWalkIn.amount}
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Refund Amount (₹)</div>
+              <InputNumber
+                min={0}
+                max={Number(memberToCancelWalkIn.rawAmount || 0) || undefined}
+                value={walkInCancelRefund}
+                onChange={(val) => setWalkInCancelRefund(val ?? 0)}
+                style={{ width: '100%' }}
+              />
+            </div>
+
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Cancellation Reason</div>
+              <Input.TextArea
+                rows={3}
+                value={walkInCancelReason}
+                onChange={(e) => setWalkInCancelReason(e.target.value)}
+                placeholder="Enter reason for cancellation"
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
+              <Button
+                disabled={isSubmittingWalkInCancel}
+                onClick={() => {
+                  setWalkInCancelModalOpen(false);
+                  setMemberToCancelWalkIn(null);
+                }}
+              >
+                Keep Membership
+              </Button>
+              <Button
+                danger
+                type="primary"
+                loading={isSubmittingWalkInCancel}
+                onClick={() => void handleConfirmWalkInCancel()}
+              >
+                Confirm Cancel
+              </Button>
             </div>
           </div>
         )}

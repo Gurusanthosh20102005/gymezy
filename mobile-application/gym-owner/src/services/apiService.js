@@ -1114,6 +1114,19 @@ class ApiService {
     return result.data;
   }
 
+  async checkInBooking(bookingId) {
+    if (!bookingId) throw new Error('Booking ID is required.');
+    const response = await this.executeFetch(`/bookings/${bookingId}/check-in`, {
+      method: 'PATCH',
+      headers: this.getHeaders(),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Failed to check-in booking.');
+    }
+    return result.data;
+  }
+
   async cancelBooking(bookingId, payload = {}) {
     if (!bookingId) throw new Error('Booking ID is required.');
     const response = await this.executeFetch(`/bookings/${bookingId}/cancel`, {

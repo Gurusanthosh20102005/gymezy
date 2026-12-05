@@ -808,17 +808,15 @@ export const AddWalkInBookingModal = ({
                   </Text>
                   <TextInput
                     value={amount}
-                    onChangeText={(val) => {
-                      setIsPriceCustomized(true);
-                      setAmount(val);
-                    }}
+                    editable={false}
+                    selectTextOnFocus={false}
                     keyboardType="numeric"
                     style={[
                       styles.textInput,
                       {
-                        backgroundColor: isDark ? AppColors.darkSurface : '#F8FAFC',
-                        borderColor: isDark ? AppColors.darkBorder : '#E2E8F0',
-                        color: isDark ? '#FFFFFF' : '#0F172A',
+                        backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+                        borderColor: isDark ? AppColors.darkBorder : '#CBD5E1',
+                        color: isDark ? '#94A3B8' : '#475569',
                         fontWeight: '700',
                         fontSize: 15,
                       },

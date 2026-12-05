@@ -174,18 +174,21 @@ async function computeAuthoritativeAmountPaise({ flowType, payload, userId }) {
       effectiveBaseSubtotal = offerRes.finalBasePrice;
       bannerDiscountAmount = offerRes.discountAmount;
     }
+    let baseSubtotal = effectiveBaseSubtotal + trainerSubtotal;
     if (payload.couponCode) {
+      const totalOrderSubtotal = baseOnlySubtotal + trainerSubtotal;
       const couponRes = await validateAndComputeCoupon({
         code: payload.couponCode,
         gymId: gym._id,
         userId,
         targetType: payload.sectionId ? 'GROUP_CLASS' : 'GYM_SESSION',
-        baseAmount: baseOnlySubtotal,
+        baseAmount: totalOrderSubtotal,
         bannerDiscountAmount,
       });
-      effectiveBaseSubtotal = couponRes.finalBasePrice;
+      if (couponRes.applied) {
+        baseSubtotal = couponRes.finalBasePrice;
+      }
     }
-    const baseSubtotal = effectiveBaseSubtotal + trainerSubtotal;
     const totalPaise = Math.round(Math.max(0, baseSubtotal) * 100);
     return {
       gym,
@@ -419,18 +422,37 @@ export const createPaymentOrder = async (req, res, next) => {
     });
     const totalPayablePaise = taxSplit.totalCustomerPayablePaise;
 
-    const order = await createRazorpayOrder({
-      amountPaise: totalPayablePaise,
-      currency: 'INR',
-      receipt: `${flowType.slice(0, 10)}_${Date.now()}`,
-      notes: {
-        flowType,
-        gymId: String(gym._id),
-        userId: String(userId),
-        supplierGrossPaise: String(taxSplit.supplier.grossAmountPaise),
-        platformFeeGrossPaise: String(taxSplit.platform.grossAmountPaise),
-      },
-    });
+    if (!Number.isFinite(totalPayablePaise) || !Number.isSafeInteger(totalPayablePaise) || totalPayablePaise <= 0) {
+      throw ApiError.badRequest('Invalid payable amount for this payment.');
+    }
+    if (totalPayablePaise > 50000000) {
+      throw ApiError.badRequest(
+        'Payable amount exceeds the maximum supported online payment limit (₹5,00,000). Please check the section or plan price.'
+      );
+    }
+
+    let order;
+    try {
+      order = await createRazorpayOrder({
+        amountPaise: totalPayablePaise,
+        currency: 'INR',
+        receipt: `${flowType.slice(0, 10)}_${Date.now()}`,
+        notes: {
+          flowType,
+          gymId: String(gym._id),
+          userId: String(userId),
+          supplierGrossPaise: String(taxSplit.supplier.grossAmountPaise),
+          platformFeeGrossPaise: String(taxSplit.platform.grossAmountPaise),
+        },
+      });
+    } catch (rzpErr) {
+      const rzpMsg =
+        rzpErr?.error?.description ||
+        rzpErr?.description ||
+        rzpErr?.message ||
+        'Unable to initialize payment order with Razorpay.';
+      throw ApiError.badRequest(rzpMsg);
+    }
 
     const txn = await PaymentTransaction.create({
       orderId: order.id,
@@ -753,6 +775,29 @@ export const listInvoices = async (req, res, next) => {
       Invoice.countDocuments(filter),
     ]);
     return res.status(200).json(ApiResponse.success({ invoices, total }, 'Invoices retrieved.'));
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * GET /api/v1/payments/checkout-fee-config
+ * Returns public platform convenience fee & GST settings for checkout price breakdown.
+ */
+export const getCheckoutFeeConfig = async (req, res, next) => {
+  try {
+    const platformConfig = await getPlatformConfig();
+    return res.status(200).json(
+      ApiResponse.success(
+        {
+          convenienceFeePercent: Number(platformConfig?.convenienceFeePercent ?? 2),
+          convenienceFeeMinInr: Number(platformConfig?.convenienceFeeMinInr ?? 0),
+          convenienceFeeFlatInr: Number(platformConfig?.convenienceFeeFlatInr ?? 0),
+          gstRatePercent: 18,
+        },
+        'Checkout fee configuration retrieved.'
+      )
+    );
   } catch (err) {
     next(err);
   }

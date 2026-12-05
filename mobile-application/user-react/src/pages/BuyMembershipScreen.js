@@ -28,6 +28,11 @@ import { paymentService } from '../services/paymentService';
 import { apiService } from '../services/apiService';
 import { gymService } from '../services/gymService';
 import { getSafeImageUri, DEFAULT_TRAINER_AVATAR } from '../utils/mediaUtils';
+import {
+  calculateCheckoutFeeBreakdown,
+  formatInr,
+  DEFAULT_CHECKOUT_FEE_CONFIG,
+} from '../utils/checkoutFeeUtils';
 import { formatRating } from '../utils/ratingUtils';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -488,6 +493,17 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
   }, [withTrainer, selectedTrainer, activeSelectedTrainerObj, selectedPlan, getTrainerFeeForPlan]);
 
   const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [feeConfig, setFeeConfig] = useState(DEFAULT_CHECKOUT_FEE_CONFIG);
+
+  useEffect(() => {
+    let mounted = true;
+    apiService.getCheckoutFeeConfig().then((cfg) => {
+      if (mounted && cfg) setFeeConfig(cfg);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     setAppliedCoupon(null);
@@ -496,6 +512,8 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
   const couponDiscountAmount =
     bannerDiscountAmount > 0 ? 0 : Number(appliedCoupon?.discountAmount || 0);
   const totalAmount = Math.max(1, planPrice - couponDiscountAmount) + actualTrainerFee;
+  const feeBreakdown = calculateCheckoutFeeBreakdown(totalAmount, feeConfig);
+  const finalPayableAmount = feeBreakdown.totalPayableInr || totalAmount;
 
   const selectedPlanName = plans[selectedPlan]?.isCustom
     ? (plans[selectedPlan]?.name || 'Custom Plan')
@@ -1422,11 +1440,37 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
                   </View>
                 </>
               )}
+              {feeBreakdown.convenienceFeeInr > 0 && (
+                <>
+                  <View style={[styles.receiptDivider, { backgroundColor: borderColor }]} />
+                  <View style={styles.receiptRow}>
+                    <Text style={[styles.receiptLabel, { color: subtitleColor }]}>
+                      Platform Convenience Fee
+                    </Text>
+                    <Text style={[styles.receiptValue, { color: textColor }]}>
+                      ₹{formatInr(feeBreakdown.convenienceFeeInr)}
+                    </Text>
+                  </View>
+                </>
+              )}
+              {feeBreakdown.convenienceFeeGstInr > 0 && (
+                <>
+                  <View style={[styles.receiptDivider, { backgroundColor: borderColor }]} />
+                  <View style={styles.receiptRow}>
+                    <Text style={[styles.receiptLabel, { color: subtitleColor }]}>
+                      GST on Convenience Fee (18%)
+                    </Text>
+                    <Text style={[styles.receiptValue, { color: textColor }]}>
+                      ₹{formatInr(feeBreakdown.convenienceFeeGstInr)}
+                    </Text>
+                  </View>
+                </>
+              )}
               <View style={[styles.receiptDivider, { backgroundColor: borderColor }]} />
               <View style={styles.receiptRow}>
                 <Text style={[styles.receiptLabel, { color: textColor, fontWeight: '700' }]}>Total Payable Amount</Text>
                 <Text style={[styles.receiptValue, { color: '#00BF62', fontWeight: 'bold', fontSize: 16 }]}>
-                  ₹{Math.round(totalAmount)}
+                  ₹{formatInr(finalPayableAmount)}
                 </Text>
               </View>
             </View>
@@ -1462,7 +1506,7 @@ export const BuyMembershipScreen = ({ route, navigation }) => {
             {isProcessing
               ? 'Processing Payment...'
               : currentStep === totalSteps
-              ? `Pay ₹${Math.round(totalAmount)}`
+              ? `Pay ₹${formatInr(finalPayableAmount)}`
               : 'Continue'}
           </Text>
         </TouchableOpacity>

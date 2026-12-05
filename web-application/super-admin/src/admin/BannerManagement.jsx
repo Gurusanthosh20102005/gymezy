@@ -520,8 +520,7 @@ export const BannerManagement = () => {
               fontSize: 14,
             }}
           >
-            Upload banners with automatic WebP compression, map by Gym Mongo ID & slug, and configure
-            priority & location sorting.
+            Upload promotional banners, link them to partner gyms, and configure priority & location targeting.
           </Paragraph>
         </div>
 

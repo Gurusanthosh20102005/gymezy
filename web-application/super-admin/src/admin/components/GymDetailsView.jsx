@@ -1020,13 +1020,17 @@ export const GymDetailsView = ({
                 children: (() => {
                   const weekSchedule = getDayByDaySchedule(gym);
                   const gymWorkoutsList = Array.isArray(gym.workouts) ? gym.workouts.filter(Boolean) : [];
-                  const gymAmenitiesList = Array.isArray(gym.amenities) && gym.amenities.length > 0
+                  const gymFacilitiesList = Array.isArray(gym.facilities)
+                    ? gym.facilities.map((f) => (typeof f === 'string' ? f : f?.name || String(f))).filter(Boolean)
+                    : [];
+                  const gymAmenitiesList = Array.isArray(gym.amenities)
                     ? gym.amenities.filter(Boolean)
-                    : Array.isArray(gym.facilities) && gym.facilities.length > 0
-                      ? gym.facilities.map((f) => (typeof f === 'string' ? f : f?.name || String(f))).filter(Boolean)
-                      : [];
+                    : [];
                   const gymRulesList = Array.isArray(gym.rules) ? gym.rules.filter(Boolean) : [];
-                  const gymSafetyList = Array.isArray(gym.safetyMeasures) ? gym.safetyMeasures.filter(Boolean) : [];
+                  const gymSafetyList =
+                    Array.isArray(gym.safetyMeasures) && gym.safetyMeasures.length > 0
+                      ? gym.safetyMeasures.filter(Boolean)
+                      : (Array.isArray(gym.safety) ? gym.safety.filter(Boolean) : []);
                   const bank = gym.bankDetails || {};
                   const social = gym.socialLinks || {};
 
@@ -1047,7 +1051,6 @@ export const GymDetailsView = ({
                           <Descriptions column={{ xs: 1, sm: 2 }} bordered size="small">
                             <Descriptions.Item label="Gym Name">{gym.name}</Descriptions.Item>
                             <Descriptions.Item label="Partner Code">{(gym.partnerId && !/^[0-9a-fA-F]{24}$/.test(gym.partnerId) && gym.partnerId !== '-') ? gym.partnerId : '-'}</Descriptions.Item>
-                            <Descriptions.Item label="Gym Type">{gym.gymType || 'Unisex Fitness Center'}</Descriptions.Item>
                             <Descriptions.Item label="Gender Policy">{gym.genderAllowed || 'Unisex'}</Descriptions.Item>
                             <Descriptions.Item label="Owner Name">{gym.ownerName || gym.fullName || '—'}</Descriptions.Item>
                             <Descriptions.Item label="Contact Phone">{gym.phone || '—'}</Descriptions.Item>
@@ -1055,35 +1058,72 @@ export const GymDetailsView = ({
                             <Descriptions.Item label="Registered On">
                               {gym.registeredOn || gym.createdAt ? new Date(gym.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Active Partner'}
                             </Descriptions.Item>
-                            <Descriptions.Item label="Operating Model" span={2}>
-                              <Space align="center" wrap>
-                                <span
-                                  style={{
-                                    fontSize: 12,
-                                    fontWeight: 500,
-                                    padding: '2px 8px',
-                                    borderRadius: 6,
-                                    backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
-                                    color: isDarkMode ? '#cbd5e1' : '#475569',
-                                  }}
-                                >
-                                  {gym.openingHours?.mode === '24_HOURS' ? '24/7 Facility' : (gym.openingHours?.mode === 'SPLIT_SHIFT' ? 'Split Shift' : 'Regular Single Shift')}
-                                </span>
-                                <span style={{ fontWeight: 500 }}>
-                                  {gym.openingHours?.displayText || `${gym.openingHours?.weekdayOpen || '05:30 AM'} - ${gym.openingHours?.weekdayClose || '10:30 PM'}`}
-                                </span>
-                              </Space>
+                            <Descriptions.Item label="Operating Model">
+                              <span
+                                style={{
+                                  fontSize: 12,
+                                  fontWeight: 500,
+                                  padding: '2px 8px',
+                                  borderRadius: 6,
+                                  backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9',
+                                  color: isDarkMode ? '#cbd5e1' : '#475569',
+                                }}
+                              >
+                                {gym.openingHours?.mode === '24_HOURS' ? '24/7 Facility' : (gym.openingHours?.mode === 'SPLIT_SHIFT' ? 'Split Shift' : 'Regular Single Shift')}
+                              </span>
                             </Descriptions.Item>
                             <Descriptions.Item label="Full Street Address" span={2}>
                               {locationStr}
                             </Descriptions.Item>
-                            <Descriptions.Item label="About Facility" span={2}>
-                              {gym.about || gym.description || 'No description provided.'}
+                            <Descriptions.Item label="Gym Description" span={2}>
+                              {gym.aboutText || gym.about || gym.description || 'No description provided.'}
                             </Descriptions.Item>
                           </Descriptions>
                         </Card>
 
-                        {/* 2. Workout Disciplines Offered */}
+                        {/* 2. Facilities & Equipment Offered */}
+                        <Card
+                          title={
+                            <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+                              Facilities &amp; Equipment Offered ({gymFacilitiesList.length})
+                            </span>
+                          }
+                          style={{
+                            borderRadius: 14,
+                            backgroundColor: 'var(--bg-surface-elevated)',
+                            borderColor: 'var(--border-color)',
+                            marginBottom: 20,
+                          }}
+                        >
+                          <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12 }}>
+                            Core gym facilities, infrastructure, and equipment available on-site.
+                          </div>
+                          {gymFacilitiesList.length > 0 ? (
+                            <Space wrap size={[8, 8]}>
+                              {gymFacilitiesList.map((f, i) => (
+                                <Tag
+                                  key={i}
+                                  style={{
+                                    fontSize: 12.5,
+                                    padding: '4px 10px',
+                                    borderRadius: 6,
+                                    fontWeight: 500,
+                                    margin: 0,
+                                    backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc',
+                                    borderColor: isDarkMode ? '#334155' : '#e2e8f0',
+                                    color: isDarkMode ? '#e2e8f0' : '#334155',
+                                  }}
+                                >
+                                  {f}
+                                </Tag>
+                              ))}
+                            </Space>
+                          ) : (
+                            <span style={{ fontSize: 12.5, color: '#94a3b8' }}>No facilities listed.</span>
+                          )}
+                        </Card>
+
+                        {/* 3. Workout Disciplines Offered */}
                         <Card
                           title={
                             <span style={{ fontSize: 15, fontWeight: 600, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>

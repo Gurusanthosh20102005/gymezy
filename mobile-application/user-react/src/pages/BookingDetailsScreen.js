@@ -12,6 +12,7 @@ import {
   TextInput,
   ActivityIndicator,
   KeyboardAvoidingView,
+  Alert,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
@@ -22,6 +23,7 @@ import { AppColors, AppTheme } from '../theme/appTheme';
 import { MonthlyGridCalendar } from '../widgets/CustomCalendar';
 import { DigitalQrPassCard } from '../widgets/DigitalQrPassCard';
 import { useBookingRepository } from '../data/BookingContext';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../widgets/CustomScaffoldMessage';
 import { apiService } from '../services/apiService';
 import { attendanceService } from '../services/attendanceService';
@@ -54,9 +56,16 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
   const { booking: initialBooking } = route.params;
   const { isDark, colors } = useTheme();
   const { bookings, updateBooking, cancelBooking } = useBookingRepository();
+  const { user } = useAuth();
   const { showToast } = useToast();
 
   const booking = bookings.find((b) => b.id === initialBooking.id) || initialBooking;
+  const resolvedCustomerId =
+    booking.customerId ||
+    booking.rawBackendBooking?.userId?.customerId ||
+    booking.rawBackendBooking?.customerId ||
+    user?.customerId ||
+    '—';
   const isCompleted = booking.status === 'Completed';
   const isPendingCancellation = booking.status === 'Cancellation_Requested';
   const isPassVisible =
@@ -64,6 +73,14 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
     booking.status === 'Upcoming' ||
     booking.status === 'Confirmed') && !isPendingCancellation;
   const isActionable = isPassVisible && !isCompleted;
+  const hasCheckedIn =
+    booking.status === 'Checked-in' ||
+    booking.status === 'Attended' ||
+    Boolean(booking.rawBackendBooking?.checkedInAt) ||
+    (Array.isArray(booking.rawBackendBooking?.checkInLogs) && booking.rawBackendBooking.checkInLogs.length > 0) ||
+    (Array.isArray(booking.rawBackendBooking?.customDates) &&
+      booking.rawBackendBooking.customDates.some((cd) => cd?.status === 'Attended'));
+  const canModify = isActionable && !hasCheckedIn;
 
   // Cancellation quote preview & submission state
   const [cancellationQuote, setCancellationQuote] = useState(null);
@@ -78,6 +95,7 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
   // Modify Booking Sheet State
   const [modifyDate, setModifyDate] = useState(new Date(Date.now() + 86400000));
   const [modifyTime, setModifyTime] = useState(booking.time);
+  const [isSubmittingModify, setIsSubmittingModify] = useState(false);
 
   // Cancel Booking Sheet State
   const [cancelReason, setCancelReason] = useState(CANCEL_REASONS[0]);
@@ -244,24 +262,45 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
     });
   };
 
-  const handleUpdateBooking = () => {
+  const handleUpdateBooking = async () => {
     const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const dayName = weekdays[modifyDate.getDay() === 0 ? 6 : modifyDate.getDay() - 1];
     const monthName = months[modifyDate.getMonth()];
     const formattedDate = `${dayName}, ${modifyDate.getDate()} ${monthName} ${modifyDate.getFullYear()}`;
 
-    const updated = {
-      ...booking,
-      date: formattedDate,
-      time: modifyTime,
-    };
-    updateBooking(updated);
-    setShowModifySheet(false);
-    showToast({
-      message: `Booking rescheduled to ${formattedDate} at ${modifyTime}`,
-      isSuccess: true,
-    });
+    setIsSubmittingModify(true);
+    try {
+      const targetId = booking._id || booking.id || booking.bookingId;
+      const serverBooking = await apiService.modifyBooking(targetId, {
+        startDate: modifyDate.toISOString(),
+        timeSlot: modifyTime,
+      });
+
+      const updated = serverBooking || {
+        ...booking,
+        startDate: modifyDate.toISOString(),
+        endDate: modifyDate.toISOString(),
+        timeSlot: modifyTime,
+        date: formattedDate,
+        time: modifyTime,
+      };
+      updateBooking(updated);
+      setShowModifySheet(false);
+      showToast({
+        message: `Booking rescheduled to ${formattedDate} at ${modifyTime}`,
+        isSuccess: true,
+      });
+    } catch (err) {
+      const errMsg = err?.message || 'Failed to modify booking.';
+      Alert.alert('Unable to Update Booking', errMsg);
+      showToast({
+        message: errMsg,
+        isSuccess: false,
+      });
+    } finally {
+      setIsSubmittingModify(false);
+    }
   };
 
   const handleOpenCancelSheet = async () => {
@@ -405,7 +444,7 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
           <View style={{ marginBottom: 18 }}>
             <DigitalQrPassCard
               passId={booking.id}
-              customerId={booking.customerId}
+              customerId={resolvedCustomerId}
               otp={booking.otp}
               gymName={booking.gymName}
               subtitle={booking.sessionSubtitle}
@@ -693,11 +732,11 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
           <View style={styles.detailRow}>
             <Text style={[styles.detailLabel, { color: colors.subtitle }]}>Customer ID</Text>
             <TouchableOpacity
-              onPress={() => copyToClipboard(booking.customerId, 'Customer ID')}
+              onPress={() => copyToClipboard(resolvedCustomerId, 'Customer ID')}
               style={styles.copyValueRow}
               activeOpacity={0.7}
             >
-              <Text style={[styles.detailValue, { color: colors.text }]}>{booking.customerId}</Text>
+              <Text style={[styles.detailValue, { color: colors.text }]}>{resolvedCustomerId}</Text>
               <MaterialIcons
                 name="content-copy"
                 size={14}
@@ -794,31 +833,33 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
         {isActionable && (
           <View style={styles.actionsRow}>
             {/* Modify Booking Button */}
-            <TouchableOpacity
-              onPress={() => setShowModifySheet(true)}
-              style={[
-                styles.actionBtn,
-                {
-                  borderColor: isDark ? '#93C5FD' : AppColors.primaryColor,
-                },
-              ]}
-              activeOpacity={0.8}
-            >
-              <MaterialIcons
-                name="edit-calendar"
-                size={16}
-                color={isDark ? '#93C5FD' : AppColors.primaryColor}
-                style={{ marginRight: 6 }}
-              />
-              <Text
+            {canModify && (
+              <TouchableOpacity
+                onPress={() => setShowModifySheet(true)}
                 style={[
-                  styles.actionBtnText,
-                  { color: isDark ? '#93C5FD' : AppColors.primaryColor },
+                  styles.actionBtn,
+                  {
+                    borderColor: isDark ? '#93C5FD' : AppColors.primaryColor,
+                  },
                 ]}
+                activeOpacity={0.8}
               >
-                Modify Booking
-              </Text>
-            </TouchableOpacity>
+                <MaterialIcons
+                  name="edit-calendar"
+                  size={16}
+                  color={isDark ? '#93C5FD' : AppColors.primaryColor}
+                  style={{ marginRight: 6 }}
+                />
+                <Text
+                  style={[
+                    styles.actionBtnText,
+                    { color: isDark ? '#93C5FD' : AppColors.primaryColor },
+                  ]}
+                >
+                  Modify Booking
+                </Text>
+              </TouchableOpacity>
+            )}
 
             {/* Cancel Booking Button */}
             <TouchableOpacity
@@ -827,7 +868,7 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
                 styles.actionBtn,
                 {
                   borderColor: 'rgba(239, 68, 68, 0.6)',
-                  marginLeft: 12,
+                  marginLeft: canModify ? 12 : 0,
                 },
               ]}
               activeOpacity={0.8}
@@ -879,7 +920,7 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
                     type: 'BOOKING',
                     id: booking.id,
                     bookingId: booking._id || booking.id,
-                    customerId: booking.customerId,
+                    customerId: resolvedCustomerId,
                     entryOtp: booking.otp,
                   })
                 }
@@ -918,6 +959,7 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
               {
                 backgroundColor: isDark ? '#1E1E1E' : '#FFFFFF',
                 paddingBottom: insets.bottom > 0 ? insets.bottom + 16 : 20,
+                maxHeight: '90%',
               },
             ]}
           >
@@ -929,6 +971,7 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
               </TouchableOpacity>
             </View>
 
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
             {/* Current Booking Info Card */}
             <View
               style={[
@@ -1010,14 +1053,23 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
             {/* Update Booking CTA */}
             <TouchableOpacity
               onPress={handleUpdateBooking}
+              disabled={isSubmittingModify}
               style={[
                 styles.sheetPrimaryBtn,
-                { backgroundColor: AppColors.secondaryColor },
+                {
+                  backgroundColor: AppColors.secondaryColor,
+                  opacity: isSubmittingModify ? 0.7 : 1,
+                },
               ]}
               activeOpacity={0.85}
             >
-              <Text style={styles.sheetPrimaryBtnText}>Update Booking</Text>
+              {isSubmittingModify ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={styles.sheetPrimaryBtnText}>Update Booking</Text>
+              )}
             </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -1074,25 +1126,25 @@ export const BookingDetailsScreen = ({ route, navigation }) => {
                         },
                       ]}
                     >
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: colors.subtitle, textTransform: 'uppercase' }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                        <Text style={{ flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '700', color: colors.subtitle, textTransform: 'uppercase' }}>
                           {cancellationQuote.requiresGymApproval ? 'Partial Cancellation (Prorated)' : 'Pre-Start Full Refund'}
                         </Text>
-                        <View style={[styles.statusPill, { backgroundColor: cancellationQuote.requiresGymApproval ? 'rgba(245, 158, 11, 0.12)' : 'rgba(16, 185, 129, 0.12)' }]}>
+                        <View style={[styles.statusPill, { flexShrink: 0, backgroundColor: cancellationQuote.requiresGymApproval ? 'rgba(245, 158, 11, 0.12)' : 'rgba(16, 185, 129, 0.12)' }]}>
                           <Text style={{ fontSize: 11, fontWeight: '700', color: cancellationQuote.requiresGymApproval ? '#D97706' : '#10B981' }}>
                             {cancellationQuote.requiresGymApproval ? 'Gym Review Required' : 'Instant Approval'}
                           </Text>
                         </View>
                       </View>
 
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
-                        <Text style={{ fontSize: 13, color: colors.subtitle }}>Total Paid</Text>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                        <Text style={{ flex: 1, fontSize: 13, color: colors.subtitle }}>Total Paid</Text>
                         <Text style={{ fontSize: 13, fontWeight: '600', color: colors.text }}>₹{cancellationQuote.totalAmount}</Text>
                       </View>
 
                       {cancellationQuote.consumedDays > 0 && (
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
-                          <Text style={{ fontSize: 13, color: colors.subtitle }}>Consumed ({cancellationQuote.consumedDays} of {cancellationQuote.totalDays} sessions)</Text>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                          <Text style={{ flex: 1, flexShrink: 1, fontSize: 13, color: colors.subtitle }}>Consumed ({cancellationQuote.consumedDays} of {cancellationQuote.totalDays} sessions)</Text>
                           <Text style={{ fontSize: 13, fontWeight: '600', color: '#EF4444' }}>-₹{cancellationQuote.deductedAmount}</Text>
                         </View>
                       )}

@@ -28,6 +28,7 @@ import {
 import { apiClient } from '../../services/apiClient';
 import { useDebounce } from '../../hooks/useDebounce';
 import { getDidYouMeanSuggestion } from '../../utils/fuzzySearchEngine';
+import { validatePersonName } from '../../utils/validationUtils';
 import {
   PlusOutlined,
   SearchOutlined,
@@ -408,13 +409,16 @@ export const BookingsManagement = ({
     loadBookings('ALL');
   };
 
-  const handleCheckIn = (record) => {
-    const updated = bookings.map((b) =>
-      b.key === record.key ? { ...b, status: 'Checked-in' } : b
-    );
-    setBookings(updated);
-    message.success(`Checked-in ${record.customerName} successfully!`);
-    if (onStatusChange) onStatusChange(record.key, 'Checked-in');
+  const handleCheckIn = async (record) => {
+    try {
+      const bookingId = record._id || record.id || record.key;
+      await apiClient.patch(`/bookings/${bookingId}/check-in`);
+      message.success(`Checked-in ${record.customerName} successfully!`);
+      if (onStatusChange) onStatusChange(record.key, 'Checked-in');
+      await fetchBookings();
+    } catch (err) {
+      message.error(err?.response?.data?.message || 'Failed to check-in booking.');
+    }
   };
 
   const handleReviewCancellation = async (record, action) => {
@@ -522,36 +526,54 @@ export const BookingsManagement = ({
     ],
   };
 
-  const getActionMenuItems = (record) => [
-    {
-      key: 'view',
-      label: 'View Booking Details',
-      icon: <EyeOutlined />,
-      onClick: () => handleView(record),
-    },
-    {
-      key: 'checkin',
-      label: 'Mark as Checked-in',
-      icon: <CheckOutlined style={{ color: '#00bf62' }} />,
-      onClick: () => handleCheckIn(record),
-    },
-    {
-      key: 'receipt',
-      label: 'Download Invoice',
-      icon: <DownloadOutlined />,
-      onClick: () => message.success(`Receipt for ${record.bookingId} downloaded.`),
-    },
-    { type: 'divider' },
-    {
-      key: 'cancel',
-      label: 'Cancel Booking',
-      icon: <DeleteOutlined style={{ color: '#ef4444' }} />,
-      onClick: () => {
-        setBookings(bookings.map((b) => (b.key === record.key ? { ...b, status: 'Cancelled' } : b)));
-        message.warning(`Booking ${record.bookingId} cancelled.`);
+  const handleCancelBooking = async (record) => {
+    try {
+      const bookingId = record._id || record.id || record.key;
+      await apiClient.patch(`/bookings/${bookingId}/cancel`, {
+        reason: 'Cancelled by gym owner',
+      });
+      message.warning(`Booking ${record.bookingId} cancelled.`);
+      if (onStatusChange) onStatusChange(record.key, 'Cancelled');
+      await fetchBookings();
+    } catch (err) {
+      message.error(err?.response?.data?.message || 'Failed to cancel booking.');
+    }
+  };
+
+  const getActionMenuItems = (record) => {
+    const canCheckIn = !['Checked-in', 'Attended', 'Completed', 'Cancelled', 'Cancellation_Requested'].includes(record.status);
+    const canCancel = !['Cancelled', 'Completed', 'Cancellation_Requested'].includes(record.status);
+
+    const items = [
+      {
+        key: 'view',
+        label: 'View Booking Details',
+        icon: <EyeOutlined />,
+        onClick: () => handleView(record),
       },
-    },
-  ];
+    ];
+
+    if (canCheckIn) {
+      items.push({
+        key: 'checkin',
+        label: 'Mark as Checked-in',
+        icon: <CheckOutlined style={{ color: '#00bf62' }} />,
+        onClick: () => handleCheckIn(record),
+      });
+    }
+
+    if (canCancel) {
+      items.push({ type: 'divider' });
+      items.push({
+        key: 'cancel',
+        label: 'Cancel Booking',
+        icon: <DeleteOutlined style={{ color: '#ef4444' }} />,
+        onClick: () => handleCancelBooking(record),
+      });
+    }
+
+    return items;
+  };
 
   const columns = [
     {
@@ -1470,7 +1492,14 @@ export const BookingsManagement = ({
                   <Form.Item
                     label="Customer Full Name"
                     name="customerName"
-                    rules={[{ required: true, message: 'Please enter customer name' }]}
+                    rules={[
+                      {
+                        validator: (_, value) => {
+                          const err = validatePersonName(value, 'Customer full name', 2, 100);
+                          return err ? Promise.reject(new Error(err)) : Promise.resolve();
+                        },
+                      },
+                    ]}
                   >
                     <Input placeholder="e.g. Arun Kumar" style={{ height: 42, borderRadius: 'var(--radius-base)' }} />
                   </Form.Item>
@@ -1652,7 +1681,18 @@ export const BookingsManagement = ({
           <Row gutter={16}>
             <Col xs={24} sm={12}>
               <Form.Item label="Pass Fee (Amount in ₹)" name="amount" initialValue={gymSingleSessionPrice}>
-                <Input prefix="₹" type="number" style={{ height: 42, borderRadius: 'var(--radius-base)', fontWeight: 700 }} />
+                <Input
+                  prefix="₹"
+                  type="number"
+                  readOnly
+                  style={{
+                    height: 42,
+                    borderRadius: 'var(--radius-base)',
+                    fontWeight: 700,
+                    backgroundColor: isDarkMode ? '#1f1f1f' : '#f8fafc',
+                    cursor: 'not-allowed',
+                  }}
+                />
               </Form.Item>
             </Col>
             <Col xs={24} sm={12}>
@@ -1985,7 +2025,7 @@ export const BookingsManagement = ({
               >
                 Close
               </Button>
-              {selectedBooking.status === 'Checked-in' ? (
+              {selectedBooking.status === 'Checked-in' || selectedBooking.status === 'Attended' ? (
                 <div
                   style={{
                     flex: 1.3,
@@ -2006,7 +2046,7 @@ export const BookingsManagement = ({
                   <CheckCircleOutlined style={{ color: '#00bf62', fontSize: 16 }} />
                   <span>Checked-in</span>
                 </div>
-              ) : (
+              ) : !['Completed', 'Cancelled', 'Cancellation_Requested'].includes(selectedBooking.status) ? (
                 <Button
                   type="primary"
                   icon={<CheckCircleOutlined style={{ color: '#ffffff' }} />}
@@ -2031,7 +2071,7 @@ export const BookingsManagement = ({
                 >
                   Mark Check-in
                 </Button>
-              )}
+              ) : null}
             </div>
           </div>
         )}

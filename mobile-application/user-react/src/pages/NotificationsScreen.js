@@ -178,13 +178,18 @@ export const NotificationsScreen = ({ navigation }) => {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
           <MaterialIcons name="arrow-back" size={24} color={colors.text} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: colors.text }]}>Notifications</Text>
+        <Text
+          pointerEvents="none"
+          style={[styles.headerTitle, { color: colors.text }]}
+        >
+          Notifications
+        </Text>
         {unreadCount > 0 ? (
-          <TouchableOpacity onPress={handleMarkAllRead}>
+          <TouchableOpacity onPress={handleMarkAllRead} style={styles.markAllBtn}>
             <Text style={styles.markAllText}>Mark all read</Text>
           </TouchableOpacity>
         ) : (
-          <View style={{ width: 70 }} />
+          <View style={styles.headerSpacer} />
         )}
       </View>
 
@@ -233,9 +238,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderBottomWidth: 1,
+    position: 'relative',
   },
-  backBtn: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: '700' },
+  backBtn: { padding: 4, zIndex: 1 },
+  headerTitle: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    textAlign: 'center',
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  markAllBtn: { zIndex: 1 },
+  headerSpacer: { width: 32 },
   markAllText: { fontSize: 13, fontWeight: '700', color: AppColors.primaryColor },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
   listContent: { padding: 16, gap: 12 },

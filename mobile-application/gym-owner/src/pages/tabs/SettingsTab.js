@@ -1599,8 +1599,10 @@ export const SettingsTab = ({ topInset, navigation, onBack }) => {
           numberOfLines={1}
         >
           {gymData?.area
-            ? `${gymData.area}, ${gymData.city}`
-            : gymData?.address || 'Mangadu, Kundrathur'}
+            ? `${gymData.area}${gymData?.city ? `, ${gymData.city}` : ''}`
+            : (typeof gymData?.address === 'string'
+                ? gymData.address
+                : (gymData?.address?.street || gymData?.address?.city || gymData?.fullAddress || 'Mangadu, Kundrathur'))}
         </Text>
       </View>
 

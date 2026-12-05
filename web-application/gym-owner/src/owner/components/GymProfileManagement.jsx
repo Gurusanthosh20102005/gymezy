@@ -3,6 +3,7 @@ import { BANKS, getBankByName } from '../../utils/bankData';
 import { containsEmoji, stripEmojis, validateUpiId } from '../../utils/validationUtils';
 import { useDispatch, useSelector } from 'react-redux';
 import { updateGymProfile, setGymProfile } from '../../redux/slices/gymSlice';
+import { refreshCurrentUser } from '../../redux/slices/authSlice';
 import {
   Card,
   Row,
@@ -1082,6 +1083,9 @@ export const GymProfileManagement = () => {
       const updatedGym = res.data?.data || res.data;
       if (updatedGym) {
         applyGymData(updatedGym);
+      }
+      if (updatePayload?.email !== undefined) {
+        await dispatch(refreshCurrentUser());
       }
       message.success(res.data?.message || successMsg);
       return updatedGym;
